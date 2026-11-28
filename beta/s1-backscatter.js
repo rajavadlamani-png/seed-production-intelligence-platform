@@ -287,7 +287,7 @@ function s1BackscatterPanelMarkup() {
     '<div class="s1-metric-toggles"><label><input type="checkbox" data-s1-metric="showVV" ' + (s1BackscatterState.showVV?"checked":"") + '> VV (dB)</label><label><input type="checkbox" data-s1-metric="showVH" ' + (s1BackscatterState.showVH?"checked":"") + '> VH (dB)</label><label><input type="checkbox" data-s1-metric="showDifference" ' + (s1BackscatterState.showDifference?"checked":"") + '> VV − VH (dB)</label></div>' +
     '<div class="s1-value-label-toggle"><label><input type="checkbox" data-s1-value-labels="true" ' + (s1BackscatterState.showValueLabels ? "checked" : "") + '> Show numerical values on graph</label><small>Values are displayed in dB at each actual acquisition point.</small></div>' +
     s1BackscatterChartMarkup() + s1BackscatterInterpretationMarkup() + s1BackscatterTableMarkup() + errors +
-    '<div class="s1-actions"><button type="button" class="outline" id="s1ExportCsv" ' + (total?"":"disabled") + '>Export CSV</button><button type="button" class="outline" id="s1ExportPng" ' + (total?"":"disabled") + '>Export chart PNG</button></div>' +
+    '<div class="s1-actions"><button type="button" class="outline" id="s1ExportCsv" ' + (total?"":"disabled") + '>Export CSV</button><button type="button" class="outline" id="s1ExportPng" ' + (total?"":"disabled") + '>Export chart PNG</button><button type="button" class="primary" id="s1AuditorReports">Generate Word reports for all fields (.docx ZIP)</button></div><p id="s1AuditorStatus" class="muted" aria-live="polite">Reports use saved Sentinel-1 observations for every eligible paddy/rice field in the selected date range; report generation does not trigger a new satellite extraction.</p>' +
     '<div class="s1-annotation-panel"><h3>Field activity markers</h3><p class="muted">Add a planting, drainage or harvest date. These are user-entered annotations, not satellite-detected events.</p><div class="s1-annotation-form"><label>Field<select id="s1AnnotationField">' + annotationOptions + '</select></label><label>Event<select id="s1AnnotationType"><option value="planting">Planting</option><option value="drainage">Drainage</option><option value="harvest">Harvest</option></select></label><label>Date<input id="s1AnnotationDate" type="date" value="' + s1BackscatterEscape(s1BackscatterState.annotationDate) + '"></label><label>Notes<input id="s1AnnotationNotes" type="text" maxlength="300" placeholder="Optional context"></label><button type="button" class="outline" id="s1SaveAnnotation" ' + (selected.length?"":"disabled") + '>Save marker</button></div><div class="s1-annotation-list">' + (annotationList || '<small>No user-entered markers in this date range.</small>') + '</div></div>' +
     '<p class="root-vwc-muted">Default date window: last 180 days (approximately one crop season, editable). The centre is taken from a saved GPS point where available; otherwise the coordinate-wise median of valid saved GPS boundary points is used. The initial 50 m radius is a screening default, not a validated field sampling footprint. Orbit and pass are selected per field by the most frequent available combination unless specified. A gap longer than 18 days is shown as a line break; no values are interpolated.</p>' +
     '<p class="s1-screening-note">Screening view only. The red 10-day highlight is a candidate surface-water recession window inferred from two actual acquisitions. Treat it as supporting evidence alongside field inspection, farmer activity records and rainfall context—not as standalone confirmation.</p></section>';
@@ -411,6 +411,294 @@ async function s1BackscatterLoadSaved(force = false) {
     }
   }
 }
+
+function s1AuditorDate(value) {
+  if (!value) return "—";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? String(value) : d.toISOString().replace("T"," ").replace(/\.\d{3}Z$/," UTC");
+}
+function s1AuditorFieldLabel(record) {
+  return String(record?.fieldNo || record?.field_no || "Unnamed field").replace(/[^\w.-]+/g,"_");
+}
+function s1AuditorEscapeXml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]));
+}
+function s1AuditorBuildChartSvg(field) {
+  const rows=(field.observations||[]).slice().sort((a,b)=>a.date.localeCompare(b.date));
+  if(!rows.length) return null;
+  const metrics=[{key:"vvDb",label:"VV (dB)",color:"#2563eb"},{key:"vhDb",label:"VH (dB)",color:"#0f766e"},{key:"vvMinusVhDb",label:"VV − VH (dB)",color:"#b45309"}];
+  const W=1100,H=650,left=95,right=35,top=62,panelH=160,gap=30;
+  const dates=rows.map(r=>Date.parse(r.date+"T00:00:00Z")).filter(Number.isFinite);
+  if(!dates.length)return null;
+  const minT=Math.min(...dates),maxT=Math.max(...dates),span=Math.max(1,maxT-minT);
+  const x=d=>left+(Date.parse(d+"T00:00:00Z")-minT)/span*(W-left-right);
+  let body='<rect width="'+W+'" height="'+H+'" fill="#ffffff"/><text x="'+(W/2)+'" y="28" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700" fill="#172033">Sentinel-1 field backscatter · '+s1AuditorEscapeXml(field.fieldNo)+'</text>';
+  const events=s1BackscatterSingleDrainageEvents(rows);
+  metrics.forEach((metric,index)=>{
+    const y0=top+index*(panelH+gap), vals=rows.map(r=>Number(r[metric.key])).filter(Number.isFinite);
+    if(!vals.length)return;
+    const lo=Math.min(...vals),hi=Math.max(...vals),pad=Math.max(.8,(hi-lo)*.15),low=lo-pad,high=hi+pad;
+    const y=v=>y0+((high-v)/(high-low||1))*panelH;
+    body+='<text x="'+left+'" y="'+(y0-12)+'" font-family="Arial" font-size="15" font-weight="700" fill="'+metric.color+'">'+metric.label+'</text>';
+    for(let t=0;t<5;t++){
+      const value=high-(high-low)*t/4,py=y(value);
+      body+='<line x1="'+left+'" y1="'+py+'" x2="'+(W-right)+'" y2="'+py+'" stroke="#d9dee7"/><text x="'+(left-12)+'" y="'+(py+4)+'" text-anchor="end" font-family="Arial" font-size="11" fill="#344054">'+value.toFixed(1)+'</text>';
+    }
+    events.forEach(event=>{
+      const sx=Math.max(left,x(event.start)),ex=Math.min(W-right,x(event.end));
+      if(ex>sx)body+='<rect x="'+sx+'" y="'+y0+'" width="'+(ex-sx)+'" height="'+panelH+'" fill="#dc2626" opacity=".12"/>';
+    });
+    let segment=[];
+    const flush=()=>{if(segment.length>1)body+='<polyline points="'+segment.map(r=>x(r.date).toFixed(1)+','+y(Number(r[metric.key])).toFixed(1)).join(" ")+'" fill="none" stroke="'+metric.color+'" stroke-width="3" stroke-linejoin="round"/>';segment=[];};
+    rows.forEach((r,i)=>{
+      const v=Number(r[metric.key]);
+      if(!Number.isFinite(v)){flush();return;}
+      if(segment.length && (Date.parse(r.date+"T00:00:00Z")-Date.parse(segment[segment.length-1].date+"T00:00:00Z"))/86400000>18)flush();
+      segment.push(r);
+    });flush();
+    rows.forEach(r=>{
+      const v=Number(r[metric.key]);if(!Number.isFinite(v))return;
+      body+='<circle cx="'+x(r.date).toFixed(1)+'" cy="'+y(v).toFixed(1)+'" r="4.5" fill="'+metric.color+'"><title>'+s1AuditorEscapeXml(r.date+" · "+metric.label+" "+v.toFixed(2))+'</title></circle>';
+    });
+    body+='<line x1="'+left+'" y1="'+(y0+panelH)+'" x2="'+(W-right)+'" y2="'+(y0+panelH)+'" stroke="#667085"/>';
+    rows.forEach((r,i)=>{
+      if(i===0||i===rows.length-1||i%Math.ceil(rows.length/7)===0){
+        const px=x(r.date);
+        body+='<text x="'+px+'" y="'+(y0+panelH+18)+'" text-anchor="middle" font-family="Arial" font-size="10" fill="#344054">'+s1AuditorEscapeXml(r.date)+'</text>';
+      }
+    });
+    if(events.length)body+='<text x="'+(W-right-4)+'" y="'+(y0+14)+'" text-anchor="end" font-family="Arial" font-size="10" font-weight="700" fill="#b91c1c">Red shade: candidate 10-day screening window</text>';
+  });
+  body+='<text x="'+(W/2)+'" y="'+(H-12)+'" text-anchor="middle" font-family="Arial" font-size="12" fill="#344054">Actual acquisition dates only · no daily interpolation</text>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'">'+body+'</svg>';
+}
+async function s1AuditorSvgToPng(svg) {
+  const url=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml;charset=utf-8"}));
+  try {
+    const img=new Image();
+    await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error("Could not render the report graph."));img.src=url;});
+    const canvas=document.createElement("canvas");canvas.width=2200;canvas.height=1300;
+    const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Canvas is unavailable for report graph rendering.");
+    ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+    if(!blob)throw new Error("Could not encode the report graph as PNG.");
+    return new Uint8Array(await blob.arrayBuffer());
+  } finally { URL.revokeObjectURL(url); }
+}
+function s1AuditorParagraph(text, options={}) {
+  const d=window.docx;
+  return new d.Paragraph({spacing:{after:options.after??100},children:[new d.TextRun({text:String(text??""),bold:!!options.bold,size:options.size??20,color:options.color??"202939"})]});
+}
+function s1AuditorHeading(text,level=2) {
+  const d=window.docx;
+  return new d.Paragraph({heading:level===1?d.HeadingLevel.HEADING_1:level===2?d.HeadingLevel.HEADING_2:d.HeadingLevel.HEADING_3,spacing:{before:240,after:120},children:[new d.TextRun({text,bold:true})]});
+}
+function s1AuditorCell(text,header=false) {
+  const d=window.docx;
+  return new d.TableCell({
+    shading:header?{fill:"E8EEF5"}:undefined,
+    margins:{top:55,bottom:55,left:65,right:65},
+    children:[new d.Paragraph({spacing:{after:0},children:[new d.TextRun({text:String(text??"—"),bold:header,size:header?14:13})]})]
+  });
+}
+function s1AuditorTable(headers,rows) {
+  const d=window.docx;
+  const tableRows=[new d.TableRow({tableHeader:true,children:headers.map(h=>s1AuditorCell(h,true))})];
+  rows.forEach(row=>tableRows.push(new d.TableRow({children:row.map(v=>s1AuditorCell(v,false))})));
+  return new d.Table({rows:tableRows,width:{size:100,type:d.WidthType.PERCENTAGE},layout:d.TableLayoutType.AUTOFIT});
+}
+function s1AuditorInterpretation(field) {
+  const rows=field.observations||[];
+  if(!rows.length)return "No Sentinel-1 acquisition observations were found for this field within the selected date range and filters. This is a data-availability result, not evidence that the field was wet, dry or drained.";
+  const events=s1BackscatterSingleDrainageEvents(rows),dry=s1BackscatterDryIntervals(rows);
+  const matches=rows.filter(r=>s1BackscatterObservationClass(r));
+  const unmatched=rows.length-matches.length;
+  const latest=rows.slice().sort((a,b)=>a.date.localeCompare(b.date)).at(-1);
+  let text="Loaded "+rows.length+" field-level acquisition observations. ";
+  if(events.length)text+=events.length+" candidate single drainage transition(s) were flagged by the screening rule. ";
+  else text+="No candidate single drainage transition was flagged. ";
+  if(dry.length)text+=dry.length+" persistent dry-like reference-band interval(s) were identified. ";
+  else text+="No persistent dry-like reference-band interval was identified. ";
+  text+=matches.length+" observation(s) matched exactly one indicative paired reference band; "+unmatched+" did not match exactly one band. ";
+  if(latest)text+="Latest acquisition: "+latest.date+" (VV "+Number(latest.vvDb).toFixed(2)+" dB; VH "+Number(latest.vhDb).toFixed(2)+" dB; VV−VH "+Number(latest.vvMinusVhDb).toFixed(2)+" dB). ";
+  text+="These are screening interpretations using indicative, non-locally-calibrated reference ranges. They do not confirm physical drainage or soil moisture status.";
+  return text;
+}
+async function s1AuditorBuildDocx(field,record,context) {
+  const d=window.docx;
+  const children=[];
+  const push=(text,opts)=>children.push(s1AuditorParagraph(text,opts));
+  children.push(s1AuditorHeading("SENTINEL-1 FIELD EVIDENCE REPORT",1));
+  push("Auditor evidence pack · Field "+field.fieldNo,{bold:true,size:26});
+  push("Generated: "+s1AuditorDate(context.generatedAt));
+  push("Company workspace: "+String(activeCompanyId||"Not available"));
+  children.push(s1AuditorHeading("1. Field identification"));
+  const coords=field.center||{};
+  const metadata=[
+    ["Field number",field.fieldNo],["Crop",record?.crop||"Paddy/Rice (eligible field record)"],
+    ["Farmer / grower",record?.name||record?.farmerName||"Not available"],
+    ["Village",record?.village||"Not available"],["District",record?.district||"Not available"],
+    ["Stored field GPS",record?.latitude??record?.gpsLat??record?.lat??"Not available"],
+    ["Stored field GPS longitude",record?.longitude??record?.gpsLon??record?.lon??"Not available"],
+    ["Observation centre latitude",coords.latitude??"Not available"],["Observation centre longitude",coords.longitude??"Not available"],
+    ["Centre derivation",coords.method||"Not available"],["Buffer radius",field.bufferM+" m"],
+    ["Selected extraction period",context.from+" to "+context.to],
+    ["Relative orbit filter",context.relativeOrbit||"All saved orbits"],["Pass-direction filter",context.orbitDirection==="AUTO"?"All saved pass directions":context.orbitDirection]
+  ];
+  children.push(s1AuditorTable(["Field","Value"],metadata));
+  children.push(s1AuditorHeading("2. Satellite observation graphs"));
+  const svg=s1AuditorBuildChartSvg(field);
+  if(svg){
+    const png=await s1AuditorSvgToPng(svg);
+    children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,children:[new d.ImageRun({data:png,transformation:{width:900,height:532}})]}));
+    push("Graph series: VV, VH and VV−VH in dB. Points represent actual Sentinel-1 acquisition dates; gaps are not interpolated. Red shading denotes a candidate 10-calendar-day screening window where the event rule is met.");
+  } else push("No graph can be plotted because no valid acquisition observations were returned for this field and period.");
+  children.push(s1AuditorHeading("3. Interpretation and screening findings"));
+  push(s1AuditorInterpretation(field));
+  const events=s1BackscatterSingleDrainageEvents(field.observations||[]);
+  if(events.length){
+    children.push(s1AuditorTable(["Candidate event","Previous acquisition","Following acquisition","Signal basis","Confidence","Estimated display window","Gap (days)"],events.map((e,i)=>[
+      "Event "+(i+1),e.before.date,e.after.date,e.signalBasis,e.confidence,e.start+" to "+e.end,e.gapDays.toFixed(0)
+    ])));
+    push("The 10-day window is a display convention anchored to the first acquisition outside the water-related reference bands. It is not evidence of continuous conditions for ten days.");
+  }
+  const dry=s1BackscatterDryIntervals(field.observations||[]);
+  if(dry.length){
+    push("Persistent dry-like reference-band intervals:");
+    children.push(s1AuditorTable(["Interval","First acquisition","Last acquisition","Acquisition count"],dry.map((run,i)=>["Period "+(i+1),run[0].date,run[run.length-1].date,run.length])));
+  }
+  children.push(s1AuditorHeading("4. Complete extracted observation records"));
+  push("The following rows reproduce the field-level records returned from the platform's s1_backscatter_observations table for the selected date range and filters. They are field-level median backscatter statistics, not the original full-resolution Sentinel-1 GRD raster pixels.");
+  const rawRows=(field.rawRows||[]).map(r=>[
+    r.acquisition_id,r.acquired_at,r.relative_orbit,r.orbit_direction,
+    r.vv_db,r.vh_db,r.vv_minus_vh_db,r.pixel_count,r.buffer_m,
+    String(r.center_lat??"")+" / "+String(r.center_lon??""),r.center_method
+  ]);
+  if(rawRows.length)children.push(s1AuditorTable(["Acquisition ID","Acquired at (UTC)","Relative orbit","Pass","VV dB","VH dB","VV−VH dB","Valid pixels","Buffer m","Centre lat / lon","Centre method"],rawRows));
+  else push("No extracted observation rows are available for this field in the selected period.");
+  children.push(s1AuditorHeading("5. Reference bands and classification rule"));
+  children.push(s1AuditorTable(["Reference label","VV range (dB)","VH range (dB)"],s1BackscatterReferenceBands().map(b=>[b.label,b.vv[0]+" to "+b.vv[1],b.vh[0]+" to "+b.vh[1]])));
+  push("A reference match is assigned only when both VV and VH fall within the same paired band. Overlapping or unmatched observations are not forced into a class.");
+  children.push(s1AuditorHeading("6. Field activity annotations"));
+  const anns=context.annotations.filter(a=>String(a.field_record_id)===String(field.fieldId));
+  if(anns.length)children.push(s1AuditorTable(["Event type","Event date","Notes","Created at"],anns.map(a=>[a.event_type,a.event_date,a.notes||"",a.created_at||""])));
+  else push("No user-entered planting, drainage or harvest annotations were found for this field within the selected date range.");
+  push("These annotations are user-entered records. They are not satellite-detected events.");
+  children.push(s1AuditorHeading("7. Processing and evidence provenance"));
+  const provenance=[
+    ["Satellite source","Copernicus Sentinel-1 GRD, IW, dual-polarisation VV/VH"],
+    ["Configured processing chain","GAMMA0 terrain-corrected; orthorectified using Copernicus DEM 30 m"],
+    ["Field statistic","Median of valid pixels within the configured circular buffer"],
+    ["Configured processing version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-DB-1.0"],
+    ["Database source","public.s1_backscatter_observations (company-scoped query; authenticated workspace)"],
+    ["Buffer radius",field.bufferM+" m"],
+    ["Acquisition date range",context.from+" to "+context.to],
+    ["Export generation timestamp",s1AuditorDate(context.generatedAt)]
+  ];
+  children.push(s1AuditorTable(["Parameter","Value"],provenance));
+  children.push(s1AuditorHeading("8. Limitations and auditor notes"));
+  [
+    "This report contains extracted field-level summary observations. It does not embed or replace the original Sentinel-1 GRD source scenes or per-pixel raster measurements.",
+    "The observation footprint is a circular buffer around the stored reference centre. It may include adjacent land where the centre or buffer does not coincide with the field interior.",
+    "Reference bands are indicative screening ranges and have not been locally calibrated for this field, crop stage, soil type or incidence geometry.",
+    "Backscatter changes can be influenced by crop phenology, surface roughness, incidence geometry, mixed pixels and water conditions. A radar signature is not direct proof of a farmer's drainage operation.",
+    "No daily values are interpolated. Acquisition gaps are genuine gaps between satellite observations.",
+    "A missing signature is not proof of wetness or dryness. Raw observations are reported independently of signature detection.",
+    "User-entered activity annotations are shown separately from algorithmic satellite screening findings."
+  ].forEach(t=>push("• "+t));
+  children.push(s1AuditorHeading("9. Data completeness summary"));
+  push("Field "+field.fieldNo+": "+(field.rawRows||[]).length+" extracted database row(s), "+(field.observations||[]).length+" distinct plotted acquisition observation(s), "+events.length+" candidate drainage transition(s), and "+dry.length+" persistent dry-like interval(s).");
+  push("End of field report.");
+  const doc=new d.Document({sections:[{properties:{page:{size:{orientation:d.PageOrientation.LANDSCAPE}}},children}]});
+  return d.Packer.toBlob(doc);
+}
+async function s1BackscatterGenerateAuditorReports() {
+  const button=document.getElementById("s1AuditorReports");
+  const setStatus=message=>{const el=document.getElementById("s1AuditorStatus");if(el)el.textContent=message;};
+  if(!window.docx||!window.JSZip){setStatus("Word report libraries did not load. Refresh the page and try again.");return;}
+  if(!supabaseClient||!activeCompanyId){setStatus("An authenticated company session is required to generate auditor reports.");return;}
+  const fields=s1BackscatterFields();
+  if(!fields.length){setStatus("No eligible mapped paddy/rice fields are available.");return;}
+  const from=document.getElementById("s1From")?.value||s1BackscatterState.from;
+  const to=document.getElementById("s1To")?.value||s1BackscatterState.to;
+  const bufferM=Number(document.getElementById("s1Buffer")?.value||s1BackscatterState.bufferM||50);
+  const orbitText=document.getElementById("s1Orbit")?.value||s1BackscatterState.relativeOrbit||"";
+  const direction=document.getElementById("s1Direction")?.value||s1BackscatterState.orbitDirection||"AUTO";
+  if(!from||!to||from>to){setStatus("Choose a valid acquisition start and end date before generating reports.");return;}
+  if((Date.parse(to+"T00:00:00Z")-Date.parse(from+"T00:00:00Z"))/86400000>365){setStatus("The report date range cannot exceed 365 days.");return;}
+  if(!Number.isFinite(bufferM)||bufferM<10||bufferM>500){setStatus("Buffer radius must be between 10 and 500 metres.");return;}
+  if(button)button.disabled=true;
+  setStatus("Retrieving saved observations for "+fields.length+" eligible fields…");
+  try{
+    const allRows=[];
+    const ids=fields.map(f=>String(f.id));
+    for(let i=0;i<ids.length;i+=40){
+      const batch=ids.slice(i,i+40);
+      let offset=0;
+      while(true){
+        let q=supabaseClient.from("s1_backscatter_observations")
+          .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method")
+          .eq("company_id",activeCompanyId).in("field_record_id",batch)
+          .gte("acquired_at",from+"T00:00:00.000Z").lte("acquired_at",to+"T23:59:59.999Z")
+          .eq("buffer_m",bufferM).order("acquired_at",{ascending:true}).range(offset,offset+999);
+        if(orbitText)q=q.eq("relative_orbit",Number(orbitText));
+        if(direction!=="AUTO")q=q.eq("orbit_direction",direction);
+        const {data,error}=await q;
+        if(error)throw new Error("Could not retrieve observations: "+error.message);
+        const page=data||[];allRows.push(...page);
+        if(page.length<1000)break;
+        offset+=1000;
+      }
+    }
+    const annotations=[];
+    for(let i=0;i<ids.length;i+=40){
+      const {data,error}=await supabaseClient.from("s1_backscatter_annotations")
+        .select("field_record_id,field_no,event_type,event_date,notes,created_at")
+        .eq("company_id",activeCompanyId).in("field_record_id",ids.slice(i,i+40))
+        .gte("event_date",from).lte("event_date",to).order("event_date",{ascending:true});
+      if(error)throw new Error("Could not retrieve field activity annotations: "+error.message);
+      annotations.push(...(data||[]));
+    }
+    const groups=new Map();
+    allRows.forEach(row=>{const k=String(row.field_record_id),a=groups.get(k)||[];a.push(row);groups.set(k,a);});
+    const generatedAt=new Date().toISOString();
+    const context={from,to,bufferM,relativeOrbit:orbitText,orbitDirection:direction,annotations,generatedAt};
+    const zip=new window.JSZip();
+    let completed=0;
+    for(const record of fields){
+      const rawRows=(groups.get(String(record.id))||[]).slice().sort((a,b)=>String(a.acquired_at).localeCompare(String(b.acquired_at)));
+      const observations=rawRows.map(r=>({
+        acquisitionId:r.acquisition_id,date:String(r.acquired_at).slice(0,10),acquiredAt:r.acquired_at,
+        relativeOrbit:Number(r.relative_orbit),orbitDirection:r.orbit_direction,
+        vvDb:Number(r.vv_db),vhDb:Number(r.vh_db),vvMinusVhDb:Number(r.vv_minus_vh_db),
+        pixelCount:Number(r.pixel_count)
+      }));
+      const pairs=new Map();
+      rawRows.forEach(r=>{const k=r.relative_orbit+"|"+r.orbit_direction,a=pairs.get(k)||[];a.push(r);pairs.set(k,a);});
+      const chosen=[...pairs.entries()].sort((a,b)=>b[1].length-a[1].length)[0];
+      const meta=chosen?.[1]?.[0]||rawRows[0]||{};
+      const field={
+        fieldId:String(record.id),fieldNo:record.fieldNo,bufferM,
+        center:{latitude:meta.center_lat===null?null:Number(meta.center_lat),longitude:meta.center_lon===null?null:Number(meta.center_lon),method:meta.center_method||"No saved observation centre"},
+        observations,rawRows
+      };
+      setStatus("Building Word report "+(completed+1)+" of "+fields.length+" · "+record.fieldNo+"…");
+      const blob=await s1AuditorBuildDocx(field,record,context);
+      const safe=s1AuditorFieldLabel(record);
+      zip.file("Sentinel-1_Auditor_Report_"+safe+".docx",blob);
+      completed++;
+    }
+    setStatus("Packaging "+completed+" field reports into a ZIP file…");
+    const archive=await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}});
+    s1BackscatterDownload("Sentinel-1_Auditor_Reports_"+from+"_to_"+to+".zip",archive);
+    setStatus("Created "+completed+" separate Word reports. Each report includes the available observations for its field, including fields with no matching records or no detected signature.");
+  }catch(error){
+    setStatus("Report generation failed: "+(error?.message||"Unknown error"));
+  }finally{
+    if(button)button.disabled=false;
+  }
+}
+
 function bindS1BackscatterPanel() {
   const panel = document.getElementById("s1BackscatterPanel");
   if (!panel) return;
@@ -474,6 +762,7 @@ function bindS1BackscatterPanel() {
     }
   });
   document.getElementById("s1ExportCsv")?.addEventListener("click", s1BackscatterExportCsv);
+  document.getElementById("s1AuditorReports")?.addEventListener("click", s1BackscatterGenerateAuditorReports);
   s1BackscatterLoadSaved();
   document.getElementById("s1ExportPng")?.addEventListener("click", s1BackscatterExportPng);
   document.getElementById("s1AnnotationField")?.addEventListener("change", e => s1BackscatterState.annotationFieldId = e.target.value);
