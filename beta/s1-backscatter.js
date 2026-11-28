@@ -729,6 +729,8 @@ async function s1AuditorBuildDocx(field,record,context) {
   children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:240},children:[new d.TextRun({text:"dMRV – Satellite-Based Evidence for Single Drainage Event Screening",bold:true,size:22,color:"344054"})]}));
   const reportReference=s1AuditorReportReference(field,context.generatedAt);
   push("FIELD AUDIT EVIDENCE REPORT · "+field.fieldNo,{bold:true,size:26});
+  push("dMRV CONCEPT & FRAMEWORK ORIGINATOR: RAJA VADLAMANI",{bold:true,size:16,color:"1F5135"});
+  push("Intellectual property attribution: Original dMRV concept, framework, analytical methodology and report architecture attributed to Raja Vadlamani. See the Intellectual Property and Attribution Notice at the end of this report.",{size:15,color:"475467"});
   push("Report reference: "+reportReference,{bold:true,color:"1F5135"});
   push("Generated: "+s1AuditorDate(context.generatedAt));
   push("Company workspace: "+String(activeCompanyId||"Not available"));
@@ -841,6 +843,14 @@ async function s1AuditorBuildDocx(field,record,context) {
   ];
   children.push(s1AuditorTable(["Verification item","Auditor entry"],reviewRows));
   push("Independence statement: The auditor's assessment above is an independent review entry. Satellite-derived screening outputs, field-team annotations and auditor conclusions are separate evidence categories.");
+  children.push(s1AuditorHeading("12. Intellectual property and attribution notice"));
+  push("Originator attribution: Raja Vadlamani.",{bold:true,size:21,color:"1F5135"});
+  push("The dMRV concept, framework, analytical methodology and report architecture presented in this report are attributed to Raja Vadlamani. This attribution identifies the stated originator of the dMRV framework; it is not, by itself, a legal determination of ownership of every element incorporated in the report.");
+  push("This notice is intended to assert and communicate the originator's intellectual property interest in the original dMRV concept, framework, methodology and authored report structure, to the extent such rights subsist under applicable law and are not subject to prior contractual or other rights.");
+  push("No part of the original dMRV framework or authored materials may be reproduced, adapted, distributed, published or used for commercial purposes without prior written permission from the relevant rights holder, except where permitted by law or an applicable written licence.");
+  push("Third-party materials and rights: Sentinel-1 and other satellite data, basemaps, software libraries, platform services, trademarks and other third-party materials remain subject to their respective owners' terms, licences and attribution requirements. This notice does not claim ownership of those materials.");
+  push("Rights clarification: The legal ownership and permitted use of any work created under employment, consultancy, service, funding, collaboration or other agreements remain subject to the applicable agreement and law. This report notice does not override those arrangements.");
+  push("For permissions or rights enquiries, contact the originator or the relevant rights holder through an independently verified contact channel.");
   push("End of field report.");
   const doc=new d.Document({sections:[{properties:{page:{size:{orientation:d.PageOrientation.LANDSCAPE}}},children}]});
   return d.Packer.toBlob(doc);
