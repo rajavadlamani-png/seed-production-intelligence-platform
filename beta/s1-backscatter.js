@@ -685,6 +685,38 @@ async function s1AuditorLoadLogoPng() {
   } finally { URL.revokeObjectURL(url); }
 }
 
+function s1AuditorReportReference(field,generatedAt) {
+  const date=new Date(generatedAt||Date.now());
+  const stamp=Number.isNaN(date.getTime())?new Date():date;
+  const day=stamp.toISOString().slice(0,10).replace(/-/g,"");
+  const random=()=>Math.floor(Math.random()*0x1000000).toString(16).padStart(6,"0").toUpperCase();
+  return "SH-dMRV-"+day+"-"+s1AuditorFieldLabel(field).slice(0,18)+"-"+random();
+}
+function s1AuditorEvidenceQuality(field,geoMap) {
+  const rows=(field.observations||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  const raw=field.rawRows||[];
+  const dates=rows.map(r=>String(r.date||"")).filter(Boolean);
+  const gaps=[];
+  for(let i=1;i<dates.length;i++){
+    const a=Date.parse(dates[i-1]+"T00:00:00Z"),b=Date.parse(dates[i]+"T00:00:00Z");
+    if(Number.isFinite(a)&&Number.isFinite(b))gaps.push((b-a)/86400000);
+  }
+  const pixels=raw.map(r=>Number(r.pixel_count)).filter(v=>Number.isFinite(v)&&v>=0).sort((a,b)=>a-b);
+  const median=pixels.length?(pixels.length%2?pixels[(pixels.length-1)/2]:(pixels[pixels.length/2-1]+pixels[pixels.length/2])/2):null;
+  const geometry=geoMap?.geometry;
+  const geomStatus=geometry?.valid?"Valid ring · basic geometry checks passed":geometry?.usable?"Boundary present · geometry requires review":"No usable polygon boundary";
+  const rowsOut=[
+    ["Evidence dimension","Observed result","Review indicator"],
+    ["Sentinel-1 acquisitions",String(rows.length),rows.length?"Available":"No observations in selected period"],
+    ["Acquisition coverage",dates.length?dates[0]+" to "+dates[dates.length-1]:"Not available",dates.length?"Actual acquisition dates":"No date coverage"],
+    ["Largest interval between acquisitions",gaps.length?Math.max(...gaps).toFixed(0)+" days":"Not calculable",gaps.length?(Math.max(...gaps)>18?"Gap exceeds 18 days · inspect time-series continuity":"No interval above 18 days"):"Insufficient acquisitions to assess"],
+    ["Valid-pixel count per saved row",pixels.length?"Min "+Math.min(...pixels)+" · median "+median+" · max "+Math.max(...pixels):"Not available",pixels.length?"Pixel-count metadata available":"No valid pixel-count metadata"],
+    ["Field boundary geometry",geomStatus,geometry?.valid?"Basic geometry check passed":geometry?.usable?"Manual boundary review advised":"Boundary evidence unavailable"],
+    ["Observation centre / buffer",field.center?.latitude!=null&&field.center?.longitude!=null?String(field.center.latitude)+", "+String(field.center.longitude)+" · "+field.bufferM+" m":"Not available",field.center?.latitude!=null?"Saved observation centre available":"No saved observation centre"]
+  ];
+  return rowsOut;
+}
+
 async function s1AuditorBuildDocx(field,record,context) {
   const d=window.docx;
   const children=[];
@@ -695,7 +727,9 @@ async function s1AuditorBuildDocx(field,record,context) {
   else children.push(s1AuditorHeading("SAGE HARVEST AGRO",1));
   children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:100},children:[new d.TextRun({text:"SEED PRODUCTION INTELLIGENCE",bold:true,size:24,color:"1F5135"})]}));
   children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:240},children:[new d.TextRun({text:"dMRV – Satellite-Based Evidence for Single Drainage Event Screening",bold:true,size:22,color:"344054"})]}));
+  const reportReference=s1AuditorReportReference(field,context.generatedAt);
   push("FIELD AUDIT EVIDENCE REPORT · "+field.fieldNo,{bold:true,size:26});
+  push("Report reference: "+reportReference,{bold:true,color:"1F5135"});
   push("Generated: "+s1AuditorDate(context.generatedAt));
   push("Company workspace: "+String(activeCompanyId||"Not available"));
   children.push(s1AuditorHeading("1. Field identification"));
@@ -780,8 +814,32 @@ async function s1AuditorBuildDocx(field,record,context) {
     "A missing signature is not proof of wetness or dryness. Raw observations are reported independently of signature detection.",
     "User-entered activity annotations are shown separately from algorithmic satellite screening findings."
   ].forEach(t=>push("• "+t));
-  children.push(s1AuditorHeading("10. Data completeness summary"));
+  children.push(s1AuditorHeading("10. Data completeness and evidence quality review"));
+  push("This is a transparent completeness checklist, not an accuracy score or certification. Indicators describe the records available to this report and should be reviewed in context.");
+  children.push(s1AuditorTable(s1AuditorEvidenceQuality(field,geoMap)[0],s1AuditorEvidenceQuality(field,geoMap).slice(1)));
   push("Field "+field.fieldNo+": "+(field.rawRows||[]).length+" extracted database row(s), "+(field.observations||[]).length+" distinct plotted acquisition observation(s), "+events.length+" candidate drainage transition(s), and "+dry.length+" persistent dry-like interval(s).");
+  push("Acquisition count refers to the distinct observations plotted in this report. Pixel-count statistics describe the stored field-level extraction metadata; they do not independently establish positional accuracy or field-boundary overlap.");
+  children.push(new d.Paragraph({children:[new d.PageBreak()]}));
+  children.push(s1AuditorHeading("11. Independent auditor verification and review record"));
+  push("To be completed by the reviewing auditor. This page records independent checks and must not be interpreted as completed or approved by Sage Harvest Agro.");
+  const reviewRows=[
+    ["Auditor / organisation","____________________________________________________________"],
+    ["Auditor designation","____________________________________________________________"],
+    ["Review date","____________________________________________________________"],
+    ["Field visit date (if applicable)","____________________________________________________________"],
+    ["Field / farmer identity checked","☐ Yes  ☐ No  ☐ Not checked"],
+    ["GPS boundary / coordinates checked","☐ Yes  ☐ No  ☐ Not checked"],
+    ["Ground records reviewed","☐ Water-management log  ☐ Field register  ☐ Geotagged photos  ☐ Farmer statement  ☐ Other: __________"],
+    ["Satellite evidence reviewed","☐ Acquisition dates  ☐ VV/VH graphs  ☐ Candidate transition  ☐ Extraction footprint"],
+    ["Material discrepancy identified","☐ No  ☐ Yes · details below"],
+    ["Auditor assessment","☐ Consistent with records reviewed  ☐ Partially consistent  ☐ Not supported  ☐ Unable to conclude"],
+    ["Evidence / document references","____________________________________________________________\n____________________________________________________________"],
+    ["Auditor observations and limitations","____________________________________________________________\n____________________________________________________________\n____________________________________________________________"],
+    ["Follow-up required / action owner","____________________________________________________________"],
+    ["Auditor signature / date","____________________________________________________________"]
+  ];
+  children.push(s1AuditorTable(["Verification item","Auditor entry"],reviewRows));
+  push("Independence statement: The auditor's assessment above is an independent review entry. Satellite-derived screening outputs, field-team annotations and auditor conclusions are separate evidence categories.");
   push("End of field report.");
   const doc=new d.Document({sections:[{properties:{page:{size:{orientation:d.PageOrientation.LANDSCAPE}}},children}]});
   return d.Packer.toBlob(doc);
