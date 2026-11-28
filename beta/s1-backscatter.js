@@ -573,6 +573,7 @@ async function s1AuditorBuildGeospatialMap(record,field) {
     ?{lat:Number(field.center.latitude),lon:Number(field.center.longitude)}:null;
   const gpsPoint=hasStored?{lat:storedLat,lon:storedLon}:null;
   const centre=observation||gpsPoint||geo.centroid;
+  const centreSource=observation?"stored Sentinel-1 extraction centre":gpsPoint?"stored field GPS reference point":"polygon centroid used only as a map reference";
   const bufferM=Number(field?.bufferM)||50;
   const d=window.docx;
   if(!centre){
@@ -626,17 +627,18 @@ async function s1AuditorBuildGeospatialMap(record,field) {
   const radiusPx=bufferM/metresPerPixel;
   ctx.beginPath();ctx.arc(cp.x,cp.y,radiusPx,0,Math.PI*2);ctx.setLineDash([13,9]);ctx.strokeStyle="#e5484d";ctx.lineWidth=4;ctx.stroke();ctx.setLineDash([]);
   ctx.beginPath();ctx.arc(cp.x,cp.y,11,0,Math.PI*2);ctx.fillStyle="#e5484d";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.stroke();
-  ctx.fillStyle="#fff";ctx.font="bold 22px Arial";ctx.strokeStyle="#1f2937";ctx.lineWidth=4;ctx.strokeText("S1 centre",cp.x+16,cp.y-15);ctx.fillText("S1 centre",cp.x+16,cp.y-15);
+  const markerLabel=observation?"S1 centre":gpsPoint?"GPS reference point":"Polygon centroid · map reference";
+  ctx.fillStyle="#fff";ctx.font="bold 22px Arial";ctx.strokeStyle="#1f2937";ctx.lineWidth=4;ctx.strokeText(markerLabel,cp.x+16,cp.y-15);ctx.fillText(markerLabel,cp.x+16,cp.y-15);
   ctx.fillStyle="#1f2937";ctx.font="bold 20px Arial";ctx.fillText("N",W-82,top+38);ctx.beginPath();ctx.moveTo(W-72,top+50);ctx.lineTo(W-72,top+95);ctx.lineTo(W-84,top+77);ctx.moveTo(W-72,top+50);ctx.lineTo(W-60,top+77);ctx.strokeStyle="#1f2937";ctx.lineWidth=4;ctx.stroke();
   const scaleM=Math.max(25,Math.pow(10,Math.floor(Math.log10(Math.max(1,usableW*metresPerPixel*.22)))));const scalePx=scaleM/metresPerPixel;
   ctx.fillStyle="#fff";ctx.fillRect(left+20,H-bottom+12,scalePx+24,48);ctx.strokeStyle="#1f2937";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(left+32,H-bottom+35);ctx.lineTo(left+32+scalePx,H-bottom+35);ctx.stroke();ctx.font="bold 18px Arial";ctx.fillStyle="#1f2937";ctx.fillText(scaleM+" m",left+32,H-bottom+61);
-  ctx.fillStyle="#fff";ctx.fillRect(W-600,H-bottom+5,560,72);ctx.fillStyle="#1f2937";ctx.font="bold 18px Arial";ctx.fillText("Legend",W-580,H-bottom+28);ctx.fillStyle="#f2c14e";ctx.fillRect(W-580,H-bottom+40,25,14);ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText("GPS field boundary",W-545,H-bottom+53);ctx.strokeStyle="#e5484d";ctx.setLineDash([8,5]);ctx.beginPath();ctx.moveTo(W-340,H-bottom+47);ctx.lineTo(W-300,H-bottom+47);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#1f2937";ctx.fillText("Extraction buffer",W-290,H-bottom+53);
+  ctx.fillStyle="#fff";ctx.fillRect(W-700,H-bottom+5,660,72);ctx.fillStyle="#1f2937";ctx.font="bold 18px Arial";ctx.fillText("Legend",W-680,H-bottom+28);ctx.fillStyle="#f2c14e";ctx.fillRect(W-680,H-bottom+40,25,14);ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText(geo.usable?"GPS field boundary":"Boundary unavailable",W-645,H-bottom+53);ctx.strokeStyle="#e5484d";ctx.setLineDash([8,5]);ctx.beginPath();ctx.moveTo(W-400,H-bottom+47);ctx.lineTo(W-360,H-bottom+47);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#1f2937";ctx.fillText(observation?"Extraction buffer":"Reference radius only",W-350,H-bottom+53);
   ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText("Basemap: Esri World Imagery · Coordinate reference: WGS84 (EPSG:4326)",left,H-17);
   const png=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));if(!png)throw new Error("Could not encode geospatial map image.");
   const bytes=await png.arrayBuffer();
   const centreInside=geo.valid?s1AuditorPointInPolygon(centre,points):null;
-  let bufferRelation="Not assessed because a valid field polygon is unavailable";
-  if(geo.valid){
+  let bufferRelation=observation?"Not assessed because a valid field polygon is unavailable":"Not assessed: no stored Sentinel-1 observation centre; the displayed radius is reference-only";
+  if(geo.valid&&observation){
     if(!centreInside)bufferRelation="Observation centre lies outside the registered polygon; buffer overlap is not quantified";
     else{
       let edge=Infinity;for(let i=0;i<points.length;i++)edge=Math.min(edge,s1AuditorDistanceToSegmentM(centre,points[i],points[(i+1)%points.length]));
@@ -650,12 +652,13 @@ async function s1AuditorBuildGeospatialMap(record,field) {
     ["Calculated polygon area",geo.areaAcres===null?"Not calculated (geometry not validated)":geo.areaAcres.toFixed(3)+" acres · approximate geodesic-planar calculation"],
     ["GPS accuracy metadata",accuracy.length?("Mean "+(accuracy.reduce((a,b)=>a+b,0)/accuracy.length).toFixed(1)+" m; maximum "+Math.max(...accuracy).toFixed(1)+" m"):"Not recorded"],
     ["Stored field GPS point",gpsPoint?gpsPoint.lat.toFixed(6)+", "+gpsPoint.lon.toFixed(6):"Not available"],
-    ["Sentinel-1 observation centre",centre.lat.toFixed(6)+", "+centre.lon.toFixed(6)+" · "+(observation?"stored extraction centre":gpsPoint?"stored field GPS":"polygon centroid fallback")],
+    ["Sentinel-1 observation centre",observation?centre.lat.toFixed(6)+", "+centre.lon.toFixed(6):"Not present in saved observations"],
+    ["Map reference centre",centre.lat.toFixed(6)+", "+centre.lon.toFixed(6)+" · "+centreSource],
     ["Configured circular buffer",bufferM+" m"],
     ["Centre / polygon relationship",bufferRelation],
     ["Basemap status",imageryLoaded?"Esri World Imagery tiles loaded":"Satellite tiles unavailable; coordinate grid used instead"]
   ];
-  return {image:bytes,geometry:geo,summary,imageryLoaded};
+  return {image:bytes,geometry:geo,summary,imageryLoaded,observationAvailable:!!observation,centreSource};
 }
 
 async function s1AuditorBuildDocx(field,record,context) {
@@ -686,7 +689,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   const geoMap=await s1AuditorBuildGeospatialMap(record,field);
   if(geoMap.image){
     children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:120},children:[new d.ImageRun({data:geoMap.image,transformation:{width:900,height:564}})]}));
-    push("Map overlay: the saved GPS boundary is shown in gold where usable; the red dashed circle is the configured Sentinel-1 extraction buffer around the stored observation centre. The map distinguishes the registered field geometry from the actual circular sampling footprint.");
+    push("Map overlay: the saved GPS boundary is shown in gold where usable. "+(geoMap.observationAvailable?"The red dashed circle is the configured Sentinel-1 extraction buffer around the stored observation centre.":"No saved Sentinel-1 observation centre is available; the red dashed circle is a reference-radius illustration only, not a confirmed extraction footprint.")+" The map distinguishes registered field geometry from the circular sampling footprint.");
   } else push("No geospatial map could be rendered because neither a usable field boundary nor a valid stored GPS / observation coordinate was available.");
   children.push(s1AuditorTable(["Geospatial evidence","Recorded value"],geoMap.summary));
   push("Geometry and area notes: polygon area is reported only where at least three distinct valid vertices are available and the ring passes basic self-intersection checks. Area is an approximate calculation from the stored GPS coordinates, not a cadastral survey. Buffer relationship is a geometric screening check, not a measured satellite-pixel overlap percentage.");
