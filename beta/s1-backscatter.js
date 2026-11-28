@@ -287,7 +287,7 @@ function s1BackscatterPanelMarkup() {
     '<div class="s1-metric-toggles"><label><input type="checkbox" data-s1-metric="showVV" ' + (s1BackscatterState.showVV?"checked":"") + '> VV (dB)</label><label><input type="checkbox" data-s1-metric="showVH" ' + (s1BackscatterState.showVH?"checked":"") + '> VH (dB)</label><label><input type="checkbox" data-s1-metric="showDifference" ' + (s1BackscatterState.showDifference?"checked":"") + '> VV − VH (dB)</label></div>' +
     '<div class="s1-value-label-toggle"><label><input type="checkbox" data-s1-value-labels="true" ' + (s1BackscatterState.showValueLabels ? "checked" : "") + '> Show numerical values on graph</label><small>Values are displayed in dB at each actual acquisition point.</small></div>' +
     s1BackscatterChartMarkup() + s1BackscatterInterpretationMarkup() + s1BackscatterTableMarkup() + errors +
-    '<div class="s1-actions"><button type="button" class="outline" id="s1ExportCsv" ' + (total?"":"disabled") + '>Export CSV</button><button type="button" class="outline" id="s1ExportPng" ' + (total?"":"disabled") + '>Export chart PNG</button><button type="button" class="primary" id="s1AuditorReports">Generate Word reports for all fields (.docx ZIP)</button></div><p id="s1AuditorStatus" class="muted" aria-live="polite">Reports use saved Sentinel-1 observations for every eligible paddy/rice field in the selected date range; report generation does not trigger a new satellite extraction.</p>' +
+    '<div class="s1-actions"><button type="button" class="outline" id="s1ExportCsv" ' + (total?"":"disabled") + '>Export CSV</button><button type="button" class="outline" id="s1ExportPng" ' + (total?"":"disabled") + '>Export chart PNG</button><button type="button" class="primary" id="s1AuditorSingleReport">Generate Word report for selected field (.docx)</button><button type="button" class="primary" id="s1AuditorReports">Generate Word reports for all fields (.docx ZIP)</button></div><p id="s1AuditorStatus" class="muted" aria-live="polite">Reports use saved Sentinel-1 observations for every eligible paddy/rice field in the selected date range; report generation does not trigger a new satellite extraction.</p>' +
     '<div class="s1-annotation-panel"><h3>Field activity markers</h3><p class="muted">Add a planting, drainage or harvest date. These are user-entered annotations, not satellite-detected events.</p><div class="s1-annotation-form"><label>Field<select id="s1AnnotationField">' + annotationOptions + '</select></label><label>Event<select id="s1AnnotationType"><option value="planting">Planting</option><option value="drainage">Drainage</option><option value="harvest">Harvest</option></select></label><label>Date<input id="s1AnnotationDate" type="date" value="' + s1BackscatterEscape(s1BackscatterState.annotationDate) + '"></label><label>Notes<input id="s1AnnotationNotes" type="text" maxlength="300" placeholder="Optional context"></label><button type="button" class="outline" id="s1SaveAnnotation" ' + (selected.length?"":"disabled") + '>Save marker</button></div><div class="s1-annotation-list">' + (annotationList || '<small>No user-entered markers in this date range.</small>') + '</div></div>' +
     '<p class="root-vwc-muted">Default date window: last 180 days (approximately one crop season, editable). The centre is taken from a saved GPS point where available; otherwise the coordinate-wise median of valid saved GPS boundary points is used. The initial 50 m radius is a screening default, not a validated field sampling footprint. Orbit and pass are selected per field by the most frequent available combination unless specified. A gap longer than 18 days is shown as a line break; no values are interpolated.</p>' +
     '<p class="s1-screening-note">Screening view only. The red 10-day highlight is a candidate surface-water recession window inferred from two actual acquisitions. Treat it as supporting evidence alongside field inspection, farmer activity records and rainfall context—not as standalone confirmation.</p></section>';
@@ -528,8 +528,10 @@ async function s1AuditorBuildDocx(field,record,context) {
   const d=window.docx;
   const children=[];
   const push=(text,opts)=>children.push(s1AuditorParagraph(text,opts));
-  children.push(s1AuditorHeading("SENTINEL-1 FIELD EVIDENCE REPORT",1));
-  push("Auditor evidence pack · Field "+field.fieldNo,{bold:true,size:26});
+  children.push(s1AuditorHeading("SAGE HARVEST AGRO",1));
+  children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:100},children:[new d.TextRun({text:"SEED PRODUCTION INTELLIGENCE",bold:true,size:24,color:"1F5135"})]}));
+  children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:240},children:[new d.TextRun({text:"dMRV – Satellite-Based Evidence for Single Drainage Event Screening",bold:true,size:22,color:"344054"})]}));
+  push("FIELD AUDIT EVIDENCE REPORT · "+field.fieldNo,{bold:true,size:26});
   push("Generated: "+s1AuditorDate(context.generatedAt));
   push("Company workspace: "+String(activeCompanyId||"Not available"));
   children.push(s1AuditorHeading("1. Field identification"));
@@ -612,6 +614,60 @@ async function s1AuditorBuildDocx(field,record,context) {
   const doc=new d.Document({sections:[{properties:{page:{size:{orientation:d.PageOrientation.LANDSCAPE}}},children}]});
   return d.Packer.toBlob(doc);
 }
+
+async function s1BackscatterGenerateSingleAuditorReport() {
+  const button=document.getElementById("s1AuditorSingleReport");
+  const setStatus=message=>{const el=document.getElementById("s1AuditorStatus");if(el)el.textContent=message;};
+  if(!window.docx){setStatus("The Word report library did not load. Refresh the page and try again.");return;}
+  if(!supabaseClient||!activeCompanyId){setStatus("An authenticated company session is required to generate the report.");return;}
+  const id=s1BackscatterState.selectedIds?.[0];
+  const record=s1BackscatterFields().find(f=>String(f.id)===String(id));
+  if(!id||!record){setStatus("Select one eligible paddy/rice field first.");return;}
+  const from=document.getElementById("s1From")?.value||s1BackscatterState.from;
+  const to=document.getElementById("s1To")?.value||s1BackscatterState.to;
+  const bufferM=Number(document.getElementById("s1Buffer")?.value||s1BackscatterState.bufferM||50);
+  const orbitText=document.getElementById("s1Orbit")?.value||s1BackscatterState.relativeOrbit||"";
+  const direction=document.getElementById("s1Direction")?.value||s1BackscatterState.orbitDirection||"AUTO";
+  if(!from||!to||from>to){setStatus("Choose a valid acquisition start and end date before generating the report.");return;}
+  if((Date.parse(to+"T00:00:00Z")-Date.parse(from+"T00:00:00Z"))/86400000>365){setStatus("The report date range cannot exceed 365 days.");return;}
+  if(!Number.isFinite(bufferM)||bufferM<10||bufferM>500){setStatus("Buffer radius must be between 10 and 500 metres.");return;}
+  if(button)button.disabled=true;
+  setStatus("Retrieving saved Sentinel-1 observations for "+record.fieldNo+"…");
+  try{
+    let q=supabaseClient.from("s1_backscatter_observations")
+      .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method")
+      .eq("company_id",activeCompanyId).eq("field_record_id",id)
+      .gte("acquired_at",from+"T00:00:00.000Z").lte("acquired_at",to+"T23:59:59.999Z")
+      .eq("buffer_m",bufferM).order("acquired_at",{ascending:true});
+    if(orbitText)q=q.eq("relative_orbit",Number(orbitText));
+    if(direction!=="AUTO")q=q.eq("orbit_direction",direction);
+    const {data,error}=await q;
+    if(error)throw new Error("Could not retrieve observations: "+error.message);
+    const {data:annotationRows,error:annotationError}=await supabaseClient.from("s1_backscatter_annotations")
+      .select("field_record_id,field_no,event_type,event_date,notes,created_at")
+      .eq("company_id",activeCompanyId).eq("field_record_id",id)
+      .gte("event_date",from).lte("event_date",to).order("event_date",{ascending:true});
+    if(annotationError)throw new Error("Could not retrieve field activity annotations: "+annotationError.message);
+    const rawRows=data||[];
+    const observations=rawRows.map(r=>({
+      acquisitionId:r.acquisition_id,date:String(r.acquired_at).slice(0,10),acquiredAt:r.acquired_at,
+      relativeOrbit:Number(r.relative_orbit),orbitDirection:r.orbit_direction,
+      vvDb:Number(r.vv_db),vhDb:Number(r.vh_db),vvMinusVhDb:Number(r.vv_minus_vh_db),pixelCount:Number(r.pixel_count)
+    }));
+    const pairs=new Map();
+    rawRows.forEach(r=>{const k=r.relative_orbit+"|"+r.orbit_direction,a=pairs.get(k)||[];a.push(r);pairs.set(k,a);});
+    const chosen=[...pairs.entries()].sort((a,b)=>b[1].length-a[1].length)[0];
+    const meta=chosen?.[1]?.[0]||rawRows[0]||{};
+    const field={fieldId:String(record.id),fieldNo:record.fieldNo,bufferM,center:{latitude:meta.center_lat===null||meta.center_lat===undefined?null:Number(meta.center_lat),longitude:meta.center_lon===null||meta.center_lon===undefined?null:Number(meta.center_lon),method:meta.center_method||"No saved observation centre"},observations,rawRows};
+    const context={from,to,bufferM,relativeOrbit:orbitText,orbitDirection:direction,annotations:annotationRows||[],generatedAt:new Date().toISOString()};
+    setStatus("Preparing Word report for "+record.fieldNo+"…");
+    const blob=await s1AuditorBuildDocx(field,record,context);
+    s1BackscatterDownload("SageHarvest_dMRV_Sentinel1_"+s1AuditorFieldLabel(record)+"_"+from+"_to_"+to+".docx",blob);
+    setStatus("Word report generated for "+record.fieldNo+". "+rawRows.length+" saved acquisition record(s) included.");
+  }catch(error){setStatus("Single-field report generation failed: "+(error?.message||"Unknown error"));}
+  finally{if(button)button.disabled=false;}
+}
+
 async function s1BackscatterGenerateAuditorReports() {
   const button=document.getElementById("s1AuditorReports");
   const setStatus=message=>{const el=document.getElementById("s1AuditorStatus");if(el)el.textContent=message;};
@@ -762,6 +818,7 @@ function bindS1BackscatterPanel() {
     }
   });
   document.getElementById("s1ExportCsv")?.addEventListener("click", s1BackscatterExportCsv);
+  document.getElementById("s1AuditorSingleReport")?.addEventListener("click", s1BackscatterGenerateSingleAuditorReport);
   document.getElementById("s1AuditorReports")?.addEventListener("click", s1BackscatterGenerateAuditorReports);
   s1BackscatterLoadSaved();
   document.getElementById("s1ExportPng")?.addEventListener("click", s1BackscatterExportPng);
