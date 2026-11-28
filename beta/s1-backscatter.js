@@ -794,6 +794,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   push("These annotations are user-entered records. They are not satellite-detected events.");
   children.push(s1AuditorHeading("8. Processing and evidence provenance"));
   const provenance=[
+    ["Report reference",reportReference],
     ["Satellite source","Copernicus Sentinel-1 GRD, IW, dual-polarisation VV/VH"],
     ["Configured processing chain","GAMMA0 terrain-corrected; orthorectified using Copernicus DEM 30 m"],
     ["Field statistic","Median of valid pixels within the configured circular buffer"],
