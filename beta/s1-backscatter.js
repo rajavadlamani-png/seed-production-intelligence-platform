@@ -542,13 +542,14 @@ function s1AuditorGeoGeometry(record) {
     if(j===i||j===(i+1)%xy.length||i===(j+1)%xy.length)continue;
     if(intersects(xy[i],xy[(i+1)%xy.length],xy[j],xy[(j+1)%xy.length])){selfCross=true;break;}
   }
+  const validGeometry=enough&&!selfCross&&points.length===raw.length&&unique.size===points.length;
   let areaAcres=null,centroid=null;
-  if(enough&&!selfCross){
+  if(validGeometry){
     let twice=0,cx=0,cy=0;
     for(let i=0;i<xy.length;i++){const a=xy[i],b=xy[(i+1)%xy.length],v=a.x*b.y-b.x*a.y;twice+=v;cx+=(a.x+b.x)*v;cy+=(a.y+b.y)*v;}
     if(Math.abs(twice)>1e-5){areaAcres=Math.abs(twice/2)/4046.8564224;centroid={lat:(cy/(3*twice))/6371008.8*180/Math.PI,lon:(cx/(3*twice))/(6371008.8*Math.cos(meanLat*Math.PI/180))*180/Math.PI};}
   }
-  return {points,valid:enough&&!selfCross,usable:enough,selfCross,areaAcres,centroid,rawCount:raw.length,validCount:points.length,
+  return {points,valid:validGeometry,usable:enough,selfCross,areaAcres,centroid,rawCount:raw.length,validCount:points.length,
     accuracyValues:points.map(p=>p.accuracy).filter(v=>Number.isFinite(v)&&v>=0)};
 }
 function s1AuditorPointInPolygon(point,points) {
@@ -619,8 +620,9 @@ async function s1AuditorBuildGeospatialMap(record,field) {
   }
   if(geo.usable){
     const poly=points.map(p=>project(p.lat,p.lon));ctx.beginPath();poly.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();
-    ctx.fillStyle="rgba(227,179,78,0.22)";ctx.strokeStyle="#f2c14e";ctx.lineWidth=5;ctx.fill();ctx.stroke();
-    poly.forEach((p,i)=>{ctx.beginPath();ctx.arc(p.x,p.y,6,0,Math.PI*2);ctx.fillStyle="#174b35";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();});
+    if(geo.valid){ctx.fillStyle="rgba(227,179,78,0.22)";ctx.strokeStyle="#f2c14e";ctx.lineWidth=5;ctx.fill();ctx.stroke();}
+    else{ctx.strokeStyle="#d97706";ctx.lineWidth=5;ctx.setLineDash([12,8]);ctx.stroke();ctx.setLineDash([]);}
+    poly.forEach((p,i)=>{ctx.beginPath();ctx.arc(p.x,p.y,6,0,Math.PI*2);ctx.fillStyle=geo.valid?"#174b35":"#d97706";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();});
   }
   const cp=project(centre.lat,centre.lon);
   const metresPerPixel=Math.cos(centre.lat*Math.PI/180)*2*Math.PI*6378137/(256*Math.pow(2,zoom))/Math.max(.001,scale);
@@ -632,7 +634,7 @@ async function s1AuditorBuildGeospatialMap(record,field) {
   ctx.fillStyle="#1f2937";ctx.font="bold 20px Arial";ctx.fillText("N",W-82,top+38);ctx.beginPath();ctx.moveTo(W-72,top+50);ctx.lineTo(W-72,top+95);ctx.lineTo(W-84,top+77);ctx.moveTo(W-72,top+50);ctx.lineTo(W-60,top+77);ctx.strokeStyle="#1f2937";ctx.lineWidth=4;ctx.stroke();
   const scaleM=Math.max(25,Math.pow(10,Math.floor(Math.log10(Math.max(1,usableW*metresPerPixel*.22)))));const scalePx=scaleM/metresPerPixel;
   ctx.fillStyle="#fff";ctx.fillRect(left+20,H-bottom+12,scalePx+24,48);ctx.strokeStyle="#1f2937";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(left+32,H-bottom+35);ctx.lineTo(left+32+scalePx,H-bottom+35);ctx.stroke();ctx.font="bold 18px Arial";ctx.fillStyle="#1f2937";ctx.fillText(scaleM+" m",left+32,H-bottom+61);
-  ctx.fillStyle="#fff";ctx.fillRect(W-700,H-bottom+5,660,72);ctx.fillStyle="#1f2937";ctx.font="bold 18px Arial";ctx.fillText("Legend",W-680,H-bottom+28);ctx.fillStyle="#f2c14e";ctx.fillRect(W-680,H-bottom+40,25,14);ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText(geo.usable?"GPS field boundary":"Boundary unavailable",W-645,H-bottom+53);ctx.strokeStyle="#e5484d";ctx.setLineDash([8,5]);ctx.beginPath();ctx.moveTo(W-400,H-bottom+47);ctx.lineTo(W-360,H-bottom+47);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#1f2937";ctx.fillText(observation?"Extraction buffer":"Reference radius only",W-350,H-bottom+53);
+  ctx.fillStyle="#fff";ctx.fillRect(W-700,H-bottom+5,660,72);ctx.fillStyle="#1f2937";ctx.font="bold 18px Arial";ctx.fillText("Legend",W-680,H-bottom+28);ctx.fillStyle="#f2c14e";ctx.fillRect(W-680,H-bottom+40,25,14);ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText(geo.valid?"GPS field boundary":geo.usable?"Boundary · review required":"Boundary unavailable",W-645,H-bottom+53);ctx.strokeStyle="#e5484d";ctx.setLineDash([8,5]);ctx.beginPath();ctx.moveTo(W-400,H-bottom+47);ctx.lineTo(W-360,H-bottom+47);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#1f2937";ctx.fillText(observation?"Extraction buffer":"Reference radius only",W-350,H-bottom+53);
   ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText("Basemap: Esri World Imagery · Coordinate reference: WGS84 (EPSG:4326)",left,H-17);
   const png=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));if(!png)throw new Error("Could not encode geospatial map image.");
   const bytes=await png.arrayBuffer();
@@ -689,7 +691,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   const geoMap=await s1AuditorBuildGeospatialMap(record,field);
   if(geoMap.image){
     children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:120},children:[new d.ImageRun({data:geoMap.image,transformation:{width:900,height:564}})]}));
-    push("Map overlay: the saved GPS boundary is shown in gold where usable. "+(geoMap.observationAvailable?"The red dashed circle is the configured Sentinel-1 extraction buffer around the stored observation centre.":"No saved Sentinel-1 observation centre is available; the red dashed circle is a reference-radius illustration only, not a confirmed extraction footprint.")+" The map distinguishes registered field geometry from the circular sampling footprint.");
+    push("Map overlay: a validated saved GPS polygon is shaded in gold; a boundary requiring geometry review is shown as an orange dashed trace. "+(geoMap.observationAvailable?"The red dashed circle is the configured Sentinel-1 extraction buffer around the stored observation centre.":"No saved Sentinel-1 observation centre is available; the red dashed circle is a reference-radius illustration only, not a confirmed extraction footprint.")+" The map distinguishes registered field geometry from the circular sampling footprint.");
   } else push("No geospatial map could be rendered because neither a usable field boundary nor a valid stored GPS / observation coordinate was available.");
   children.push(s1AuditorTable(["Geospatial evidence","Recorded value"],geoMap.summary));
   push("Geometry and area notes: polygon area is reported only where at least three distinct valid vertices are available and the ring passes basic self-intersection checks. Area is an approximate calculation from the stored GPS coordinates, not a cadastral survey. Buffer relationship is a geometric screening check, not a measured satellite-pixel overlap percentage.");
