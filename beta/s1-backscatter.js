@@ -524,6 +524,140 @@ function s1AuditorInterpretation(field) {
   text+="These are screening interpretations using indicative, non-locally-calibrated reference ranges. They do not confirm physical drainage or soil moisture status.";
   return text;
 }
+
+function s1AuditorGeoGeometry(record) {
+  const raw=Array.isArray(record?.boundaryPoints)?record.boundaryPoints:[];
+  const points=raw.map(p=>({lat:Number(p?.lat),lon:Number(p?.lon),accuracy:p?.accuracy===null||p?.accuracy===undefined||p?.accuracy===""?null:Number(p.accuracy)}))
+    .filter(p=>Number.isFinite(p.lat)&&Math.abs(p.lat)<=90&&Number.isFinite(p.lon)&&Math.abs(p.lon)<=180);
+  if(points.length>1&&Math.abs(points[0].lat-points[points.length-1].lat)<1e-9&&Math.abs(points[0].lon-points[points.length-1].lon)<1e-9)points.pop();
+  const unique=new Set(points.map(p=>p.lat.toFixed(8)+","+p.lon.toFixed(8)));
+  const enough=points.length>=3&&unique.size>=3;
+  const meanLat=points.length?points.reduce((s,p)=>s+p.lat,0)/points.length:0;
+  const xy=points.map(p=>({x:6371008.8*p.lon*Math.PI/180*Math.cos(meanLat*Math.PI/180),y:6371008.8*p.lat*Math.PI/180}));
+  const cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+  const on=(a,b,p)=>Math.abs(cross(a,b,p))<1e-7&&p.x>=Math.min(a.x,b.x)-1e-7&&p.x<=Math.max(a.x,b.x)+1e-7&&p.y>=Math.min(a.y,b.y)-1e-7&&p.y<=Math.max(a.y,b.y)+1e-7;
+  const intersects=(a,b,c,d)=>{const x1=cross(a,b,c),x2=cross(a,b,d),x3=cross(c,d,a),x4=cross(c,d,b);return ((x1>0&&x2<0)||(x1<0&&x2>0))&&((x3>0&&x4<0)||(x3<0&&x4>0))||on(a,b,c)||on(a,b,d)||on(c,d,a)||on(c,d,b);};
+  let selfCross=false;
+  if(enough&&points.length>=4)for(let i=0;i<xy.length&&!selfCross;i++)for(let j=i+1;j<xy.length;j++){
+    if(j===i||j===(i+1)%xy.length||i===(j+1)%xy.length)continue;
+    if(intersects(xy[i],xy[(i+1)%xy.length],xy[j],xy[(j+1)%xy.length])){selfCross=true;break;}
+  }
+  let areaAcres=null,centroid=null;
+  if(enough&&!selfCross){
+    let twice=0,cx=0,cy=0;
+    for(let i=0;i<xy.length;i++){const a=xy[i],b=xy[(i+1)%xy.length],v=a.x*b.y-b.x*a.y;twice+=v;cx+=(a.x+b.x)*v;cy+=(a.y+b.y)*v;}
+    if(Math.abs(twice)>1e-5){areaAcres=Math.abs(twice/2)/4046.8564224;centroid={lat:(cy/(3*twice))/6371008.8*180/Math.PI,lon:(cx/(3*twice))/(6371008.8*Math.cos(meanLat*Math.PI/180))*180/Math.PI};}
+  }
+  return {points,valid:enough&&!selfCross,usable:enough,selfCross,areaAcres,centroid,rawCount:raw.length,validCount:points.length,
+    accuracyValues:points.map(p=>p.accuracy).filter(v=>Number.isFinite(v)&&v>=0)};
+}
+function s1AuditorPointInPolygon(point,points) {
+  let inside=false;
+  for(let i=0,j=points.length-1;i<points.length;j=i++){
+    const a=points[i],b=points[j];
+    if(((a.lat>point.lat)!==(b.lat>point.lat))&&(point.lon<(b.lon-a.lon)*(point.lat-a.lat)/(b.lat-a.lat)+a.lon))inside=!inside;
+  }
+  return inside;
+}
+function s1AuditorDistanceToSegmentM(point,a,b) {
+  const lat0=point.lat*Math.PI/180,scaleX=111320*Math.cos(lat0),scaleY=110574;
+  const px=(point.lon-a.lon)*scaleX,py=(point.lat-a.lat)*scaleY,bx=(b.lon-a.lon)*scaleX,by=(b.lat-a.lat)*scaleY;
+  const t=Math.max(0,Math.min(1,(px*bx+py*by)/(bx*bx+by*by||1)));
+  return Math.hypot(px-t*bx,py-t*by);
+}
+async function s1AuditorBuildGeospatialMap(record,field) {
+  const geo=s1AuditorGeoGeometry(record);
+  const storedLat=Number(record?.latitude??record?.gpsLat??record?.lat),storedLon=Number(record?.longitude??record?.gpsLon??record?.lon);
+  const hasStored=Number.isFinite(storedLat)&&Math.abs(storedLat)<=90&&Number.isFinite(storedLon)&&Math.abs(storedLon)<=180;
+  const observation=field?.center&&Number.isFinite(Number(field.center.latitude))&&Number.isFinite(Number(field.center.longitude))
+    ?{lat:Number(field.center.latitude),lon:Number(field.center.longitude)}:null;
+  const gpsPoint=hasStored?{lat:storedLat,lon:storedLon}:null;
+  const centre=observation||gpsPoint||geo.centroid;
+  const bufferM=Number(field?.bufferM)||50;
+  const d=window.docx;
+  if(!centre){
+    return {image:null,geometry:geo,summary:[
+      ["Registered GPS boundary",geo.usable?geo.valid?"Available · geometry passes basic checks":"Available · geometry requires review":"Not available"],
+      ["Boundary vertices",geo.validCount+" usable of "+geo.rawCount+" saved"],
+      ["Calculated polygon area",geo.areaAcres===null?"Not calculated":geo.areaAcres.toFixed(3)+" acres"],
+      ["Observation centre","Not available"],["Sentinel-1 buffer",bufferM+" m"],
+      ["Map status","Cannot render: no usable field or observation coordinates are available"]
+    ]};
+  }
+  const points=geo.points;
+  const lats=points.map(p=>p.lat).concat([centre.lat]),lons=points.map(p=>p.lon).concat([centre.lon]);
+  const padLat=Math.max(0.0007,bufferM/110574*2.5),padLon=Math.max(0.0007,bufferM/(111320*Math.max(.15,Math.cos(centre.lat*Math.PI/180)))*2.5);
+  const bounds={west:Math.min(...lons)-padLon,east:Math.max(...lons)+padLon,south:Math.max(-84,Math.min(...lats)-padLat),north:Math.min(84,Math.max(...lats)+padLat)};
+  const W=1500,H=940,top=42,bottom=105,left=38,right=38,usableW=W-left-right,usableH=H-top-bottom;
+  const merc=(lat,lon,z)=>{const n=256*Math.pow(2,z),x=(lon+180)/360*n,rad=Math.max(-85.05112878,Math.min(85.05112878,lat))*Math.PI/180,y=(1-Math.asinh(Math.tan(rad))/Math.PI)/2*n;return{x,y};};
+  let zoom=18;
+  for(let z=19;z>=10;z--){const a=merc(bounds.north,bounds.west,z),b=merc(bounds.south,bounds.east,z);if(b.x-a.x<=usableW*.92&&b.y-a.y<=usableH*.92){zoom=z;break;}}
+  const nw=merc(bounds.north,bounds.west,zoom),se=merc(bounds.south,bounds.east,zoom);
+  const scale=Math.min(usableW/Math.max(1,se.x-nw.x),usableH/Math.max(1,se.y-nw.y));
+  const usedW=(se.x-nw.x)*scale,usedH=(se.y-nw.y)*scale,ox=left+(usableW-usedW)/2,oy=top+(usableH-usedH)/2;
+  const project=(lat,lon)=>{const p=merc(lat,lon,zoom);return{x:ox+(p.x-nw.x)*scale,y:oy+(p.y-nw.y)*scale};};
+  const canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;
+  const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Canvas unavailable for geospatial report map.");
+  ctx.fillStyle="#f2f4f1";ctx.fillRect(0,0,W,H);
+  let imageryLoaded=true;
+  const minX=Math.floor(nw.x/256),maxX=Math.floor(se.x/256),minY=Math.floor(nw.y/256),maxY=Math.floor(se.y/256);
+  const tileJobs=[];
+  for(let x=minX;x<=maxX;x++)for(let y=minY;y<=maxY;y++){
+    const url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"+zoom+"/"+y+"/"+x;
+    tileJobs.push(new Promise(resolve=>{
+      const img=new Image();img.crossOrigin="anonymous";
+      img.onload=()=>{try{ctx.drawImage(img,ox+(x*256-nw.x)*scale,oy+(y*256-nw.y)*scale,256*scale,256*scale);}catch(e){imageryLoaded=false;}resolve();};
+      img.onerror=()=>{imageryLoaded=false;resolve();};img.src=url;
+    }));
+  }
+  await Promise.all(tileJobs);
+  if(!imageryLoaded){ctx.fillStyle="#eef2ed";ctx.fillRect(0,0,W,H);ctx.strokeStyle="#cbd5cf";ctx.lineWidth=1;
+    for(let x=left;x<W-right;x+=70){ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,H-bottom);ctx.stroke();}
+    for(let y=top;y<H-bottom;y+=70){ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(W-right,y);ctx.stroke();}
+    ctx.fillStyle="#344054";ctx.font="bold 22px Arial";ctx.fillText("Satellite basemap unavailable · coordinate map shown",left+20,top+42);
+  }
+  if(geo.usable){
+    const poly=points.map(p=>project(p.lat,p.lon));ctx.beginPath();poly.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();
+    ctx.fillStyle="rgba(227,179,78,0.22)";ctx.strokeStyle="#f2c14e";ctx.lineWidth=5;ctx.fill();ctx.stroke();
+    poly.forEach((p,i)=>{ctx.beginPath();ctx.arc(p.x,p.y,6,0,Math.PI*2);ctx.fillStyle="#174b35";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();});
+  }
+  const cp=project(centre.lat,centre.lon);
+  const metresPerPixel=Math.cos(centre.lat*Math.PI/180)*2*Math.PI*6378137/(256*Math.pow(2,zoom))/Math.max(.001,scale);
+  const radiusPx=bufferM/metresPerPixel;
+  ctx.beginPath();ctx.arc(cp.x,cp.y,radiusPx,0,Math.PI*2);ctx.setLineDash([13,9]);ctx.strokeStyle="#e5484d";ctx.lineWidth=4;ctx.stroke();ctx.setLineDash([]);
+  ctx.beginPath();ctx.arc(cp.x,cp.y,11,0,Math.PI*2);ctx.fillStyle="#e5484d";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.stroke();
+  ctx.fillStyle="#fff";ctx.font="bold 22px Arial";ctx.strokeStyle="#1f2937";ctx.lineWidth=4;ctx.strokeText("S1 centre",cp.x+16,cp.y-15);ctx.fillText("S1 centre",cp.x+16,cp.y-15);
+  ctx.fillStyle="#1f2937";ctx.font="bold 20px Arial";ctx.fillText("N",W-82,top+38);ctx.beginPath();ctx.moveTo(W-72,top+50);ctx.lineTo(W-72,top+95);ctx.lineTo(W-84,top+77);ctx.moveTo(W-72,top+50);ctx.lineTo(W-60,top+77);ctx.strokeStyle="#1f2937";ctx.lineWidth=4;ctx.stroke();
+  const scaleM=Math.max(25,Math.pow(10,Math.floor(Math.log10(Math.max(1,usableW*metresPerPixel*.22)))));const scalePx=scaleM/metresPerPixel;
+  ctx.fillStyle="#fff";ctx.fillRect(left+20,H-bottom+12,scalePx+24,48);ctx.strokeStyle="#1f2937";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(left+32,H-bottom+35);ctx.lineTo(left+32+scalePx,H-bottom+35);ctx.stroke();ctx.font="bold 18px Arial";ctx.fillStyle="#1f2937";ctx.fillText(scaleM+" m",left+32,H-bottom+61);
+  ctx.fillStyle="#fff";ctx.fillRect(W-600,H-bottom+5,560,72);ctx.fillStyle="#1f2937";ctx.font="bold 18px Arial";ctx.fillText("Legend",W-580,H-bottom+28);ctx.fillStyle="#f2c14e";ctx.fillRect(W-580,H-bottom+40,25,14);ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText("GPS field boundary",W-545,H-bottom+53);ctx.strokeStyle="#e5484d";ctx.setLineDash([8,5]);ctx.beginPath();ctx.moveTo(W-340,H-bottom+47);ctx.lineTo(W-300,H-bottom+47);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#1f2937";ctx.fillText("Extraction buffer",W-290,H-bottom+53);
+  ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText("Basemap: Esri World Imagery · Coordinate reference: WGS84 (EPSG:4326)",left,H-17);
+  const png=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));if(!png)throw new Error("Could not encode geospatial map image.");
+  const bytes=await png.arrayBuffer();
+  const centreInside=geo.valid?s1AuditorPointInPolygon(centre,points):null;
+  let bufferRelation="Not assessed because a valid field polygon is unavailable";
+  if(geo.valid){
+    if(!centreInside)bufferRelation="Observation centre lies outside the registered polygon; buffer overlap is not quantified";
+    else{
+      let edge=Infinity;for(let i=0;i<points.length;i++)edge=Math.min(edge,s1AuditorDistanceToSegmentM(centre,points[i],points[(i+1)%points.length]));
+      bufferRelation=edge>=bufferM?"Entire circular buffer is within polygon based on approximate edge-distance check":"Circular buffer extends beyond or touches the polygon boundary";
+    }
+  }
+  const accuracy=geo.accuracyValues;
+  const summary=[
+    ["Registered GPS boundary",geo.valid?"Available · "+geo.validCount+" vertices; basic geometry checks passed":geo.usable?"Available · geometry requires review (self-intersection or invalid ring)":"Not available or fewer than three distinct valid vertices"],
+    ["Boundary vertices",geo.validCount+" usable of "+geo.rawCount+" saved"],
+    ["Calculated polygon area",geo.areaAcres===null?"Not calculated (geometry not validated)":geo.areaAcres.toFixed(3)+" acres · approximate geodesic-planar calculation"],
+    ["GPS accuracy metadata",accuracy.length?("Mean "+(accuracy.reduce((a,b)=>a+b,0)/accuracy.length).toFixed(1)+" m; maximum "+Math.max(...accuracy).toFixed(1)+" m"):"Not recorded"],
+    ["Stored field GPS point",gpsPoint?gpsPoint.lat.toFixed(6)+", "+gpsPoint.lon.toFixed(6):"Not available"],
+    ["Sentinel-1 observation centre",centre.lat.toFixed(6)+", "+centre.lon.toFixed(6)+" · "+(observation?"stored extraction centre":gpsPoint?"stored field GPS":"polygon centroid fallback")],
+    ["Configured circular buffer",bufferM+" m"],
+    ["Centre / polygon relationship",bufferRelation],
+    ["Basemap status",imageryLoaded?"Esri World Imagery tiles loaded":"Satellite tiles unavailable; coordinate grid used instead"]
+  ];
+  return {image:bytes,geometry:geo,summary,imageryLoaded};
+}
+
 async function s1AuditorBuildDocx(field,record,context) {
   const d=window.docx;
   const children=[];
@@ -548,14 +682,22 @@ async function s1AuditorBuildDocx(field,record,context) {
     ["Relative orbit filter",context.relativeOrbit||"All saved orbits"],["Pass-direction filter",context.orbitDirection==="AUTO"?"All saved pass directions":context.orbitDirection]
   ];
   children.push(s1AuditorTable(["Field","Value"],metadata));
-  children.push(s1AuditorHeading("2. Satellite observation graphs"));
+  children.push(s1AuditorHeading("2. Geospatial field identification and observation footprint"));
+  const geoMap=await s1AuditorBuildGeospatialMap(record,field);
+  if(geoMap.image){
+    children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:120},children:[new d.ImageRun({data:geoMap.image,transformation:{width:900,height:564}})]}));
+    push("Map overlay: the saved GPS boundary is shown in gold where usable; the red dashed circle is the configured Sentinel-1 extraction buffer around the stored observation centre. The map distinguishes the registered field geometry from the actual circular sampling footprint.");
+  } else push("No geospatial map could be rendered because neither a usable field boundary nor a valid stored GPS / observation coordinate was available.");
+  children.push(s1AuditorTable(["Geospatial evidence","Recorded value"],geoMap.summary));
+  push("Geometry and area notes: polygon area is reported only where at least three distinct valid vertices are available and the ring passes basic self-intersection checks. Area is an approximate calculation from the stored GPS coordinates, not a cadastral survey. Buffer relationship is a geometric screening check, not a measured satellite-pixel overlap percentage.");
+  children.push(s1AuditorHeading("3. Satellite observation graphs"));
   const svg=s1AuditorBuildChartSvg(field);
   if(svg){
     const png=await s1AuditorSvgToPng(svg);
     children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,children:[new d.ImageRun({data:png,transformation:{width:900,height:532}})]}));
     push("Graph series: VV, VH and VV−VH in dB. Points represent actual Sentinel-1 acquisition dates; gaps are not interpolated. Red shading denotes a candidate 10-calendar-day screening window where the event rule is met.");
   } else push("No graph can be plotted because no valid acquisition observations were returned for this field and period.");
-  children.push(s1AuditorHeading("3. Interpretation and screening findings"));
+  children.push(s1AuditorHeading("4. Interpretation and screening findings"));
   push(s1AuditorInterpretation(field));
   const events=s1BackscatterSingleDrainageEvents(field.observations||[]);
   if(events.length){
@@ -569,7 +711,7 @@ async function s1AuditorBuildDocx(field,record,context) {
     push("Persistent dry-like reference-band intervals:");
     children.push(s1AuditorTable(["Interval","First acquisition","Last acquisition","Acquisition count"],dry.map((run,i)=>["Period "+(i+1),run[0].date,run[run.length-1].date,run.length])));
   }
-  children.push(s1AuditorHeading("4. Complete extracted observation records"));
+  children.push(s1AuditorHeading("5. Complete extracted observation records"));
   push("The following rows reproduce the field-level records returned from the platform's s1_backscatter_observations table for the selected date range and filters. They are field-level median backscatter statistics, not the original full-resolution Sentinel-1 GRD raster pixels.");
   const rawRows=(field.rawRows||[]).map(r=>[
     r.acquisition_id,r.acquired_at,r.relative_orbit,r.orbit_direction,
@@ -578,15 +720,15 @@ async function s1AuditorBuildDocx(field,record,context) {
   ]);
   if(rawRows.length)children.push(s1AuditorTable(["Acquisition ID","Acquired at (UTC)","Relative orbit","Pass","VV dB","VH dB","VV−VH dB","Valid pixels","Buffer m","Centre lat / lon","Centre method"],rawRows));
   else push("No extracted observation rows are available for this field in the selected period.");
-  children.push(s1AuditorHeading("5. Reference bands and classification rule"));
+  children.push(s1AuditorHeading("6. Reference bands and classification rule"));
   children.push(s1AuditorTable(["Reference label","VV range (dB)","VH range (dB)"],s1BackscatterReferenceBands().map(b=>[b.label,b.vv[0]+" to "+b.vv[1],b.vh[0]+" to "+b.vh[1]])));
   push("A reference match is assigned only when both VV and VH fall within the same paired band. Overlapping or unmatched observations are not forced into a class.");
-  children.push(s1AuditorHeading("6. Field activity annotations"));
+  children.push(s1AuditorHeading("7. Field activity annotations"));
   const anns=context.annotations.filter(a=>String(a.field_record_id)===String(field.fieldId));
   if(anns.length)children.push(s1AuditorTable(["Event type","Event date","Notes","Created at"],anns.map(a=>[a.event_type,a.event_date,a.notes||"",a.created_at||""])));
   else push("No user-entered planting, drainage or harvest annotations were found for this field within the selected date range.");
   push("These annotations are user-entered records. They are not satellite-detected events.");
-  children.push(s1AuditorHeading("7. Processing and evidence provenance"));
+  children.push(s1AuditorHeading("8. Processing and evidence provenance"));
   const provenance=[
     ["Satellite source","Copernicus Sentinel-1 GRD, IW, dual-polarisation VV/VH"],
     ["Configured processing chain","GAMMA0 terrain-corrected; orthorectified using Copernicus DEM 30 m"],
@@ -598,7 +740,7 @@ async function s1AuditorBuildDocx(field,record,context) {
     ["Export generation timestamp",s1AuditorDate(context.generatedAt)]
   ];
   children.push(s1AuditorTable(["Parameter","Value"],provenance));
-  children.push(s1AuditorHeading("8. Limitations and auditor notes"));
+  children.push(s1AuditorHeading("9. Limitations and auditor notes"));
   [
     "This report contains extracted field-level summary observations. It does not embed or replace the original Sentinel-1 GRD source scenes or per-pixel raster measurements.",
     "The observation footprint is a circular buffer around the stored reference centre. It may include adjacent land where the centre or buffer does not coincide with the field interior.",
@@ -608,7 +750,7 @@ async function s1AuditorBuildDocx(field,record,context) {
     "A missing signature is not proof of wetness or dryness. Raw observations are reported independently of signature detection.",
     "User-entered activity annotations are shown separately from algorithmic satellite screening findings."
   ].forEach(t=>push("• "+t));
-  children.push(s1AuditorHeading("9. Data completeness summary"));
+  children.push(s1AuditorHeading("10. Data completeness summary"));
   push("Field "+field.fieldNo+": "+(field.rawRows||[]).length+" extracted database row(s), "+(field.observations||[]).length+" distinct plotted acquisition observation(s), "+events.length+" candidate drainage transition(s), and "+dry.length+" persistent dry-like interval(s).");
   push("End of field report.");
   const doc=new d.Document({sections:[{properties:{page:{size:{orientation:d.PageOrientation.LANDSCAPE}}},children}]});
