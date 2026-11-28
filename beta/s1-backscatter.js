@@ -664,7 +664,7 @@ async function s1AuditorBuildGeospatialMap(record,field) {
 }
 
 async function s1AuditorLoadLogoPng() {
-  const script=[...document.scripts].find(s=>/s1-backscatter\\.js(?:\\?|$)/.test(s.src));
+  const script=[...document.scripts].find(s=>/s1-backscatter\.js(?:\?|$)/.test(s.src));
   if(!script?.src) return null;
   const logoUrl=new URL("assets/sage-harvest-logo.svg",script.src).href;
   const response=await fetch(logoUrl,{cache:"force-cache"});
