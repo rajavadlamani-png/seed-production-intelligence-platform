@@ -663,11 +663,36 @@ async function s1AuditorBuildGeospatialMap(record,field) {
   return {image:bytes,geometry:geo,summary,imageryLoaded,observationAvailable:!!observation,centreSource};
 }
 
+async function s1AuditorLoadLogoPng() {
+  const script=[...document.scripts].find(s=>/s1-backscatter\\.js(?:\\?|$)/.test(s.src));
+  if(!script?.src) return null;
+  const logoUrl=new URL("assets/sage-harvest-logo.svg",script.src).href;
+  const response=await fetch(logoUrl,{cache:"force-cache"});
+  if(!response.ok) throw new Error("Sage Harvest logo asset could not be loaded ("+response.status+").");
+  const svg=await response.text();
+  const url=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml;charset=utf-8"}));
+  try {
+    const img=new Image();
+    await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error("Sage Harvest logo could not be rendered."));img.src=url;});
+    const ratio=img.naturalWidth/img.naturalHeight;
+    const width=1800,height=Math.round(width/ratio);
+    const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+    const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Canvas is unavailable for logo rendering.");
+    ctx.clearRect(0,0,width,height);ctx.drawImage(img,0,0,width,height);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+    if(!blob)throw new Error("Sage Harvest logo PNG encoding failed.");
+    return new Uint8Array(await blob.arrayBuffer());
+  } finally { URL.revokeObjectURL(url); }
+}
+
 async function s1AuditorBuildDocx(field,record,context) {
   const d=window.docx;
   const children=[];
   const push=(text,opts)=>children.push(s1AuditorParagraph(text,opts));
-  children.push(s1AuditorHeading("SAGE HARVEST AGRO",1));
+  let logoPng=null;
+  try { logoPng=await s1AuditorLoadLogoPng(); } catch(error) { console.warn("Sage Harvest report logo unavailable:",error); }
+  if(logoPng) children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:90},children:[new d.ImageRun({data:logoPng,transformation:{width:250,height:91}})]}));
+  else children.push(s1AuditorHeading("SAGE HARVEST AGRO",1));
   children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:100},children:[new d.TextRun({text:"SEED PRODUCTION INTELLIGENCE",bold:true,size:24,color:"1F5135"})]}));
   children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:240},children:[new d.TextRun({text:"dMRV – Satellite-Based Evidence for Single Drainage Event Screening",bold:true,size:22,color:"344054"})]}));
   push("FIELD AUDIT EVIDENCE REPORT · "+field.fieldNo,{bold:true,size:26});
