@@ -304,7 +304,7 @@
       const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
       s1BackscatterDownload("Drainage_Audit_Word_Reports_" + from + "_to_" + to + ".zip", blob);
     }
-    setStatus("Word report(s) generated from the current browser-session extraction. The audit evidence snapshot is retained; routine operational observation tables are unchanged.");
+    setStatus("Word report(s) generated from the unified fresh dual-sensor audit run. The retained evidence record is identified in each report.");
   }
 
   window.s1BackscatterGenerateSingleAuditorReport = async function () {
@@ -347,7 +347,7 @@
       );
       html = html.replace(
         "Reports use saved Sentinel-1 observations for every eligible paddy/rice field in the selected date range; report generation does not trigger a new satellite extraction.",
-        "Reports use the latest fresh extraction held in this browser session. Satellite observations are not persisted by this Drainage Audit workflow."
+        "Reports use the unified fresh Sentinel-1 and Sentinel-2 audit run. Provider request/response evidence is retained in public.drainage_audit_runs; routine operational observation tables are not used as the audit evidence source."
       );
       return html;
     };
