@@ -1,0 +1,10 @@
+name = "single-drainage-audit-eo-connector"
+main = "index.js"
+compatibility_date = "2026-11-29"
+
+[vars]
+SUPABASE_URL = "https://sixohrerrhocotvlnzaq.supabase.co"
+AUTHORIZED_USER_ID = "3ea28d32-2c4c-4a95-8918-d80c71b0234a"
+# Set this to the exact browser origin(s) of the audit UI before deployment.
+# Example: "https://audit.example.com"
+ALLOWED_ORIGINS = ""
