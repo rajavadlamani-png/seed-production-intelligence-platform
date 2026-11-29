@@ -67,7 +67,14 @@ Neither gridded rainfall product is field-gauge evidence. Rainfall is contextual
 
 ## Location verification
 
-No authoritative, openly licensed India village/district/state polygon source has yet been approved for this project. Until the source and its licensing/coverage are checked, set location status to UNABLE_TO_VERIFY. Do not treat reverse-geocoding labels from a non-authoritative commercial service as definitive. No paid service may be activated without user approval.
+### Candidate India reference sources
+
+- Survey of India (SOI) publishes a Village Boundary Database, including a Telangana download. Its Online Maps Portal FAQ states that Administrative Boundary and Village Boundary products are free for all users subject to registration category and applicable policies. However, Survey of India data-sharing material also describes some village-boundary products as unverified on ground. The exact product, data epoch, accuracy metadata and current terms must be checked from the downloaded package before operational use.
+- The Local Government Directory (LGD), Ministry of Panchayati Raj, publishes village, district and state codes and names, updated monthly. It is useful for administrative-name/code reconciliation, but it does not itself provide the village polygon geometry needed for point-in-polygon testing.
+
+### Proposed location procedure
+
+Use SOI village/district/state polygons as an administrative cross-check, and reconcile names/codes against a dated LGD snapshot. Report the source, data epoch, geometry version and any name/code crosswalk. Because the SOI village boundaries may be unverified on ground, the result is an administrative consistency check, not cadastral or field-boundary proof. A mismatch triggers NOT SUITABLE AS EVIDENCE until reviewed. If the exact package, terms or geometry cannot be verified, retain UNABLE_TO_VERIFY. Do not use commercial reverse-geocoding as the authoritative source. No paid service may be activated without user approval.
 
 ## Release gates
 
