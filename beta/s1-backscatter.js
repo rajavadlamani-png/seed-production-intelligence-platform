@@ -1143,7 +1143,7 @@ function bindS1BackscatterPanel() {
     s1BackscatterState.loading = true; s1BackscatterState.error = ""; s1BackscatterState.result = null;
     renderManager();
     try {
-      const { data, error } = await supabaseClient.functions.invoke("s1-backscatter-audit", {
+      const { data, error } = await supabaseClient.functions.invoke("drainage-audit-run", {
         body: { fieldIds, from, to, bufferM, relativeOrbit: orbitText ? Number(orbitText) : null,
           orbitDirection: orbitDirection === "AUTO" ? null : orbitDirection }
       });
