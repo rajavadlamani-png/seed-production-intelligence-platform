@@ -762,6 +762,14 @@ function s1AuditorResolveSentinel2(field,from,to) {
  if(!Array.isArray(cached.observations)||!cached.observations.length) return {error:"Sentinel-2 response contained no usable interval observations."};
  return cached;
 }
+function s1AuditorIntegratedConclusion(s2,events) {
+ const count=(events||[]).length;
+ if(!s2?.observations?.length) return "Preliminary screening conclusion: Sentinel-1 identified "+count+" candidate radar transition(s). Sentinel-2 optical evidence is unavailable in this report, so no multi-sensor corroboration can be stated. Auditor verification against field records and ground evidence remains necessary.";
+ const rows=s2.observations.slice().sort((a,b)=>String(a.intervalFrom||a.date).localeCompare(String(b.intervalFrom||b.date)));
+ const overlap=(events||[]).filter(e=>rows.some(o=>{const a=Date.parse(String(o.intervalFrom||o.date).slice(0,10)+"T00:00:00Z"),b=Date.parse(String(o.intervalTo||o.date).slice(0,10)+"T00:00:00Z"),x=Date.parse(e.before.date+"T00:00:00Z"),y=Date.parse(e.after.date+"T00:00:00Z");return Number.isFinite(a)&&Number.isFinite(b)&&a<=y&&b>=x;})).length;
+ const start=rows[0].intervalFrom||rows[0].date,end=rows[rows.length-1].intervalTo||rows[rows.length-1].date;
+ return "Preliminary multi-sensor screening conclusion: Sentinel-1 identified "+count+" candidate radar transition(s). Sentinel-2 returned "+rows.length+" optical interval(s) covering "+String(start).slice(0,10)+" to "+String(end).slice(0,10)+"; "+overlap+" of the candidate radar transition window(s) overlap a returned optical interval. This is complementary temporal evidence only. Optical index trends are not a direct drainage measurement, and cloud filtering, interval aggregation and missing acquisitions limit event-level attribution. The satellite evidence should therefore be treated as a screening layer and reconciled with dated water-management logs, field registers, geotagged photographs and an auditor field check before any compliance conclusion.";
+}
 function s1AuditorS2Takeaways(s2,events) {
  if(!s2?.observations?.length) return ["No Sentinel-2 optical intervals are available; no optical corroboration is inferred."];
  const rows=s2.observations.slice().sort((a,b)=>String(a.intervalFrom||a.date).localeCompare(String(b.intervalFrom||b.date)));
