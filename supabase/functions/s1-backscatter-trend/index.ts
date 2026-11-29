@@ -291,7 +291,9 @@ async function processField(admin: any, field: any, from: string, to: string,
   const missingDates: string[] = [];
   for (const acquisition of chosen.acquisitions) {
     const statsResponse = await requestStatistics(geometry, acquisition, chosen.selected.direction);
-    const intervals = Array.isArray(statsResponse?.data?.data) ? statsResponse.data.data :
+    const statsPayload = statsResponse?.data && !Array.isArray(statsResponse.data)
+      ? statsResponse.data : statsResponse;
+    const intervals = Array.isArray(statsPayload?.data) ? statsPayload.data :
       Array.isArray(statsResponse?.data) ? statsResponse.data : [];
     const interval = intervals.find((item: any) =>
       String(item?.interval?.from || item?.interval?.to || "").slice(0, 10) === acquisition.date
@@ -304,7 +306,8 @@ async function processField(admin: any, field: any, from: string, to: string,
     const sampleCount = Number(vvStats?.sampleCount ?? 0);
     const noDataCount = Number(vvStats?.noDataCount ?? 0);
     const pixelCount = Math.max(0, sampleCount - noDataCount);
-    const geometryPixelCountRaw = vvStats?.geometryPixelCount ?? vvStats?.geometry_pixel_count ?? null;
+    const geometryPixelCountRaw = statsPayload?.geometryPixelCount ?? statsPayload?.geometry_pixel_count ??
+      statsResponse?.geometryPixelCount ?? statsResponse?.geometry_pixel_count ?? null;
     const geometryPixelCount = geometryPixelCountRaw === null || geometryPixelCountRaw === undefined
       ? null : Number(geometryPixelCountRaw);
     const validCoveragePct = Number.isFinite(geometryPixelCount) && Number(geometryPixelCount) > 0
