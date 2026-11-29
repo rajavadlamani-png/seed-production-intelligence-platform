@@ -118,6 +118,32 @@
         </section>
       </div>
 
+      <section class="panel" id="audit-workflow">
+        <div class="panel-kicker">SATELLITE EVIDENCE · PHASE 2</div>
+        <h3>Single Drainage Event screening</h3>
+        <p class="muted small">Select one registered SDE field and a monitoring period. Extraction will use the complete registered KML polygon; a point-on-surface is for map reference only.</p>
+        <form id="audit-run-form" class="form-stack">
+          <label>Registered field<select id="audit-field-select" required><option value="">Loading SDE fields…</option></select></label>
+          <div class="two-col">
+            <label>Monitoring start<input id="audit-start" type="date" required></label>
+            <label>Monitoring end<input id="audit-end" type="date" required></label>
+          </div>
+          <div class="two-col">
+            <label>Sentinel-1 relative orbit<select id="audit-orbit"><option value="">Most frequent available</option></select></label>
+            <label>Orbit direction<select id="audit-direction"><option value="">Automatic</option><option value="ASCENDING">Ascending</option><option value="DESCENDING">Descending</option></select></label>
+          </div>
+          <p class="muted small">Maximum period: 365 days. Only actual satellite acquisition dates are retained; no daily interpolation. Sentinel-2 will be linked to the same field and period.</p>
+          <button class="button primary" id="audit-run-button" type="submit" disabled>Run satellite evidence extraction</button>
+        </form>
+        <p id="audit-run-message" class="message" role="status">Satellite extraction is not yet enabled in this release.</p>
+        <div id="audit-field-summary" class="subnotice">Select a field to view its latest registered boundary and verification status.</div>
+        <div class="table-wrap">
+          <table><thead><tr><th>Acquisition date</th><th>Sensor</th><th>Product / orbit</th><th>Observation</th><th>Quality</th></tr></thead>
+          <tbody id="audit-observation-rows"><tr><td colspan="5" class="muted">No satellite observations loaded.</td></tr></tbody></table>
+        </div>
+        <p class="muted small">Scientific limitation: radar backscatter is not a direct soil-moisture measurement and cannot, by itself, establish that a farmer drained a field. Candidate transition windows require independent field evidence.</p>
+      </section>
+
       <section class="panel status-panel">
         <div>
           <div class="panel-kicker">NEXT MODULES</div>
