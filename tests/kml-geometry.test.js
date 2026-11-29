@@ -1,9 +1,9 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
 
-const appPath = fileURLToPath(new URL('../beta/app.js', import.meta.url));
+const appPath = path.join(__dirname, '../beta/app.js');
 const appSource = readFileSync(appPath, 'utf8');
 const parserStart = appSource.indexOf('function parseKmlRing(coordinatesNode){');
 const parserEnd = appSource.indexOf('async function sha256File(file){', parserStart);
