@@ -121,9 +121,20 @@ function itemOrbit(item: any) {
   return { orbit, direction };
 }
 async function catalogItems(geometry: any, from: string, to: string) {
-  const wkt = geometryToWkt(geometry);
+  // Catalogue discovery uses the KML polygon's bounding envelope because the
+  // Copernicus OData Intersects filter is more interoperable with a simple
+  // Polygon than a detailed MultiPolygon. This envelope is ONLY used to find
+  // candidate scenes; the complete authoritative KML geometry is still sent
+  // unchanged to the Statistics API for every pixel statistic.
+  const [minLon, minLat, maxLon, maxLat] = geometry.bbox;
+  const catalogueWkt = "POLYGON((" +
+    minLon + " " + minLat + "," +
+    maxLon + " " + minLat + "," +
+    maxLon + " " + maxLat + "," +
+    minLon + " " + maxLat + "," +
+    minLon + " " + minLat + "))";
   const filter = "Collection/Name eq 'SENTINEL-1' and contains(Name,'IW_GRDH') and contains(Name,'DV')" +
-    " and OData.CSC.Intersects(area=geography'SRID=4326;" + wkt + "')" +
+    " and OData.CSC.Intersects(area=geography'SRID=4326;" + catalogueWkt + "')" +
     " and ContentDate/Start ge " + from + "T00:00:00.000Z" +
     " and ContentDate/Start le " + to + "T23:59:59.999Z";
   const params = new URLSearchParams({
@@ -142,7 +153,10 @@ async function catalogItems(geometry: any, from: string, to: string) {
     url = typeof body["@odata.nextLink"] === "string" ? body["@odata.nextLink"] : null;
     pages++;
   }
-  return products.map((item: any) => {
+  if (!products.length) {
+    throw new Error("Copernicus catalogue returned no Sentinel-1 IW dual-polarisation scenes intersecting the field's catalogue search envelope for the selected date range.");
+  }
+  const mapped = products.map((item: any) => {
     const orbit = itemOrbit(item);
     const acquiredAt = String(item?.ContentDate?.Start || "");
     const date = acquiredAt.slice(0, 10);
@@ -159,6 +173,10 @@ async function catalogItems(geometry: any, from: string, to: string) {
       collection: "SENTINEL-1"
     };
   }).filter((x: any) => x && x.id);
+  if (!mapped.length) {
+    throw new Error("Copernicus returned " + products.length + " candidate scene(s), but none contained usable relative-orbit and orbit-direction metadata.");
+  }
+  return mapped;
 }
 function chooseOrbit(items: any[], requestedOrbit: number | null, requestedDirection: string | null) {
   const filtered = items.filter(item =>
