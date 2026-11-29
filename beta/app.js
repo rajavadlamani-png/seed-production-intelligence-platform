@@ -24,6 +24,198 @@ const supabaseClient = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBL
 });
 let activeUser = null, activeCompanyId = null, activeCompanyName = '', companyChoices = [];
 let activeProfile=null;
+let activeCompanyMembership=null, liveFieldRecords=[], liveFieldLoadError='', liveFieldLoadedCompany=null;
+const KML_BUCKET='field-boundary-kml';
+const KML_MAX_BYTES=10*1024*1024;
+const KML_UPLOAD_ROLES=['company_admin','seed_production_manager','state_head','district_manager'];
+function canManageLiveBoundaries(){
+  return !!activeCompanyMembership&&KML_UPLOAD_ROLES.includes(activeCompanyMembership.role_key);
+}
+async function loadLiveFieldRegistry(){
+  if(!supabaseClient||!activeCompanyMembership?.company_id)return;
+  const companyId=activeCompanyMembership.company_id;
+  liveFieldLoadError='';
+  const {data:fieldsData,error:fieldsError}=await supabaseClient
+    .from('fields')
+    .select('id,field_code,company_id,grower_id,declared_area,declared_area_unit,status,growers(display_name,grower_code)')
+    .eq('company_id',companyId)
+    .order('field_code',{ascending:true});
+  if(fieldsError){
+    liveFieldLoadError=fieldsError.message||'Could not load live field records.';
+    liveFieldRecords=[];
+    liveFieldLoadedCompany=companyId;
+    console.error('Live Grower Master load failed.',fieldsError);
+    return;
+  }
+  const fieldIds=(fieldsData||[]).map(f=>f.id);
+  let boundaryRows=[];
+  if(fieldIds.length){
+    const {data,error}=await supabaseClient
+      .from('field_boundary_versions')
+      .select('id,field_id,version_no,measured_area,area_unit,source_reference,source_file_path,source_file_sha256,created_at')
+      .eq('company_id',companyId)
+      .in('field_id',fieldIds)
+      .order('version_no',{ascending:false});
+    if(error){
+      liveFieldLoadError=error.message||'Could not load field boundary versions.';
+      console.error('Live field boundary load failed.',error);
+    }else boundaryRows=data||[];
+  }
+  const latestByField=new Map();
+  for(const boundary of boundaryRows){
+    if(!latestByField.has(boundary.field_id))latestByField.set(boundary.field_id,boundary);
+  }
+  liveFieldRecords=(fieldsData||[]).map(field=>({
+    ...field,
+    growerName:field.growers?.display_name||field.growers?.grower_code||'Grower not linked',
+    latestBoundary:latestByField.get(field.id)||null
+  }));
+  liveFieldLoadedCompany=companyId;
+}
+function renderLiveFieldRegistry(){
+  if(!activeCompanyMembership)return '';
+  const managerCanUpload=canManageLiveBoundaries();
+  const rows=liveFieldRecords.map(field=>{
+    const boundary=field.latestBoundary;
+    const area=boundary?.measured_area!=null
+      ? Number(boundary.measured_area).toFixed(3)+' '+(boundary.area_unit||'hectare')
+      : (field.declared_area!=null?Number(field.declared_area).toFixed(3)+' '+(field.declared_area_unit||''):'Not recorded');
+    const boundaryLabel=boundary
+      ? '<span class="live-kml-state saved">Saved · v'+escape(String(boundary.version_no))+'</span><small class="live-kml-filename">'+escape(boundary.source_reference||'Imported boundary')+'</small>'
+      : '<span class="live-kml-state missing">KML not registered</span>';
+    return '<tr>'+
+      '<td><strong>'+escape(field.field_code)+'</strong><small>'+escape(field.status||'')+'</small></td>'+
+      '<td>'+escape(field.growerName)+'</td>'+
+      '<td>'+escape(area)+'</td>'+
+      '<td>'+boundaryLabel+'</td>'+
+      '<td><div class="live-kml-actions">'+
+        (managerCanUpload
+          ? '<input class="live-kml-input" type="file" accept=".kml,application/vnd.google-earth.kml+xml,application/xml,text/xml" data-kml-file="'+escape(field.id)+'">'+
+            '<button type="button" class="outline live-kml-upload-button" data-kml-select="'+escape(field.id)+'">'+(boundary?'Upload new version':'Upload KML')+'</button>'
+          : '<span class="muted tiny">Manager permission required</span>')+
+        '</div><small class="live-kml-status" data-kml-status="'+escape(field.id)+'" aria-live="polite"></small></td>'+
+      '</tr>';
+  }).join('');
+  const content=liveFieldLoadError
+    ? '<p class="live-kml-error">Live records could not be loaded: '+escape(liveFieldLoadError)+'</p>'
+    : liveFieldRecords.length
+      ? '<div class="live-field-table-wrap"><table class="live-field-table"><thead><tr><th>Field ID</th><th>Grower</th><th>Area</th><th>Boundary status</th><th>KML file</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+      : '<p class="muted">No live field records are registered for this company yet. Add the grower and field records before uploading a boundary.</p>';
+  return '<section class="panel live-field-panel"><div class="panel-head"><div><p class="eyebrow">CONNECTED DATABASE · COMPANY MASTER</p><h2>Live grower & field records</h2><p class="muted">KML files are saved privately and registered as a new boundary version against the selected field.</p></div><span class="status-chip planned">LIVE · SUPABASE</span></div>'+content+
+    '<p class="live-kml-footnote">KML uploads are limited to 10 MB. Existing boundary versions are preserved; a new upload creates the next version.</p></section>';
+}
+function parseKmlRing(coordinatesNode){
+  if(!coordinatesNode)throw new Error('A polygon ring has no coordinates.');
+  const tuples=String(coordinatesNode.textContent||'').trim().split(/\s+/).filter(Boolean);
+  const ring=tuples.map(tuple=>{
+    const values=tuple.split(',');
+    const longitude=Number(values[0]),latitude=Number(values[1]);
+    if(!Number.isFinite(longitude)||!Number.isFinite(latitude)||longitude < -180||longitude > 180||latitude < -90||latitude > 90)
+      throw new Error('KML contains invalid longitude/latitude coordinates.');
+    return [longitude,latitude];
+  });
+  if(ring.length<3)throw new Error('Each KML polygon ring must contain at least three vertices.');
+  const first=ring[0],last=ring[ring.length-1];
+  if(first[0]!==last[0]||first[1]!==last[1])ring.push([...first]);
+  if(ring.length<4)throw new Error('Each KML polygon ring must be closed and contain at least four coordinate pairs.');
+  return ring;
+}
+function parseKmlGeometry(xmlText){
+  const documentXml=new DOMParser().parseFromString(xmlText,'application/xml');
+  if(documentXml.getElementsByTagName('parsererror').length)throw new Error('The selected file is not valid XML/KML.');
+  const polygonNodes=[...documentXml.getElementsByTagNameNS('*','Polygon')];
+  if(!polygonNodes.length)throw new Error('No KML Polygon boundary was found in this file.');
+  const polygons=polygonNodes.map(polygon=>{
+    const outer=polygon.getElementsByTagNameNS('*','outerBoundaryIs')[0];
+    if(!outer)throw new Error('A KML polygon is missing its outer boundary.');
+    const outerRing=parseKmlRing(outer.getElementsByTagNameNS('*','coordinates')[0]);
+    const rings=[outerRing];
+    const innerNodes=[...polygon.getElementsByTagNameNS('*','innerBoundaryIs')];
+    for(const inner of innerNodes)rings.push(parseKmlRing(inner.getElementsByTagNameNS('*','coordinates')[0]));
+    return rings;
+  });
+  return polygons.length===1
+    ? {type:'Polygon',coordinates:polygons[0]}
+    : {type:'MultiPolygon',coordinates:polygons};
+}
+async function sha256File(file){
+  const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+  return [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+async function uploadKmlForField(fieldId,file){
+  const status=document.querySelector('[data-kml-status="'+CSS.escape(fieldId)+'"]');
+  const setStatus=(message,kind='')=>{if(status){status.textContent=message;status.className='live-kml-status '+kind}};
+  if(!canManageLiveBoundaries()){setStatus('Your account does not have boundary upload permission.','error');return}
+  if(!file)return;
+  if(!/\.kml$/i.test(file.name)){setStatus('Choose a .kml file.','error');return}
+  if(file.size<=0||file.size>KML_MAX_BYTES){setStatus('File must be between 1 byte and 10 MB.','error');return}
+  const field=liveFieldRecords.find(item=>item.id===fieldId);
+  if(!field){setStatus('The selected field is no longer in the live registry.','error');return}
+  const uploadButton=document.querySelector('[data-kml-select="'+CSS.escape(fieldId)+'"]');
+  if(uploadButton){uploadButton.disabled=true;uploadButton.textContent='Validating…'}
+  let uploadedPath=null;
+  try{
+    const geometry=parseKmlGeometry(await file.text());
+    const fileHash=await sha256File(file);
+    const safeName=file.name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g,'_').replace(/^\.+/,'').slice(-150)||'boundary.kml';
+    const path=activeCompanyMembership.company_id+'/'+fieldId+'/'+Date.now()+'-'+crypto.randomUUID()+'-'+safeName;
+    const contentType='application/vnd.google-earth.kml+xml';
+    setStatus('Uploading original KML…','pending');
+    const {data:uploadData,error:uploadError}=await supabaseClient.storage
+      .from(KML_BUCKET)
+      .upload(path,file,{cacheControl:'3600',contentType,upsert:false});
+    if(uploadError)throw uploadError;
+    uploadedPath=uploadData.path;
+    setStatus('Registering validated boundary…','pending');
+    const {data:boundaryData,error:boundaryError}=await supabaseClient.rpc('create_field_boundary_version_from_kml',{
+      p_field_id:fieldId,
+      p_geojson:geometry,
+      p_source_reference:file.name,
+      p_source_file_path:uploadedPath,
+      p_source_file_sha256:fileHash,
+      p_file_size_bytes:file.size,
+      p_source_mime_type:contentType
+    });
+    if(boundaryError)throw boundaryError;
+    const saved=Array.isArray(boundaryData)?boundaryData[0]:boundaryData;
+    if(!saved?.id)throw new Error('The boundary file uploaded, but the database did not return a saved version.');
+    field.latestBoundary={
+      id:saved.id,
+      field_id:fieldId,
+      version_no:saved.version_no,
+      measured_area:saved.measured_area,
+      area_unit:saved.area_unit,
+      source_reference:saved.source_reference,
+      source_file_path:uploadedPath,
+      source_file_sha256:fileHash
+    };
+    const mount=document.getElementById('liveFieldRegistryMount');
+    if(mount)mount.innerHTML=renderLiveFieldRegistry();
+    bindLiveKmlControls();
+    notify('KML saved to '+field.field_code+' · boundary v'+saved.version_no);
+  }catch(error){
+    console.error('KML upload failed.',error);
+    if(uploadedPath){
+      const {error:cleanupError}=await supabaseClient.storage.from(KML_BUCKET).remove([uploadedPath]);
+      if(cleanupError)console.error('Could not remove orphaned KML upload.',cleanupError);
+    }
+    setStatus(error?.message||'KML upload failed. No boundary version was saved.','error');
+    notify('KML upload failed. Check the field message.');
+  }finally{
+    if(uploadButton){uploadButton.disabled=false;uploadButton.textContent=field.latestBoundary?'Upload new version':'Upload KML'}
+    const input=document.querySelector('[data-kml-file="'+CSS.escape(fieldId)+'"]');
+    if(input)input.value='';
+  }
+}
+function bindLiveKmlControls(){
+  document.querySelectorAll('[data-kml-select]').forEach(button=>{
+    button.onclick=()=>document.querySelector('[data-kml-file="'+CSS.escape(button.dataset.kmlSelect)+'"]')?.click();
+  });
+  document.querySelectorAll('[data-kml-file]').forEach(input=>{
+    input.onchange=()=>{const file=input.files?.[0];if(file)uploadKmlForField(input.dataset.kmlFile,file)};
+  });
+}
+
 const SEEDWORKS_USER_PROFILES={
   'dsnraju80@gmail.com':{name:'Subba Narasa Raju',title:'Rice Production Lead',role:'manager'},
   'reddydtrdc@gmail.com':{name:'Dr Raja Sekhar Reddy',title:'Territory Production Manager',role:'territory',territory:'TM-01'}
@@ -69,7 +261,7 @@ function updateCompanyChoicesUI(){const authForm=document.getElementById('compan
 function setCompanyChoiceScreen(){const authSelect=document.getElementById('authCompanySelect');authSelect.replaceChildren(...companyChoices.map(company=>{const option=document.createElement('option');option.value=company.id;option.textContent=company.name;return option}));document.getElementById('betaSignInForm').hidden=true;document.getElementById('passwordRecoveryForm').hidden=true;document.getElementById('companyChoiceForm').hidden=false;document.getElementById('authTitle').textContent='Choose your company workspace';document.querySelector('.auth-gate-card>.muted').textContent='Your account has access to more than one company. Choose which workspace to open.';authSelect.value=companyChoices[0]?.id||'';setCompanyChoiceStatus('')}
 function setSignedInUI(user){applySignedInProfile(user);document.body.classList.add('auth-ready');document.body.classList.remove('auth-required','auth-loading');document.querySelector('.prototype-tag').textContent=`${activeCompanyName} · live records`;document.querySelector('#betaSignOut').title=`Signed in as ${user.email||'beta user'}`;setCompanyBranding(activeCompanyName);updateCompanyChoicesUI()}
 function fieldOfficerDisplayName(){return activeUser?.email?.toLowerCase()==='amarasing.rajput@seedworks.com'&&selectedOfficer==='FA-01'?'Amar Singh':selectedOfficer}
-function setSignedOutUI(){activeProfile=null;role=seedworksFieldApp?'officer':'manager';ramMutedForInspection=false;ramInspectionDrafts?.clear();askChat=[];activeUser=null;activeCompanyId=null;activeCompanyName='';try{localStorage.removeItem('seed-production-active-company-id');sessionStorage.removeItem('seed-production-active-company-id')}catch{};records=[];companyChoices=[];fieldSignedIn=false;fieldMobile='';document.body.classList.remove('auth-ready','auth-loading');document.body.classList.add('auth-required');document.querySelector('.prototype-tag').textContent='Company beta · live records';document.querySelector('#companySwitchWrap').hidden=true;document.querySelector('#betaPassword').value='';showSignIn()}
+function setSignedOutUI(){activeProfile=null;activeCompanyMembership=null;liveFieldRecords=[];liveFieldLoadError='';liveFieldLoadedCompany=null;role=seedworksFieldApp?'officer':'manager';ramMutedForInspection=false;ramInspectionDrafts?.clear();askChat=[];activeUser=null;activeCompanyId=null;activeCompanyName='';try{localStorage.removeItem('seed-production-active-company-id');sessionStorage.removeItem('seed-production-active-company-id')}catch{};records=[];companyChoices=[];fieldSignedIn=false;fieldMobile='';document.body.classList.remove('auth-ready','auth-loading');document.body.classList.add('auth-required');document.querySelector('.prototype-tag').textContent='Company beta · live records';document.querySelector('#companySwitchWrap').hidden=true;document.querySelector('#betaPassword').value='';showSignIn()}
 async function loadBetaRecords(){
   const {data,error}=await supabaseClient.from('beta_field_records').select('id,season_key,field_no,record_data').eq('company_id',activeCompanyId).order('updated_at',{ascending:false});
   if(error)throw error;
@@ -153,8 +345,11 @@ async function activateBetaSession(user,requestedCompanyId=null){
   const company=preferredCompanyId?companyChoices.find(item=>item.id===preferredCompanyId):requestedCompanyName?companyChoices.find(item=>item.name.toLowerCase().replace(/[^a-z]/g,'').includes(requestedCompanyName.toLowerCase().replace(/[^a-z]/g,''))):companyChoices[0];
   if(requestedCompanyName&&!company)throw new Error(`This account does not have active access to ${requestedCompanyName} yet. Ask your company administrator to activate the workspace membership.`);
   if(!company)throw new Error('Choose a company where your account has active membership.');
+  const companyMembership=(memberships||[]).find(row=>row.company_id===company.id);
+  if(!companyMembership)throw new Error('The selected company membership could not be verified.');
+  activeCompanyMembership=companyMembership;
   activeUser=user;activeCompanyId=company.id;activeCompanyName=company.name;try{localStorage.setItem('seed-production-active-company-id',company.id);sessionStorage.setItem('seed-production-active-company-id',company.id)}catch{};fieldSignedIn=true;fieldMobile=user.email||'';applySignedInProfile(user);
-  await loadBetaRecords();if(!seedworksFieldApp&&role==='manager'){try{await loadVm0051SavedRuns()}catch(_){satelliteEvidenceSavedRuns=[]}}if(!seedworksFieldApp&&(role==='manager'||role==='territory')){try{await loadProductionPlan(productionPlan.season)}catch(planErr){planLoadError=planErr.message||'Could not load the saved production plan.'}}setSignedInUI(user);render();
+  await loadBetaRecords();await loadLiveFieldRegistry();if(!seedworksFieldApp&&role==='manager'){try{await loadVm0051SavedRuns()}catch(_){satelliteEvidenceSavedRuns=[]}}if(!seedworksFieldApp&&(role==='manager'||role==='territory')){try{await loadProductionPlan(productionPlan.season)}catch(planErr){planLoadError=planErr.message||'Could not load the saved production plan.'}}setSignedInUI(user);render();
 }
 async function initBetaConnection(){
   if(!supabaseClient){setAuthStatus('The database client did not load. Refresh this page and try again.');return}
@@ -318,8 +513,8 @@ function productionManagerOverview(list){
 }
 function identityWelcomeMarkup(){if(!activeProfile||role==='officer')return '';return `<section class="panel identity-welcome"><p class="eyebrow">SEEDWORKS · PERSONAL WORKSPACE</p><h1>Welcome, ${escape(activeProfile.name)}</h1><p>${escape(activeProfile.title)} · ${activeProfile.role==='territory'?escape(activeProfile.territory)+' territory':'Production planning'}</p></section>`}
 function overview(list){if(role==='territory')return identityWelcomeMarkup()+territoryManagerOverview(list);if(role==='officer')return fieldOfficerOverview(list);if(role==='manager')return identityWelcomeMarkup()+productionManagerOverview(list);return `${identityWelcomeMarkup()}<div class="page-heading"><div><p class="eyebrow">KHARIF 2026 · AGGREGATOR SCOPE</p><h1>Aggregator overview</h1><p class="muted">Explore assigned farmer records and handoff status.</p></div><button class="primary" data-go="fields">Explore farmer roster →</button></div>${metrics(list)}<div class="demo-columns"><article class="panel"><div class="panel-head"><div><h2>Field activity</h2><p class="muted">Records visible in this workflow view</p></div><button class="text-button" data-go="fields">Open roster →</button></div>${table(list.slice(0,5))}</article><article class="panel"><h2>Try the workflows</h2><p class="muted">Updates are saved to the shared company database.</p><div class="try-list"><button data-go="fields"><b>1</b><span><strong>Review farmer assignments</strong><small>Filter the shared records by workflow assignment.</small></span>→</button><button data-go="inspections"><b>2</b><span><strong>Update an inspection</strong><small>Choose crop stage, status and an observation.</small></span>→</button><button data-go="production"><b>3</b><span><strong>Review SAP lot status</strong><small>SAP connection is not enabled for this beta.</small></span>→</button></div></article></div>${cropHealthDashboard(list)}<footer>Company beta · shared records</footer>`}
-function masterUploadPanel(){return `<section class="panel master-upload-panel"><div class="panel-head"><div><p class="eyebrow">PRODUCTION MANAGER · BULK ONBOARDING</p><h2>Upload farmer master & allocate territory</h2><p class="muted">Validate a workbook, then assign farmers and planned acres to Territory Managers and Field Officers.</p></div><span class="status-chip planned">COMPANY BETA</span></div><div class="master-upload-warning"><b>Review carefully before saving to production.</b><span>Confirmed rows are written to the shared company database and visible to all active beta members. Bank-account columns are ignored and never stored.</span></div><div class="master-upload-actions"><a class="outline" href="#" id="downloadMasterTemplate">Download Excel template (.csv)</a><label class="outline master-file-picker">Choose Excel or CSV file<input id="masterFile" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"></label></div><div class="master-default-assignments"><label>Default Territory Manager<select id="defaultTerritory"><option>TM-01</option><option>TM-02</option></select></label><label>Default Field Officer<select id="defaultFieldOfficer"><option>FA-01</option><option>FA-02</option></select></label></div><p class="master-template-hint">Columns include farmer/mobile/location, crop/hybrid, seasonal field number, assigned acres, Territory Manager, Field Officer, aggregator, and optional M-1/M-2/M-3/female parent seed IDs and lot numbers. A bank-account column may be present but is ignored. Assignment columns take priority over the defaults.</p><div id="masterImportStatus" class="master-import-status" role="status" aria-live="polite">Select a workbook to validate before saving rows to the shared company database.</div></section>`}
-function roster(list){return `<div class="page-heading"><div><p class="eyebrow">ONBOARDING & ASSIGNMENTS</p><h1>Farmer & field roster</h1><p class="muted">Production Managers upload the master and allocate farmers and acreage. Other roles see their assigned scope.</p></div><button class="primary" id="reloadSamples">↻ Refresh records</button></div>${role==='manager'?masterUploadPanel():''}${metrics(list)}<article class="panel"><div class="panel-head"><div><h2>${list.length} farmers in this role view</h2><p class="muted">Each row shows the Field Officer and Territory Manager assignment.</p></div><span class="status-chip planned">COMPANY BETA</span></div>${table(list)}</article><footer>Role filters are workflow views only. Active company members share access to all beta records.</footer>`}
+function masterUploadPanel(){return `<section class="panel master-upload-panel"><div class="panel-head"><div><p class="eyebrow">BETA WORKFLOW · SEASONAL ONBOARDING</p><h2>Import seasonal workflow records</h2><p class="muted">Import and allocate records used by the Beta inspection and production workflow. This does not create or update production Grower Master fields.</p></div><span class="status-chip planned">COMPANY BETA</span></div><div class="master-upload-warning"><b>Separate from the production Grower Master.</b><span>Confirmed rows are written to the Beta workflow table (beta_field_records), not public.fields. Use the live Grower Master integration above for authoritative field records. Bank-account columns are ignored and never stored.</span></div><div class="master-upload-actions"><a class="outline" href="#" id="downloadMasterTemplate">Download Excel template (.csv)</a><label class="outline master-file-picker">Choose Excel or CSV file<input id="masterFile" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"></label></div><div class="master-default-assignments"><label>Default Territory Manager<select id="defaultTerritory"><option>TM-01</option><option>TM-02</option></select></label><label>Default Field Officer<select id="defaultFieldOfficer"><option>FA-01</option><option>FA-02</option></select></label></div><p class="master-template-hint">Columns include farmer/mobile/location, crop/hybrid, seasonal field number, assigned acres, Territory Manager, Field Officer, aggregator, and optional M-1/M-2/M-3/female parent seed IDs and lot numbers. A bank-account column may be present but is ignored. Assignment columns take priority over the defaults.</p><div id="masterImportStatus" class="master-import-status" role="status" aria-live="polite">Select a workbook to validate before saving rows to the shared company database.</div></section>`}
+function roster(list){return `<div class="page-heading"><div><p class="eyebrow">ONBOARDING & ASSIGNMENTS</p><h1>Farmer & field roster</h1><p class="muted">The live Grower Master above is the authoritative field register. Beta workflow records below support seasonal inspections and production tracking.</p></div><button class="primary" id="reloadSamples">↻ Refresh records</button></div><div id="liveFieldRegistryMount">${renderLiveFieldRegistry()}</div>${role==='manager'?masterUploadPanel():''}<div class="beta-workflow-records-heading"><p class="eyebrow">BETA WORKFLOW DATA · SEPARATE FROM GROWER MASTER</p><h2>Seasonal workflow records</h2><p class="muted">These records support the Beta inspection and production workflow. KML boundaries are registered only against the live Grower Master fields above.</p></div>${metrics(list)}<article class="panel"><div class="panel-head"><div><h2>${list.length} Beta workflow records in this role view</h2><p class="muted">Each row shows the Field Officer and Territory Manager assignment.</p></div><span class="status-chip planned">COMPANY BETA</span></div>${table(list)}</article><footer>Role filters are workflow views only. Active company members share access to all beta records.</footer>`}
 function normalizedHeader(value){return String(value||'').trim().toLowerCase().replace(/[^a-z0-9]/g,'')}
 function pickCell(row,...names){const wanted=new Set(names.map(normalizedHeader));for(const [key,value] of Object.entries(row))if(wanted.has(normalizedHeader(key)))return String(value??'').trim();return ''}
 function validateMasterRows(rows){const existing=new Set(records.map(r=>String(r.fieldNo).toLowerCase())),seen=new Set(),valid=[],errors=[];const defaultTm=document.getElementById('defaultTerritory')?.value||'TM-01',defaultFo=document.getElementById('defaultFieldOfficer')?.value||'FA-01';
@@ -714,7 +909,7 @@ function bindOfficerAllocations(){
   catch(err){parent.officers=previous;planLoadError=err.message||'Could not release Production Officer targets.';render();notify('Targets not released: '+planLoadError)}
  });
 }
-function renderManager(){document.body.classList.remove('field-mode');shell();const list=scoped();dashboard.classList.toggle('hidden',page!=='overview');registry.classList.toggle('hidden',page==='overview');if(page==='overview')dashboard.innerHTML=overview(list);else if(page==='planning')registry.innerHTML=planningPage();else if(page==='fields')registry.innerHTML=roster(list);else if(page==='soil')registry.innerHTML=managerSoilPage(records.find(r=>r.id===managerSoilRecordId));else if(page==='moisture')registry.innerHTML=managerSoilMoisturePage(list);else if(page==='inspections')registry.innerHTML=inspections(list);else if(page==='production')registry.innerHTML=production(list);else if(page==='satellite-intelligence')registry.innerHTML=satelliteOnlyPage();else if(page==='gps-boundary-intelligence')registry.innerHTML=gpsBoundaryIntelligencePage(list);else if(page==='carbon-audit')registry.innerHTML=vm0051AuditPage(list);else registry.innerHTML=reports(list);nav.forEach(n=>n.classList.toggle('selected',n.dataset.view===(page==='soil'?'fields':page)));document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{page=b.dataset.go;render()});document.querySelectorAll('[data-open-territory]').forEach(b=>b.onclick=()=>{selectedTerritoryManager=b.dataset.openTerritory;role='territory';page='overview';render()});document.querySelectorAll('[data-inspect]').forEach(b=>b.onclick=()=>editInspection(b.dataset.inspect));document.querySelectorAll('[data-edit-master]').forEach(b=>b.onclick=()=>editMasterRecord(b.dataset.editMaster));document.querySelectorAll('[data-open-manager-soil]').forEach(b=>b.onclick=()=>{managerSoilRecordId=b.dataset.openManagerSoil;page='soil';render()});document.querySelectorAll('[data-manager-soil-back]').forEach(b=>b.onclick=()=>{page='fields';render()});document.querySelectorAll('[data-moisture-heatmap-filter]').forEach(select=>select.addEventListener('change',event=>{moistureHeatmapFilter=event.target.value;renderManager()}));document.getElementById('refreshManagerMoisture')?.addEventListener('click',()=>refreshFieldSoilMoisture(scoped(),true,renderManager));document.getElementById('loadReportMoistureHeatmap')?.addEventListener('click',()=>refreshFieldSoilMoisture(scoped(),true,renderManager));document.getElementById('loadManagerSoilEstimate')?.addEventListener('click',async()=>{const record=records.find(r=>r.id===managerSoilRecordId),point=soilCoordinateForRecord(record),button=document.getElementById('loadManagerSoilEstimate'),status=document.getElementById('managerSoilEstimateStatus');if(!record||!point){if(status)status.textContent='Capture a GPS boundary before querying soil context.';return}button.disabled=true;if(status)status.textContent='Querying the free soil map for this field location…';try{const{data,error}=await supabaseClient.functions.invoke('soilgrids-estimate',{body:{lat:point.lat,lon:point.lon,state:record.state}});if(error)throw error;if(!data||!data.properties)throw new Error(data?.error||'The soil source returned no estimate.');const previous=record.soilEstimate;record.soilEstimate=data;try{await saveBetaRecord(record)}catch(saveError){record.soilEstimate=previous;throw new Error('Estimate retrieved but could not be saved to this company record: '+saveError.message)}renderManager();notify('Indicative soil estimate saved to the field record.')}catch(error){if(status)status.textContent=await soilRequestError(error);button.disabled=false}});if(page==='planning')bindPlanningPage();if(page==='overview'&&role==='territory')bindOfficerAllocations();if(page==='reports')bindReports(list);if(page==='satellite-intelligence'){bindSatelliteOnlyPage();if(typeof bindS1BackscatterPanel==='function')bindS1BackscatterPanel();}if(page==='gps-boundary-intelligence')bindGpsBoundaryIntelligencePage(list);if(page==='carbon-audit')bindVm0051AuditRegister(list);bindMasterUpload();document.getElementById('reloadSamples')?.remove()}
+function renderManager(){document.body.classList.remove('field-mode');shell();const list=scoped();dashboard.classList.toggle('hidden',page!=='overview');registry.classList.toggle('hidden',page==='overview');if(page==='overview')dashboard.innerHTML=overview(list);else if(page==='planning')registry.innerHTML=planningPage();else if(page==='fields')registry.innerHTML=roster(list);else if(page==='soil')registry.innerHTML=managerSoilPage(records.find(r=>r.id===managerSoilRecordId));else if(page==='moisture')registry.innerHTML=managerSoilMoisturePage(list);else if(page==='inspections')registry.innerHTML=inspections(list);else if(page==='production')registry.innerHTML=production(list);else if(page==='satellite-intelligence')registry.innerHTML=satelliteOnlyPage();else if(page==='gps-boundary-intelligence')registry.innerHTML=gpsBoundaryIntelligencePage(list);else if(page==='carbon-audit')registry.innerHTML=vm0051AuditPage(list);else registry.innerHTML=reports(list);nav.forEach(n=>n.classList.toggle('selected',n.dataset.view===(page==='soil'?'fields':page)));document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{page=b.dataset.go;render()});document.querySelectorAll('[data-open-territory]').forEach(b=>b.onclick=()=>{selectedTerritoryManager=b.dataset.openTerritory;role='territory';page='overview';render()});document.querySelectorAll('[data-inspect]').forEach(b=>b.onclick=()=>editInspection(b.dataset.inspect));document.querySelectorAll('[data-edit-master]').forEach(b=>b.onclick=()=>editMasterRecord(b.dataset.editMaster));document.querySelectorAll('[data-open-manager-soil]').forEach(b=>b.onclick=()=>{managerSoilRecordId=b.dataset.openManagerSoil;page='soil';render()});document.querySelectorAll('[data-manager-soil-back]').forEach(b=>b.onclick=()=>{page='fields';render()});document.querySelectorAll('[data-moisture-heatmap-filter]').forEach(select=>select.addEventListener('change',event=>{moistureHeatmapFilter=event.target.value;renderManager()}));document.getElementById('refreshManagerMoisture')?.addEventListener('click',()=>refreshFieldSoilMoisture(scoped(),true,renderManager));document.getElementById('loadReportMoistureHeatmap')?.addEventListener('click',()=>refreshFieldSoilMoisture(scoped(),true,renderManager));document.getElementById('loadManagerSoilEstimate')?.addEventListener('click',async()=>{const record=records.find(r=>r.id===managerSoilRecordId),point=soilCoordinateForRecord(record),button=document.getElementById('loadManagerSoilEstimate'),status=document.getElementById('managerSoilEstimateStatus');if(!record||!point){if(status)status.textContent='Capture a GPS boundary before querying soil context.';return}button.disabled=true;if(status)status.textContent='Querying the free soil map for this field location…';try{const{data,error}=await supabaseClient.functions.invoke('soilgrids-estimate',{body:{lat:point.lat,lon:point.lon,state:record.state}});if(error)throw error;if(!data||!data.properties)throw new Error(data?.error||'The soil source returned no estimate.');const previous=record.soilEstimate;record.soilEstimate=data;try{await saveBetaRecord(record)}catch(saveError){record.soilEstimate=previous;throw new Error('Estimate retrieved but could not be saved to this company record: '+saveError.message)}renderManager();notify('Indicative soil estimate saved to the field record.')}catch(error){if(status)status.textContent=await soilRequestError(error);button.disabled=false}});if(page==='planning')bindPlanningPage();if(page==='overview'&&role==='territory')bindOfficerAllocations();if(page==='reports')bindReports(list);if(page==='satellite-intelligence'){bindSatelliteOnlyPage();if(typeof bindS1BackscatterPanel==='function')bindS1BackscatterPanel();}if(page==='gps-boundary-intelligence')bindGpsBoundaryIntelligencePage(list);if(page==='carbon-audit')bindVm0051AuditRegister(list);bindMasterUpload();bindLiveKmlControls();document.getElementById('reloadSamples')?.remove()}
 function fieldSummaryScreen(r){
   const pre=(r.inspectionReports||{})[5]||{},harvest=(r.inspectionReports||{})[6]||{};
   const shown=(value,unit)=>value!==undefined&&value!==null&&String(value).trim()!==''?escape(String(value)+(unit?' '+unit:'')):'Not recorded';
