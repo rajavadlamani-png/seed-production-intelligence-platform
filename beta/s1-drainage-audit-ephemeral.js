@@ -222,7 +222,9 @@
         annotations: (s1BackscatterState.annotations || []).filter(a =>
           String(a.field_record_id) === String(pair.record.id)),
         generatedAt: new Date().toISOString(),
-        sentinel2: window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)] || null
+        sentinel2: (window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)]?.from === from &&
+          window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)]?.to === to)
+          ? window.s2DrainageAuditState.byFieldId[String(pair.field.fieldId)] : null
       };
       context.observationHash = await s1PdfObservationHash(pair.field);
       setStatus("Building PDF " + (count + 1) + " of " + pairs.length + " · " + pair.record.fieldNo + "…");
