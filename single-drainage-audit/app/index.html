@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#173d2c">
+  <title>Single Drainage Audit Workbench</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-mark">S</div>
+    <div>
+      <div class="eyebrow">SAGE HARVEST · ANVORA</div>
+      <h1>Single Drainage Audit</h1>
+    </div>
+    <div class="topbar-spacer"></div>
+    <span id="session-label" class="session-label">Not signed in</span>
+    <button id="signout" class="button secondary hidden" type="button">Sign out</button>
+  </header>
+
+  <main class="layout">
+    <section id="login-panel" class="panel login-panel">
+      <div class="panel-kicker">SECURE WORKSPACE</div>
+      <h2>Administrator sign in</h2>
+      <p class="muted">Only the authorized administrator can access this audit workspace. New account registration is not available here.</p>
+      <form id="login-form" class="form-stack">
+        <label>Email address<input id="email" type="email" autocomplete="username" required></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+        <button class="button primary" type="submit">Sign in</button>
+      </form>
+      <p id="login-message" class="message" role="status"></p>
+    </section>
+
+    <section id="workspace" class="hidden">
+      <div class="hero">
+        <div>
+          <div class="panel-kicker">EVIDENCE INTAKE · PHASE 1</div>
+          <h2>Register an original field boundary</h2>
+          <p>Upload the original auditor-supplied KML. The file is preserved unchanged, hashed, and linked to a versioned geometry record.</p>
+        </div>
+        <div class="hero-status"><span class="status-dot"></span> Private evidence store</div>
+      </div>
+
+      <div class="notice">
+        <strong>Important:</strong> A KML filename is not a verified grower or field identity. Enter the field code and administrative location from the source record. Location verification remains <em>UNABLE TO VERIFY</em> until an approved administrative-boundary source is configured.
+      </div>
+
+      <div class="content-grid">
+        <section class="panel">
+          <div class="panel-kicker">FIELD METADATA</div>
+          <h3>Field identification</h3>
+          <form id="upload-form" class="form-stack">
+            <label>Field code / auditor reference<input id="field-code" type="text" maxlength="100" placeholder="e.g. WH-SYN-010" required></label>
+            <div class="two-col">
+              <label>Crop<input id="crop" type="text" value="Paddy" required></label>
+              <label>Village<input id="village" type="text" maxlength="120"></label>
+            </div>
+            <div class="two-col">
+              <label>District<input id="district" type="text" maxlength="120"></label>
+              <label>State<input id="state" type="text" maxlength="120"></label>
+            </div>
+            <label class="check-row"><input id="synthetic" type="checkbox"> This is a synthetic/demo test field</label>
+            <label>Original KML file<input id="kml-file" type="file" accept=".kml,application/vnd.google-earth.kml+xml" required></label>
+            <p class="muted small">KML only in this intake release. KMZ archives are not accepted yet. Maximum upload size: 100 MB.</p>
+            <button class="button primary" id="upload-button" type="submit">Preserve and register KML</button>
+          </form>
+          <p id="upload-message" class="message" role="status"></p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-kicker">INGESTION PREVIEW</div>
+          <h3>Geometry and provenance</h3>
+          <div id="preview-empty" class="empty-state">Select a KML file to inspect its polygon geometry before upload.</div>
+          <dl id="geometry-preview" class="metrics hidden">
+            <div><dt>Geometry type</dt><dd id="preview-type">—</dd></div>
+            <div><dt>Polygon parts</dt><dd id="preview-polygons">—</dd></div>
+            <div><dt>Vertices</dt><dd id="preview-vertices">—</dd></div>
+            <div><dt>Area</dt><dd id="preview-area">—</dd></div>
+            <div><dt>Bounding box</dt><dd id="preview-bbox">—</dd></div>
+            <div><dt>SHA-256</dt><dd id="preview-hash" class="hash">—</dd></div>
+          </dl>
+          <div class="subnotice">
+            The geometry preview is derived from the KML coordinates. Area is an approximate geodesic calculation, not a cadastral survey.
+          </div>
+        </section>
+      </div>
+
+      <section class="panel status-panel">
+        <div>
+          <div class="panel-kicker">NEXT MODULES</div>
+          <h3>Satellite and audit processing</h3>
+          <p class="muted">The evidence database and validation-only screening configuration are in place. Provider extraction, classification and Word/PDF report generation remain gated by acquisition-level tests.</p>
+        </div>
+        <div class="module-list">
+          <div><span class="module-state done">Ready</span> Original KML preservation and hashing</div>
+          <div><span class="module-state done">Ready</span> Single-administrator database access</div>
+          <div><span class="module-state pending">Pending</span> Sentinel-1 acquisition isolation</div>
+          <div><span class="module-state pending">Pending</span> Sentinel-2 pixel-mask validation</div>
+          <div><span class="module-state pending">Pending</span> Scientific screening and audit reports</div>
+        </div>
+      </section>
+    </section>
+  </main>
+  <footer>Satellite observations are screening evidence only. This application does not certify drainage, soil dryness, methodology compliance or carbon-credit eligibility.</footer>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
