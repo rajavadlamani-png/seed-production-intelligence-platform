@@ -130,3 +130,10 @@ Important qualifications:
 - The earlier project instruction withholding production security approval remains in force. Do not apply a blanket revoke to the live project without the owner's explicit approval and a tested replacement-grant plan.
 
 This finding is a production-readiness blocker. The immediate owner intervention is approval to proceed with a schema-matched staging ACL remediation exercise and review of its test results. Production change approval remains a separate gate.
+
+
+### Default-privilege root cause confirmed
+
+A second read-only inspection of PostgreSQL default ACL metadata found that schema public has default table privileges for both anon and authenticated, recorded under postgres and supabase_admin. The default privilege set includes DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE and UPDATE. This means future tables can inherit broad client-role privileges unless the defaults are corrected. A dedicated remediation plan is now documented in docs/SECURITY_ACL_REMEDIATION_PLAN.md.
+
+This is stronger evidence than the initial effective-privilege count alone. It still does not prove that a specific HTTP/API path exposes every operation. It does establish a broad least-privilege configuration defect that must be corrected and tested before production approval.
