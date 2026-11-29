@@ -46,7 +46,7 @@ function s1BackscatterEnsureDefaults(fields) {
 function s1BackscatterFieldMarkup(fields) {
   return fields.map(field => {
     const id = String(field.id), checked = s1BackscatterState.selectedIds.includes(id);
-    return '<label class="s1-field-choice"><input type="checkbox" data-s1-field="' + s1BackscatterEscape(id) + '" ' + (checked ? "checked" : "") + '><span><b>' + s1BackscatterEscape(field.fieldNo) + '</b><small>' + "GPS boundary saved · KML validation occurs during extraction" + '</small></span></label>';
+    return '<label class="s1-field-choice"><input type="checkbox" data-s1-field="' + s1BackscatterEscape(id) + '" ' + (checked ? "checked" : "") + '><span><b>' + s1BackscatterEscape(field.fieldNo) + '</b><small>' + "KML boundary is validated during extraction" + '</small></span></label>';
   }).join("");
 }
 function s1BackscatterReferenceBands() {
