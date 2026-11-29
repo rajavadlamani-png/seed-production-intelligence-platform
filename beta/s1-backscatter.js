@@ -760,7 +760,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   if(logoPng) children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:90},children:[new d.ImageRun({data:logoPng,transformation:{width:250,height:91}})]}));
   else children.push(s1AuditorHeading("SAGE HARVEST AGRO",1));
   children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:100},children:[new d.TextRun({text:"SEED PRODUCTION INTELLIGENCE",bold:true,size:24,color:"1F5135"})]}));
-  children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:240},children:[new d.TextRun({text:"dMRV – Satellite-Based Evidence for Single Drainage Event Screening",bold:true,size:22,color:"344054"})]}));
+  children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:240},children:[new d.TextRun({text:"dMRV – Multi-sensor Satellite Evidence for Drainage Event Screening",bold:true,size:22,color:"344054"})]}));
   const reportReference=s1AuditorReportReference(field,context.generatedAt);
   push("FIELD AUDIT EVIDENCE REPORT · "+field.fieldNo,{bold:true,size:26});
   push("dMRV CONCEPT & FRAMEWORK ORIGINATOR: RAJA VADLAMANI",{bold:true,size:16,color:"1F5135"});
@@ -869,7 +869,8 @@ async function s1AuditorBuildDocx(field,record,context) {
     "No daily values are interpolated. Acquisition gaps are genuine gaps between satellite observations. Drainage events shorter than the actual gap between acquisitions may be missed or only partially bounded.",
      "The preceding and following acquisitions bracket an observed transition; the red 10-day interval is a visual estimate, not continuous observation.",
     "A missing signature is not proof of wetness or dryness. Raw observations are reported independently of signature detection.",
-    "User-entered activity annotations are shown separately from algorithmic satellite screening findings."
+    "User-entered activity annotations are shown separately from algorithmic satellite screening findings.",
+    "Sentinel-2 values in this release use the Worker bounding-box request contract and are contextual only; they are not exact imported-KML-polygon statistics. Optical observations can also be affected by cloud, cloud shadow, haze and mixed pixels."
   ].forEach(t=>push("• "+t));
   children.push(s1AuditorHeading("10. Data completeness and evidence quality review"));
   push("This is a transparent completeness checklist, not an accuracy score or certification. Indicators describe the records available to this report and should be reviewed in context.");
@@ -887,7 +888,7 @@ async function s1AuditorBuildDocx(field,record,context) {
     ["Field / farmer identity checked","☐ Yes  ☐ No  ☐ Not checked"],
     ["GPS boundary / coordinates checked","☐ Yes  ☐ No  ☐ Not checked"],
     ["Ground records reviewed","☐ Water-management log  ☐ Field register  ☐ Geotagged photos  ☐ Farmer statement  ☐ Other: __________"],
-    ["Satellite evidence reviewed","☐ Acquisition dates  ☐ VV/VH graphs  ☐ Candidate transition  ☐ Extraction footprint"],
+    ["Satellite evidence reviewed","☐ Sentinel-1 dates / VV / VH  ☐ Candidate transition  ☐ Sentinel-2 imagery / indices  ☐ Extraction footprint"],
     ["Material discrepancy identified","☐ No  ☐ Yes · details below"],
     ["Auditor assessment","☐ Consistent with records reviewed  ☐ Partially consistent  ☐ Not supported  ☐ Unable to conclude"],
     ["Evidence / document references","____________________________________________________________\n____________________________________________________________"],
