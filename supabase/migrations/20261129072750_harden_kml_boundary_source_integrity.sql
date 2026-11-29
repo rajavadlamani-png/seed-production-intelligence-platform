@@ -23,7 +23,7 @@ set search_path = ''
 as $function$
 declare
   v_company_id uuid;
-  v_geom extensions.geometry;
+  v_geom public.geometry;
   v_area numeric;
   v_version integer;
 begin
@@ -73,29 +73,29 @@ begin
     raise exception 'The original KML file is not present in private Storage';
   end if;
 
-  v_geom := extensions.st_force2d(
-    extensions.st_setsrid(
-      extensions.st_geomfromgeojson(p_geojson::text),
+  v_geom := public.st_force2d(
+    public.st_setsrid(
+      public.st_geomfromgeojson(p_geojson::text),
       4326
     )
   );
 
-  if extensions.st_geometrytype(v_geom) not in ('ST_Polygon','ST_MultiPolygon') then
+  if public.st_geometrytype(v_geom) not in ('ST_Polygon','ST_MultiPolygon') then
     raise exception 'KML must contain a Polygon or MultiPolygon boundary';
   end if;
 
-  if extensions.st_isempty(v_geom) or not extensions.st_isvalid(v_geom) then
-    raise exception 'KML polygon is empty or invalid: %', extensions.st_isvalidreason(v_geom);
+  if public.st_isempty(v_geom) or not public.st_isvalid(v_geom) then
+    raise exception 'KML polygon is empty or invalid: %', public.st_isvalidreason(v_geom);
   end if;
 
-  if extensions.st_xmin(extensions.st_envelope(v_geom)) < -180
-     or extensions.st_xmax(extensions.st_envelope(v_geom)) > 180
-     or extensions.st_ymin(extensions.st_envelope(v_geom)) < -90
-     or extensions.st_ymax(extensions.st_envelope(v_geom)) > 90 then
+  if public.st_xmin(public.st_envelope(v_geom)) < -180
+     or public.st_xmax(public.st_envelope(v_geom)) > 180
+     or public.st_ymin(public.st_envelope(v_geom)) < -90
+     or public.st_ymax(public.st_envelope(v_geom)) > 90 then
     raise exception 'KML coordinates are outside longitude/latitude bounds';
   end if;
 
-  v_area := extensions.st_area(v_geom::extensions.geography) / 10000.0;
+  v_area := public.st_area(v_geom::public.geography) / 10000.0;
 
   if v_area <= 0 then
     raise exception 'KML boundary has no measurable area';
