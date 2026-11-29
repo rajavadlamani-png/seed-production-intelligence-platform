@@ -89,7 +89,9 @@ async function s1PdfBuildReport(field,record,context) {
   h("3B. Sentinel-2 trend takeaways and relationship to candidate events");
   s1AuditorS2Takeaways(s2,events).forEach(x=>p("• "+x));
   p("Optical index trends complement radar timing but do not identify a drainage operation. Missing intervals are not interpolated, and trends spanning gaps must not be assigned to a specific event date.");
-  h("4. Interpretation and screening findings");
+  h("4. Integrated evidence synthesis and preliminary screening conclusion");
+  p(s1AuditorIntegratedConclusion(s2,events));
+  h("5. Interpretation and screening findings");
   p(s1AuditorInterpretation(field));
   if(events.length)t(["Event","Previous acquisition","Following acquisition","Signal basis","Confidence","10-day display estimate","Gap (days)"],events.map((e,i)=>["Event "+(i+1),e.before.date,e.after.date,e.signalBasis,e.confidence,e.start+" to "+e.end,e.gapDays.toFixed(0)]),6.2);
   if(events.length)p("The evidence interval is bracketed by the previous and following actual acquisitions. The 10-day window is a display convention, not evidence of continuous conditions for ten days.");
