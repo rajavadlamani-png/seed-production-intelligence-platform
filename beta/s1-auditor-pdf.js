@@ -154,8 +154,8 @@ async function s1PdfGenerateSelectedField() {
   const button=document.getElementById("s1AuditorSinglePdf"),status=document.getElementById("s1AuditorStatus");
   const setStatus=m=>{if(status)status.textContent=m;};
   if(!window.pdfMake){setStatus("PDF library did not load. Refresh the page and try again.");return;}
-  if(!window.supabaseClient||!window.activeCompanyId){setStatus("An authenticated company session is required to generate the report.");return;}
-  const id=window.s1BackscatterState?.selectedIds?.[0],record=window.s1BackscatterFields().find(f=>String(f.id)===String(id));
+  if(typeof supabaseClient==="undefined"||!activeCompanyId){setStatus("An authenticated company session is required to generate the report.");return;}
+  const id=s1BackscatterState?.selectedIds?.[0],record=s1BackscatterFields().find(f=>String(f.id)===String(id));
   if(!id||!record){setStatus("Select one eligible paddy/rice field first.");return;}
   const from=document.getElementById("s1From")?.value||s1BackscatterState.from,to=document.getElementById("s1To")?.value||s1BackscatterState.to;
   const bufferM=Number(document.getElementById("s1Buffer")?.value||s1BackscatterState.bufferM||50);
