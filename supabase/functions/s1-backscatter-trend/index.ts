@@ -186,19 +186,23 @@ function chooseOrbit(items: any[], requestedOrbit: number | null, requestedDirec
     group.push(item);
     byAcquisition.set(key, group);
   });
-  return {
-    selected,
-    options,
-    acquisitions: [...byAcquisition.values()].map(group => ({
-      date: group[0].date,
-      acquiredAt: group.map(x => x.acquiredAt).sort()[0],
-      acquiredTo: group.map(x => x.acquiredTo).sort().slice(-1)[0],
-      acquisitionId: group.map(x => x.id).sort().join("|"),
-      itemIds: group.map(x => x.id).sort(),
-      productNames: group.map(x => x.name).sort(),
-      platform: group[0].platform
-    })).sort((a, b) => a.acquiredAt.localeCompare(b.acquiredAt))
-  };
+  const acquisitions = [...byAcquisition.values()].map(group => ({
+    date: group[0].date,
+    acquiredAt: group.map(x => x.acquiredAt).sort()[0],
+    acquiredTo: group.map(x => x.acquiredTo).sort().slice(-1)[0],
+    acquisitionId: group.map(x => x.id).sort().join("|"),
+    itemIds: group.map(x => x.id).sort(),
+    productNames: group.map(x => x.name).sort(),
+    platform: group[0].platform
+  })).sort((a, b) => a.acquiredAt.localeCompare(b.acquiredAt));
+  for (let i = 1; i < acquisitions.length; i++) {
+    const previous = acquisitions[i - 1], current = acquisitions[i];
+    if (previous.platform !== current.platform &&
+      new Date(current.acquiredAt).getTime() <= new Date(previous.acquiredTo).getTime()) {
+      throw new Error("Catalogue acquisition windows for different Sentinel-1 platforms overlap. The Statistics API cannot isolate platform in this request, so extraction stopped to avoid mixed-platform observations.");
+    }
+  }
+  return { selected, options, acquisitions };
 }
 const EVALSCRIPT = `//VERSION=3
 function setup() {
