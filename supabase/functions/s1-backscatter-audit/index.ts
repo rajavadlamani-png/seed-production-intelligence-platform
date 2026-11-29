@@ -284,11 +284,12 @@ function evaluatePixel(samples) {
     requestedAt: new Date().toISOString(),
     clientVersion: "SEED-PRODUCTION-MONITOR-EO-0.1"
   };
-  return await fetchJson(CONNECTOR_URL, {
+  const response = await fetchJson(CONNECTOR_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept": "application/json" },
     body: JSON.stringify(payload)
   }, 90000);
+  return { request: payload, response };
 }
 function linearPowerToDb(value: unknown) {
   const n = Number(value);
@@ -316,7 +317,8 @@ async function processField(admin: any, field: any, from: string, to: string,
   // Sentinel-1 statistics request using the exact request pattern proven in beta/app.js.
   const items = await catalogItems(geometry, from, to);
   const chosen = chooseOrbit(items, requestedOrbit, requestedDirection);
-  const statsResponse = await requestStatistics(geometry, from, to);
+  const statsResult = await requestStatistics(geometry, from, to);
+  const statsResponse = statsResult.response;
   if (statsResponse?.status && statsResponse.status !== "OK") {
     throw new Error("ANVORA Worker returned status " + String(statsResponse.status) + ".");
   }
@@ -454,6 +456,11 @@ async function processField(admin: any, field: any, from: string, to: string,
       vertexCount: Number(boundary.geometry_vertex_count)
     },
     boundaryGeoJSON: boundary.geometry_geojson,
+    sentinel1Request: statsResult.request,
+    sentinel1ProviderResponse: statsResponse,
+    sentinel1RequestedAt: statsResult.request.requestedAt,
+    sentinel1MeasuredAt: statsResponse?.measuredAt || null,
+    sentinel1ProviderTimestamp: statsResponse?.timestamp || null,
     orbit: chosen.selected.orbit,
     orbitDirection: chosen.selected.direction,
     orbitOptions: chosen.options,

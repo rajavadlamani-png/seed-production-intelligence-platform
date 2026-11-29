@@ -108,6 +108,44 @@ BEGIN
   END IF;
 END $$;
 
+-- Fresh dual-sensor audit evidence is readable only by active tenant members.
+DO $audit_test$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c
+    JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relname='drainage_audit_runs' AND c.relrowsecurity
+  ) THEN
+    RAISE EXCEPTION 'drainage_audit_runs must have row-level security enabled';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname='public' AND tablename='drainage_audit_runs'
+      AND policyname='drainage_audit_runs_member_select' AND cmd='SELECT'
+  ) THEN
+    RAISE EXCEPTION 'drainage_audit_runs tenant SELECT policy is missing';
+  END IF;
+  IF NOT has_table_privilege('authenticated','public.drainage_audit_runs','SELECT') THEN
+    RAISE EXCEPTION 'Authenticated tenant members must be able to read audit evidence';
+  END IF;
+  IF has_table_privilege('authenticated','public.drainage_audit_runs','INSERT')
+     OR has_table_privilege('authenticated','public.drainage_audit_runs','UPDATE')
+     OR has_table_privilege('authenticated','public.drainage_audit_runs','DELETE') THEN
+    RAISE EXCEPTION 'Authenticated clients must not create, modify or delete audit evidence snapshots';
+  END IF;
+  IF NOT has_table_privilege('service_role','public.drainage_audit_runs','INSERT') THEN
+    RAISE EXCEPTION 'The trusted audit Edge Function must be able to retain evidence snapshots';
+  END IF;
+  IF has_table_privilege('service_role','public.drainage_audit_runs','UPDATE')
+     OR has_table_privilege('service_role','public.drainage_audit_runs','DELETE')
+     OR has_table_privilege('service_role','public.drainage_audit_runs','TRUNCATE') THEN
+    RAISE EXCEPTION 'The audit service role must not update, delete or truncate evidence snapshots';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='drainage_audit_runs_append_only' AND NOT tgisinternal) THEN
+    RAISE EXCEPTION 'Append-only audit evidence trigger is missing';
+  END IF;
+END $audit_test$;
+
 -- Confirm the actual Supabase Auth function resolves JWT claims in the local stack.
 BEGIN;
 SELECT set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',true);

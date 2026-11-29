@@ -748,7 +748,7 @@ function s1AuditorEvidenceQuality(field,geoMap) {
     ["Median observed acquisition interval",medianGap===null?"Not calculable":medianGap.toFixed(1)+" days","Descriptive baseline from this selected series; not a guaranteed satellite revisit schedule"],
     ["UTC acquisition-time spread",timeSpread===null?"Not available":Math.floor(timeSpread/3600)+" h "+Math.floor((timeSpread%3600)/60)+" min "+(timeSpread%60)+" sec",acquisitionSeconds.length>1?"Observed time-of-day variation; no tolerance-based anomaly threshold applied":"Insufficient timestamps to compare"],
     ["Valid-pixel count per saved row",pixels.length?"Min "+Math.min(...pixels)+" · median "+median+" · max "+Math.max(...pixels):"Not available",pixels.length?"Pixel-count metadata available":"No valid pixel-count metadata"],
-    ["Imported KML boundary",field.boundaryGeoJSON?"Polygon/MultiPolygon geometry retained with observation provenance":"Not retained in saved observations",field.boundaryGeoJSON?"KML boundary version "+(field.boundary?.boundaryVersionId||"available"):"No authoritative KML geometry available"],
+    ["Imported KML boundary",field.boundaryGeoJSON?"Polygon/MultiPolygon geometry retained with observation provenance":"Not retained in this fresh extraction",field.boundaryGeoJSON?"KML boundary version "+(field.boundary?.boundaryVersionId||"available"):"No authoritative KML geometry available"],
     ["Polygon reference point",field.center?.latitude!=null&&field.center?.longitude!=null?String(field.center.latitude)+", "+String(field.center.longitude):"Not available",field.boundaryGeoJSON?"KML point-on-surface · reference only":"No KML reference point"]
   ];
   return rowsOut;
@@ -768,7 +768,7 @@ function s1AuditorIntegratedConclusion(s2,events) {
  const rows=s2.observations.slice().sort((a,b)=>String(a.intervalFrom||a.date).localeCompare(String(b.intervalFrom||b.date)));
  const overlap=(events||[]).filter(e=>rows.some(o=>{const a=Date.parse(String(o.intervalFrom||o.date).slice(0,10)+"T00:00:00Z"),b=Date.parse(String(o.intervalTo||o.date).slice(0,10)+"T00:00:00Z"),x=Date.parse(e.before.date+"T00:00:00Z"),y=Date.parse(e.after.date+"T00:00:00Z");return Number.isFinite(a)&&Number.isFinite(b)&&a<=y&&b>=x;})).length;
  const start=rows[0].intervalFrom||rows[0].date,end=rows[rows.length-1].intervalTo||rows[rows.length-1].date;
- return "Preliminary multi-sensor screening conclusion: Sentinel-1 identified "+count+" candidate radar transition(s). Sentinel-2 returned "+rows.length+" optical interval(s) covering "+String(start).slice(0,10)+" to "+String(end).slice(0,10)+"; "+overlap+" of the candidate radar transition window(s) overlap a returned optical interval. This is complementary temporal evidence only. Optical index trends are not a direct drainage measurement, and cloud filtering, interval aggregation and missing acquisitions limit event-level attribution. The satellite evidence should therefore be treated as a screening layer and reconciled with dated water-management logs, field registers, geotagged photographs and an auditor field check before any compliance conclusion.";
+ return "Preliminary multi-sensor screening conclusion: Sentinel-1 identified "+count+" candidate radar transition(s). Sentinel-2 returned "+rows.length+" optical interval(s) covering "+String(start).slice(0,10)+" to "+String(end).slice(0,10)+"; "+overlap+" of the candidate radar transition window(s) overlap a returned optical interval. This is complementary temporal evidence only. Optical index trends are not a direct drainage measurement. Sentinel-2 values are returned in P5D aggregation intervals; interval start/end dates must not be presented as individual scene acquisition timestamps. Cloud filtering and missing acquisitions further limit event-level attribution. The satellite evidence should therefore be treated as a screening layer and reconciled with dated water-management logs, field registers, geotagged photographs and an auditor field check before any compliance conclusion.";
 }
 function s1AuditorS2Takeaways(s2,events) {
  if(!s2?.observations?.length) return ["No Sentinel-2 optical intervals are available; no optical corroboration is inferred."];
@@ -798,7 +798,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   push("Report reference: "+reportReference,{bold:true,color:"1F5135"});
   push("Generated: "+s1AuditorDate(context.generatedAt));
   push("Observation-data SHA-256: "+(context.observationHash||"Not available"));
-  push("Company workspace: Authenticated company-scoped browser-session extraction");
+  push("Company workspace: Authenticated company-scoped dual-sensor provider extraction");
   children.push(s1AuditorHeading("1. Executive summary and field identification"));
   const summaryEvents=s1BackscatterSingleDrainageEvents(field.observations||[]);
   const summaryConfidence=summaryEvents.some(e=>String(e.signalBasis||"").includes("Open-water"))?"Moderate screening signal":summaryEvents.length?"Low screening signal":"No candidate event flagged";
@@ -845,7 +845,7 @@ async function s1AuditorBuildDocx(field,record,context) {
     const s2Ordered=s2.observations.slice().sort((a,b)=>String(a.intervalFrom||a.date).localeCompare(String(b.intervalFrom||b.date)));
     const s2Missing=s2Ordered.slice(1).map((o,i)=>({from:String(s2Ordered[i].intervalTo||s2Ordered[i].date).slice(0,10),to:String(o.intervalFrom||o.date).slice(0,10)})).filter(g=>g.from&&g.to&&Date.parse(g.to+"T00:00:00Z")>Date.parse(g.from+"T00:00:00Z"));
     if(s2Missing.length) children.push(s1AuditorTable(["Previous interval end","Next interval start","Unobserved gap"],s2Missing.map(g=>[g.from,g.to,Math.round((Date.parse(g.to+"T00:00:00Z")-Date.parse(g.from+"T00:00:00Z"))/86400000)+" days"])));
-    children.push(s1AuditorTable(["Sentinel-2 provenance","Value"],[["Worker",s2.worker||"seed-intelligence-eo"],["Worker status",s2.status||"Not supplied"],["Provider measurement time",s2.measuredAt||"Not supplied"],["Request contract",s2.requestContract||"Not supplied"],["Spatial scope","Full imported KML Polygon/MultiPolygon plus bbox; provider geometryPixelCount="+(s2.geometryPixelCount??"not supplied")],["Requested range",s2.from+" to "+s2.to],["Observation count",s2.observations.length],["Cloud filter","maxCloudCoverage: 20%; mosaickingOrder: leastCC"],["Pixel metadata note","geometryPixelCount, sampleCount and noDataCount are separate provider fields; no arithmetic reconciliation is assumed"]]));
+    children.push(s1AuditorTable(["Sentinel-2 provenance","Value"],[["Worker",s2.worker||"seed-intelligence-eo"],["Worker status",s2.status||"Not supplied"],["Audit run ID",s2.auditRunId||context.auditRunId||"Not available"],["Audit evidence SHA-256",s2.evidenceSha256||context.evidenceSha256||"Not available"],["Platform request time (UTC)",s2.requestedAt||context.auditRequestedAt||"Not supplied"],["Provider measurement time",s2.measuredAt||"Not supplied"],["Worker response timestamp",s2.providerResponseTimestamp||"Not supplied"],["Request contract",s2.requestContract||"Not supplied"],["Spatial scope","Full imported KML Polygon/MultiPolygon plus bbox; provider geometryPixelCount="+(s2.geometryPixelCount??"not supplied")],["Requested range",s2.from+" to "+s2.to],["Observation count",s2.observations.length],["Aggregation interval","P5D; returned interval dates are not asserted to be individual scene acquisition timestamps"],["Cloud filter","maxCloudCoverage: 20%; mosaickingOrder: leastCC"],["Pixel metadata note","geometryPixelCount, sampleCount and noDataCount are separate provider fields; no arithmetic reconciliation is assumed"]]));
   } else {
     push(s2?.error ? "Sentinel-2 evidence was requested but could not be included: "+s2.error : "Sentinel-2 evidence was not requested or was unavailable for this report. Sentinel-1 findings remain independently reportable.");
   }
@@ -886,11 +886,17 @@ async function s1AuditorBuildDocx(field,record,context) {
   children.push(s1AuditorHeading("8. Processing and evidence provenance"));
   const provenance=[
     ["Report reference",reportReference],
+    ["Audit run ID",context.auditRunId||"Not available"],
+    ["Audit evidence record ID",context.auditEvidenceId||"Not available"],
+    ["Audit evidence SHA-256",context.evidenceSha256||"Not available"],
+    ["Audit requested at (UTC)",context.auditRequestedAt||"Not available"],
+    ["Sentinel-1 provider request timestamp (UTC)",field.sentinel1RequestedAt||"Not supplied"],
+    ["Sentinel-1 provider measurement timestamp (UTC)",field.sentinel1MeasuredAt||"Not supplied"],["Sentinel-1 Worker response timestamp (UTC)",field.sentinel1ProviderTimestamp||"Not supplied"],
     ["Satellite source","Copernicus Sentinel-1 GRD, IW, dual-polarisation VV/VH"],
     ["Configured processing chain","GAMMA0 terrain-corrected; orthorectified using Copernicus DEM 30 m"],
     ["Field statistic","Median of valid pixels within the complete imported KML polygon"],
     ["Configured processing version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-KML-POLYGON-1.0"],["Observation-data SHA-256",context.observationHash||"Not available"],
-    ["Database source","Authenticated browser-session extraction via the Cloudflare satellite connector; observation rows are not persisted"],
+    ["Database source","Fresh authenticated Sentinel-1 and Sentinel-2 provider requests; raw provider evidence is retained in public.drainage_audit_runs"],
     ["Extraction footprint","Complete imported KML polygon"],
     ["Acquisition date range",context.from+" to "+context.to],
     ["Export generation timestamp",s1AuditorDate(context.generatedAt)]
@@ -911,7 +917,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   children.push(s1AuditorHeading("10. Data completeness and evidence quality review"));
   push("This is a transparent completeness checklist, not an accuracy score or certification. Indicators describe the records available to this report and should be reviewed in context.");
   children.push(s1AuditorTable(s1AuditorEvidenceQuality(field,geoMap)[0],s1AuditorEvidenceQuality(field,geoMap).slice(1)));
-  push("Field "+field.fieldNo+": "+(field.rawRows||[]).length+" extracted database row(s), "+(field.observations||[]).length+" distinct plotted acquisition observation(s), "+events.length+" candidate drainage transition(s), and "+dry.length+" persistent dry-like interval(s).");
+  push("Field "+field.fieldNo+": "+(field.rawRows||[]).length+" fresh Sentinel-1 observation row(s), "+(field.observations||[]).length+" distinct plotted acquisition observation(s), "+events.length+" candidate drainage transition(s), and "+dry.length+" persistent dry-like interval(s).");
   push("Acquisition count refers to the distinct observations plotted in this report. Pixel-count statistics describe the stored field-level extraction metadata; they do not independently establish positional accuracy or field-boundary overlap.");
   children.push(new d.Paragraph({children:[new d.PageBreak()]}));
   children.push(s1AuditorHeading("11. Independent auditor verification and review record"));
@@ -999,7 +1005,7 @@ async function s1BackscatterGenerateSingleAuditorReport() {
     setStatus("Preparing Word report for "+record.fieldNo+"…");
     const blob=await s1AuditorBuildDocx(field,record,context);
     s1BackscatterDownload("SageHarvest_dMRV_Sentinel1_"+s1AuditorFieldLabel(record)+"_"+from+"_to_"+to+".docx",blob);
-    setStatus("Word report generated for "+record.fieldNo+". "+rawRows.length+" saved acquisition record(s) included.");
+    setStatus("Word report generated for "+record.fieldNo+". "+rawRows.length+" fresh acquisition record(s) included.");
   }catch(error){setStatus("Single-field report generation failed: "+(error?.message||"Unknown error"));}
   finally{if(button)button.disabled=false;}
 }
@@ -1143,7 +1149,7 @@ function bindS1BackscatterPanel() {
     s1BackscatterState.loading = true; s1BackscatterState.error = ""; s1BackscatterState.result = null;
     renderManager();
     try {
-      const { data, error } = await supabaseClient.functions.invoke("s1-backscatter-audit", {
+      const { data, error } = await supabaseClient.functions.invoke("drainage-audit-run", {
         body: { fieldIds, from, to, bufferM, relativeOrbit: orbitText ? Number(orbitText) : null,
           orbitDirection: orbitDirection === "AUTO" ? null : orbitDirection }
       });
@@ -1173,9 +1179,13 @@ function bindS1BackscatterPanel() {
     }
   });
   document.getElementById("s1ExportCsv")?.addEventListener("click", s1BackscatterExportCsv);
-  document.getElementById("s1AuditorSingleReport")?.addEventListener("click", s1BackscatterGenerateSingleAuditorReport);
-  document.getElementById("s1AuditorReports")?.addEventListener("click", s1BackscatterGenerateAuditorReports);
-  s1BackscatterLoadSaved();
+  // Resolve report handlers at click time so the unified evidence exporter loaded
+  // later in the page can replace the legacy database-backed report functions.
+  document.getElementById("s1AuditorSingleReport")?.addEventListener("click", () =>
+    window.s1BackscatterGenerateSingleAuditorReport?.());
+  document.getElementById("s1AuditorReports")?.addEventListener("click", () =>
+    window.s1BackscatterGenerateAuditorReports?.());
+  // Drainage Audit requires a fresh provider extraction; do not preload persistent trend observations here.
   document.getElementById("s1ExportPng")?.addEventListener("click", s1BackscatterExportPng);
   document.getElementById("s1AnnotationField")?.addEventListener("change", e => s1BackscatterState.annotationFieldId = e.target.value);
   document.getElementById("s1AnnotationType")?.addEventListener("change", e => s1BackscatterState.annotationType = e.target.value);

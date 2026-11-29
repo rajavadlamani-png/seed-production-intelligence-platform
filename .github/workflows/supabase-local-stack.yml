@@ -39,6 +39,9 @@ jobs:
       - name: Type-check non-persistent Drainage Audit Edge Function
         run: deno check supabase/functions/s1-backscatter-audit/index.ts
 
+      - name: Type-check unified dual-sensor audit Edge Function
+        run: deno check supabase/functions/drainage-audit-run/index.ts
+
       - name: Set up Supabase CLI
         id: supabase_cli
         uses: supabase/setup-cli@v3

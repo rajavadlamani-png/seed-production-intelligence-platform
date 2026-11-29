@@ -1,8 +1,9 @@
-/* Sentinel-2 companion extraction for the non-persistent Drainage Audit.
-   This intentionally mirrors beta/app.js runCropMonitorSentinel2():
+/* Sentinel-2 companion display for the unified Drainage Audit.
+   Provider evidence is retained by drainage-audit-run; this module caches the normalized
+   response only for current-page rendering. This intentionally mirrors beta/app.js runCropMonitorSentinel2():
    same Worker endpoint, full Polygon/MultiPolygon geometry + bbox, date window,
    P5D aggregation, cloud filter, resolution, percentiles and response schema.
-   Sentinel-2 observations remain in browser memory only. */
+   The normalized display cache remains in browser memory; the unified audit service retains the raw evidence snapshot. */
 (function () {
   const WORKER = "https://seed-intelligence-eo.raja-vadlamani.workers.dev/api/sentinel2";
   const CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84";
@@ -36,7 +37,7 @@
         rows + '</tbody></table></div></section>';
     }).join("");
     target.innerHTML = '<section class="satellite-result-summary"><div class="satellite-result-title"><div><p class="eyebrow">SENTINEL-2 · OPTICAL OBSERVATIONS</p><h3>Vegetation-index statistics</h3><p>Provider: ' +
-      escapeHtml(result.provider || "not supplied") + ' · ' + escapeHtml(result.measuredAt || "measurement time not supplied") +
+      escapeHtml(result.provider || "not supplied") + ' · ' + escapeHtml(result.measuredAt || "provider measurement time not supplied") + (result.providerResponseTimestamp ? " · Worker response: " + escapeHtml(result.providerResponseTimestamp) : "") +
       '</p></div><span class="status-chip ok">Indices parsed</span></div><p class="satellite-readonly-note">Read-only provider statistics for the complete imported KML polygon. Not a crop-health diagnosis.</p>' +
       '<div class="satellite-summary-metrics"><div><small>Intervals returned</small><b>' + result.intervalCount +
       '</b></div><div><small>Indices found</small><b>' + result.indicesAvailable.length + ' / 5</b></div><div><small>Geometry pixels</small><b>' +
@@ -118,7 +119,8 @@
       worker: "seed-intelligence-eo",
       provider: body?.provider || null,
       status: body?.status || null,
-      measuredAt: body?.measuredAt || body?.timestamp || null,
+      measuredAt: body?.measuredAt || null,
+      providerResponseTimestamp: body?.timestamp || null,
       from, to, spatialScope: "full_kml_polygon",
       bbox, geometryPixelCount: body?.data?.geometryPixelCount ?? body?.geometryPixelCount ?? null,
       intervalCount: observations.length, indicesAvailable: available,
@@ -214,9 +216,8 @@
 
   window.s2DrainageAuditEnsureForField = async (field,from,to) => {
     const cached=window.s2DrainageAuditState.byFieldId[String(field.fieldId)];
-    if(cached && !cached.error && String(cached.from)===String(from) && String(cached.to)===String(to)) return cached;
-    await load({field,from,to,silent:true});
-    return window.s2DrainageAuditState.byFieldId[String(field.fieldId)];
+    if(cached && cached.auditRunId && String(cached.from)===String(from) && String(cached.to)===String(to)) return cached;
+    throw new Error("No retained unified Sentinel-1 + Sentinel-2 audit run is available for this field and date range. Run a new dual-sensor audit before generating the auditor report.");
   };
   const originalMarkup = window.s1BackscatterPanelMarkup;
   if (typeof originalMarkup === "function") {
@@ -229,6 +230,41 @@
   }
   window.addEventListener("s1-backscatter-result-ready", () => {
     const state = window.s1BackscatterState || (typeof s1BackscatterState !== "undefined" ? s1BackscatterState : null);
-    if (state?.selectedIds?.[0] && state?.result?.fields?.some(f => String(f.fieldId) === String(state.selectedIds[0]))) load();
+    const field = state?.result?.fields?.find(f => String(f.fieldId) === String(state?.selectedIds?.[0]));
+    if (!field) return;
+    if (field.sentinel2ProviderResponse) {
+      try {
+        const geometry = geometryCoordinates(field.boundaryGeoJSON);
+        const bbox = bboxOf(geometry);
+        const result = normalizeWorkerResponse(field.sentinel2ProviderResponse, state.result.from, state.result.to, bbox);
+        result.requestedAt = field.sentinel2RequestedAt || null;
+        result.auditRunId = field.auditRunId || state.result.auditRunId || null;
+        result.auditEvidenceId = field.auditEvidenceId || null;
+        result.evidenceSha256 = field.evidenceSha256 || null;
+        window.s2DrainageAuditState.byFieldId[String(field.fieldId)] = result;
+        renderObservations(result);
+        status("Unified audit run " + (result.auditRunId || "created") + " · fresh Sentinel-1 and Sentinel-2 requests retained · SHA-256 evidence recorded.");
+      } catch (error) {
+        window.s2DrainageAuditState.byFieldId[String(field.fieldId)] = {
+          auditRunId: field.auditRunId || state.result.auditRunId || null,
+          from: state.result.from, to: state.result.to,
+          requestedAt: field.sentinel2RequestedAt || null,
+          error: "The Sentinel-2 response was retained, but its interval/index payload could not be normalized: " + (error?.message || "Invalid response"),
+          observations: []
+        };
+        status("Sentinel-2 response was retained by the audit service but could not be normalized for display. The report will disclose this limitation.", true);
+      }
+      return;
+    }
+    if (field.auditRunId) {
+      const failure = field.sentinel2Error || "Sentinel-2 response was not included in the unified audit run.";
+      window.s2DrainageAuditState.byFieldId[String(field.fieldId)] = {
+        auditRunId: field.auditRunId, from: state.result.from, to: state.result.to,
+        requestedAt: field.sentinel2RequestedAt || null, error: failure, observations: []
+      };
+      status("Sentinel-2 request failed in audit run " + field.auditRunId + ". The run is retained as partial evidence; no cached or second browser request will be substituted.", true);
+      return;
+    }
+    load();
   });
 })();
