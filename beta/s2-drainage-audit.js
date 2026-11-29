@@ -245,7 +245,14 @@
         renderObservations(result);
         status("Unified audit run " + (result.auditRunId || "created") + " · fresh Sentinel-1 and Sentinel-2 requests retained · SHA-256 evidence recorded.");
       } catch (error) {
-        status("Sentinel-2 evidence was retained by the audit service but could not be displayed: " + (error?.message || "Invalid response"), true);
+        window.s2DrainageAuditState.byFieldId[String(field.fieldId)] = {
+          auditRunId: field.auditRunId || state.result.auditRunId || null,
+          from: state.result.from, to: state.result.to,
+          requestedAt: field.sentinel2RequestedAt || null,
+          error: "The Sentinel-2 response was retained, but its interval/index payload could not be normalized: " + (error?.message || "Invalid response"),
+          observations: []
+        };
+        status("Sentinel-2 response was retained by the audit service but could not be normalized for display. The report will disclose this limitation.", true);
       }
       return;
     }
