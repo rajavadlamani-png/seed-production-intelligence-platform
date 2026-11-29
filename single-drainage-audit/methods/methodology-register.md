@@ -42,6 +42,35 @@ Verra's current VCS v5 resources state that VCS v5 is available for voluntary ea
 
 The workbench must therefore store project start date, request type/date, methodology version, applicable VCS template family and the documented transition basis. Do not select VCS v5.0A or v5.0B solely from the current calendar date. Confirm the exact applicable template with the project proponent and VVB before generating formal monitoring-report content.
 
+## VM0051 v1.1 Appendix 4 — DMRV QA/QC requirements
+
+The full methodology PDF was inspected, including Appendix 4 (pages 85–89). This appendix is the principal design reference for the workbench's auditor-facing controls.
+
+| Appendix 4 topic | Verra guidance | Workbench response |
+|---|---|---|
+| Temporal/spatial resolution | Set resolution appropriate to intended use; example uses 2–4-day imagery frequency around 4–5-day dry periods | Calculate actual revisit gaps, report probability of observing one or two acquisitions, and block duration claims where temporal support is inadequate |
+| Bands/data types | Select bands and data types appropriate to the intended use and seasonal canopy state | Preserve VV/VH and optical bands/indices; retain per-season feature rationale and avoid a universal drainage direction |
+| Correction | Surface-reflectance correction and cloud/cloud-shadow filtering; document excessive corrections and data exclusion | Sentinel-2 L2A surface reflectance, pixel-level SCL/cloud/shadow screening, valid-pixel coverage and explicit exclusion records |
+| Verifiability | Use public remote-sensing data or make proprietary data available to the VVB; enable independent spot checks | Preserve source product IDs, requests, raw provider responses, geometry, scripts/configurations and a reproducible auditor export package |
+| AI feature transparency | Report features and explain relevance; permit VVB testing and questions | Versioned model card with features, feature rationale, intended use, limitations, source-code/config hashes and test protocol |
+| AI validation | Validate against independent ground truth; prefer spatial cross-validation and/or independent holdout data | No ML classifier is released until independent reference data and spatial holdout validation exist; synthetic tests are labelled synthetic-only |
+| Ground-truth context | Compare farmer logbooks, literature/government/public data and remote sensing | Separate field records, public data, satellite-derived observations and missing evidence; no satellite-only claim of farmer activity |
+| QA/QC and exceptions | Define typical value ranges, flag deviations, document decisions, preserve SOPs and all changes | Quality-check table, exception log, immutable source records, override reason and event history |
+| Data integrity | SOP must identify how data is captured/moved and by whom/when/how it is altered; make auditable system available to VVB/Verra | Immutable evidence versions, actor/time logs, source hashes, processing version, frozen config hash and reproducible export manifest |
+| Accuracy/error rates | Provide accuracy/error-rate analysis and consider an error threshold; example 80% is illustrative | Report sensitivity, specificity, precision, recall and false-positive/negative rates only after independent validation; do not adopt the example 80% as a Verra-mandated threshold |
+
+### Consequence for the 7–14-day pilot
+
+The 7–14-day window is an engineering screening window selected for this pilot; VM0051 does not prescribe it as a universal drainage definition. Appendix 4's 2–4-day example for typical 4–5-day dry periods shows why revisit adequacy must be assessed per intended use. With 6–12-day gaps, the workbench may be unable to observe enough points to bound a short event. It must report this limitation and return an insufficient-evidence outcome rather than interpolate.
+
+### Satellite-only boundary
+
+Appendix 4 recommends cross-source comparison including farmer logbooks, public/government data and remote sensing. Therefore, the workbench can generate a satellite-only screening assessment when field records are absent, but it must explicitly mark missing independent corroboration and must not present that assessment as a complete VM0051 monitoring evidence package.
+
+### Model transparency and validation
+
+The initial implementation is deterministic rule-based screening, not a trained ML model. No predictive accuracy is claimed. A model card and validation register will be required for any later ML component. Validation must use independent reference data and spatial holdout/cross-validation where feasible. Synthetic-only tests cannot establish field accuracy.
+
 ## 2. What the satellite system assesses
 
 The primary remote-sensing target is a **surface-water recession / non-inundation-compatible signature**.
