@@ -849,7 +849,9 @@ async function s1AuditorBuildDocx(field,record,context) {
   } else {
     push(s2?.error ? "Sentinel-2 evidence was requested but could not be included: "+s2.error : "Sentinel-2 evidence was not requested or was unavailable for this report. Sentinel-1 findings remain independently reportable.");
   }
-  children.push(s1AuditorHeading("4. Interpretation and screening findings"));
+  children.push(s1AuditorHeading("4. Integrated evidence synthesis and preliminary screening conclusion"));
+  push(s1AuditorIntegratedConclusion(s2,s1BackscatterSingleDrainageEvents(field.observations||[])));
+  children.push(s1AuditorHeading("5. Interpretation and screening findings"));
   push(s1AuditorInterpretation(field));
   const events=s1BackscatterSingleDrainageEvents(field.observations||[]);
   if(events.length){
