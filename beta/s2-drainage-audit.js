@@ -27,7 +27,9 @@
       if(!valid.length)return "";
       const min=Math.min(0,...valid),max=Math.max(...valid),pad=Math.max(.025,(max-min)*.16),lo=min-pad,hi=max+pad;
       const left=x0+48,right=x0+pw-14,top=y0+38,bottom=y0+ph-36;
-      const xp=i=>left+(values.length<=1?.5:i/(values.length-1))*(right-left),yp=v=>bottom-((v-lo)/(hi-lo||1))*(bottom-top);
+      const minDate=Math.min(...values.map(v=>Date.parse(v.date+"T00:00:00Z")).filter(Number.isFinite));
+      const maxDate=Math.max(...values.map(v=>Date.parse(v.date+"T00:00:00Z")).filter(Number.isFinite));
+      const xp=i=>left+((Date.parse(values[i].date+"T00:00:00Z")-minDate)/(maxDate-minDate||1))*(right-left),yp=v=>bottom-((v-lo)/(hi-lo||1))*(bottom-top);
       const parts=[];let seg=[];
       values.forEach((v,i)=>{if(!Number.isFinite(v.mean)){if(seg.length)parts.push(seg);seg=[];return;}const prior=seg[seg.length-1];if(prior&&(Date.parse(v.date+"T00:00:00Z")-Date.parse(prior.date+"T00:00:00Z"))/86400000>10){parts.push(seg);seg=[];}seg.push({...v,i});});
       if(seg.length)parts.push(seg);
@@ -57,7 +59,9 @@
       const all = vals.flatMap(v => [v.mean,v.median]).filter(Number.isFinite);
       const min = Math.min(0,...all), max = Math.max(...all), pad = Math.max(.025,(max-min)*.16);
       const lo = min-pad, hi = max+pad, left=x0+48, right=x0+panelW-14, top=y0+38, bottom=y0+panelH-36;
-      const xFor = i => left + (ordered.length <= 1 ? .5 : i/(ordered.length-1))*(right-left);
+      const minDate = Math.min(...vals.map(v=>Date.parse(v.date+"T00:00:00Z")).filter(Number.isFinite));
+      const maxDate = Math.max(...vals.map(v=>Date.parse(v.date+"T00:00:00Z")).filter(Number.isFinite));
+      const xFor = i => left + ((Date.parse(vals[i].date+"T00:00:00Z")-minDate)/(maxDate-minDate||1))*(right-left);
       const yFor = v => bottom - ((v-lo)/(hi-lo || 1))*(bottom-top);
       const segments = [];
       let segment = [];
@@ -292,15 +296,16 @@
     }
     if(typeof supabaseClient!=="undefined" && supabaseClient && typeof activeCompanyId!=="undefined" && activeCompanyId) {
       let query=supabaseClient.from("drainage_audit_runs")
-        .select("id,audit_run_id,date_from,date_to,status,sentinel2_provider,sentinel2_requested_at,sentinel2_measured_at,sentinel2_response,evidence_sha256")
+        .select("id,audit_run_id,date_from,date_to,status,boundary_geojson,sentinel2_provider,sentinel2_requested_at,sentinel2_measured_at,sentinel2_response,evidence_sha256")
         .eq("company_id",activeCompanyId).eq("field_record_id",key)
         .eq("date_from",from).eq("date_to",to).order("created_at",{ascending:false}).limit(1);
       if(source?.auditRunId) query=query.eq("audit_run_id",source.auditRunId);
       const {data,error}=await query;
       if(error) throw new Error("Could not retrieve retained Sentinel-2 audit evidence: "+error.message);
       const row=data?.[0];
-      if(row?.sentinel2_response?.response && field?.boundaryGeoJSON) {
-        const geometry=geometryCoordinates(field.boundaryGeoJSON),bbox=bboxOf(geometry);
+      const retainedGeometry=field?.boundaryGeoJSON||row?.boundary_geojson;
+      if(row?.sentinel2_response?.response && retainedGeometry) {
+        const geometry=geometryCoordinates(retainedGeometry),bbox=bboxOf(geometry);
         const result=normalizeWorkerResponse(row.sentinel2_response.response,from,to,bbox);
         result.auditRunId=row.audit_run_id;
         result.auditEvidenceId=row.id;
