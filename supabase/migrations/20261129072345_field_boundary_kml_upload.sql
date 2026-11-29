@@ -7,7 +7,7 @@
 create table if not exists public.field_boundary_versions (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references public.companies(id) on delete restrict,
-  field_id uuid not null,
+  field_id uuid not null references public.fields(id) on delete restrict,
   version_no integer not null check (version_no > 0),
   boundary public.geometry(Geometry, 4326),
   gps_track public.geometry(Geometry, 4326),
@@ -19,9 +19,6 @@ create table if not exists public.field_boundary_versions (
   measured_at timestamptz,
   source_reference text,
   created_at timestamptz not null default now(),
-  constraint field_boundary_versions_company_field_fkey
-    foreign key (company_id, field_id)
-    references public.fields(company_id, id) on delete restrict,
   constraint field_boundary_versions_company_id_id_key unique (company_id, id),
   constraint field_boundary_versions_company_id_field_id_version_no_key
     unique (company_id, field_id, version_no)
