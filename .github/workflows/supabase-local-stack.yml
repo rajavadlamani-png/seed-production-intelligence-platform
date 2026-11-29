@@ -42,6 +42,12 @@ jobs:
       - name: Type-check unified dual-sensor audit Edge Function
         run: deno check supabase/functions/drainage-audit-run/index.ts
 
+      - name: Type-check SDE Sentinel-1 extraction Edge Function
+        run: deno check supabase/functions/sde-sentinel1-extract/index.ts
+
+      - name: Type-check SDE Sentinel-2 extraction Edge Function
+        run: deno check supabase/functions/sde-sentinel2-extract/index.ts
+
       - name: Set up Supabase CLI
         id: supabase_cli
         uses: supabase/setup-cli@v3
