@@ -169,9 +169,7 @@ $("login-form").addEventListener("submit", async (event) => {
       refresh_token: state.refreshToken,
     }));
     setSignedIn(user);
-    await loadProjects();
-    await loadRegisteredFields();
-    await loadRegisteredFields();
+    await loadWorkspaceData();
     showMessage("login-message", "");
   } catch (error) {
     state.accessToken = null;
@@ -407,6 +405,10 @@ $("project-form").addEventListener("submit", async (event) => {
   }
 });
 
+async function loadWorkspaceData() {
+  await Promise.all([loadProjects(), loadRegisteredFields()]);
+}
+
 async function loadProjects() {
   const rows = $("project-rows");
   const select = $("project-select");
@@ -522,6 +524,7 @@ async function restoreSession() {
     state.refreshToken = saved.refresh_token;
     const user = await getCurrentUser();
     setSignedIn(user);
+    await loadWorkspaceData();
   } catch {
     sessionStorage.removeItem("sda_session");
     state.accessToken = null;
