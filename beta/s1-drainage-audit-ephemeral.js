@@ -281,7 +281,9 @@
           String(a.field_record_id) === String(pair.record.id)),
         generatedAt: new Date().toISOString(),
         observationHash: await s1PdfObservationHash(pair.field),
-        sentinel2: window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)] || null
+        sentinel2: (window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)]?.from === from &&
+          window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)]?.to === to)
+          ? window.s2DrainageAuditState.byFieldId[String(pair.field.fieldId)] : null
       };
       setStatus("Building Word report " + (i + 1) + " of " + pairs.length + " · " + pair.record.fieldNo + "…");
       const blob = await s1AuditorBuildDocx(pair.field, pair.record, context);
