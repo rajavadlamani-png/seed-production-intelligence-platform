@@ -476,75 +476,103 @@ function escapeHtml(value) {
   })[char]);
 }
 
+function buildBoundaryMapSvg(previous, latest) {
+  const sets = [previous, latest].filter(Boolean).map((boundary) => {
+    const g = boundary.geometry_geojson;
+    if (g?.type === "Polygon") return g.coordinates;
+    if (g?.type === "MultiPolygon") return g.coordinates;
+    return [];
+  });
+  const points = sets.flatMap((polygons) => polygons.flatMap((polygon) => polygon.flatMap((ring) => ring)));
+  if (!points.length) return '<p class="map-note">Boundary geometry is unavailable for this comparison.</p>';
+  const xs = points.map((p) => Number(p[0])), ys = points.map((p) => Number(p[1]));
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  if (!(maxX > minX && maxY > minY)) return '<p class="map-note">Boundary extent is not plottable.</p>';
+  const w = 720, h = 400, pad = 24;
+  const scale = Math.min((w - 2 * pad) / (maxX - minX), (h - 2 * pad) / (maxY - minY));
+  const ox = (w - (maxX - minX) * scale) / 2, oy = (h - (maxY - minY) * scale) / 2;
+  const project = (p) => [ox + (Number(p[0]) - minX) * scale, h - oy - (Number(p[1]) - minY) * scale];
+  const paths = sets.map((polygons, index) => polygons.map((polygon) => {
+    const d = polygon.map((ring) => ring.map((p, j) => {
+      const [x, y] = project(p);
+      return (j ? "L" : "M") + x.toFixed(2) + "," + y.toFixed(2);
+    }).join(" ") + " Z").join(" ");
+    const fill = index === 0 && previous ? "#d7b66e" : "#397b55";
+    const stroke = index === 0 && previous ? "#9a742f" : "#17432f";
+    return '<path d="' + d + '" fill="' + fill + '" fill-opacity=".42" fill-rule="evenodd" stroke="' + stroke + '" stroke-width="2"/>';
+  }).join("")).join("");
+  const legend = previous
+    ? "Gold: previous v" + escapeHtml(previous.version_no) + " · Green: latest v" + escapeHtml(latest.version_no)
+    : "Green: latest v" + escapeHtml(latest.version_no);
+  return '<svg class="boundary-map" viewBox="0 0 ' + w + ' ' + h + '">' + paths + '</svg><p class="map-note">' + legend + '</p>';
+}
+
 function printBoundaryIntakeReport(field, boundaries) {
   const reportWindow = window.open("", "_blank");
   if (!reportWindow) {
     showMessage("upload-message", "The report window was blocked. Allow pop-ups for this site and try again.", true);
     return;
   }
-  const ordered = [...boundaries].sort((a, b) => a.version_no - b.version_no);
-  const rows = ordered.map((boundary) => {
-    const predecessor = ordered.find((item) => item.id === boundary.supersedes_boundary_id);
-    const area = Number(boundary.area_m2);
-    return `<tr>
-      <td>v${escapeHtml(boundary.version_no)}</td>
-      <td>${escapeHtml(boundary.original_filename)}</td>
-      <td>${Number.isFinite(area) ? area.toLocaleString("en-IN", { maximumFractionDigits: 2 }) + " m²" : "Not recorded"}</td>
-      <td>${escapeHtml(boundary.vertex_count ?? "Not recorded")}</td>
-      <td class="hash">${escapeHtml(boundary.source_sha256)}</td>
-      <td>${predecessor ? "v" + escapeHtml(predecessor.version_no) : boundary.version_no === 1 ? "Initial version" : "Not linked"}</td>
-      <td>${escapeHtml(boundary.uploaded_at ? new Date(boundary.uploaded_at).toLocaleString("en-IN") : "Not recorded")}</td>
-    </tr>`;
+  const ordered = [...boundaries].sort((a, b) => Number(a.version_no) - Number(b.version_no));
+  const issues = [];
+  ordered.forEach((item, index) => {
+    if (Number(item.version_no) !== index + 1) issues.push("Expected v" + (index + 1) + " but found v" + item.version_no + ".");
+    const expected = index ? ordered[index - 1].id : null;
+    if ((item.supersedes_boundary_id || null) !== expected) {
+      issues.push(index
+        ? "v" + item.version_no + " is not linked to immediately preceding v" + ordered[index - 1].version_no + "."
+        : "The initial version unexpectedly has a predecessor link.");
+    }
+  });
+  const rows = ordered.map((item, index) => {
+    const predecessor = ordered.find((x) => x.id === item.supersedes_boundary_id);
+    const expected = index ? ordered[index - 1] : null;
+    const linked = index ? item.supersedes_boundary_id === expected.id : !item.supersedes_boundary_id;
+    const area = Number(item.area_m2), previousArea = index ? Number(ordered[index - 1].area_m2) : NaN;
+    let delta = "Baseline";
+    if (index && Number.isFinite(area) && Number.isFinite(previousArea) && previousArea > 0) {
+      const change = area - previousArea, pct = change / previousArea * 100;
+      delta = (change > 0 ? "+" : "") + change.toLocaleString("en-IN", {maximumFractionDigits:2}) +
+        " m² (" + (pct > 0 ? "+" : "") + pct.toFixed(2) + "%)";
+    } else if (index) delta = "Not available";
+    const link = index === 0 ? "Initial version" : linked ? "v" + expected.version_no :
+      predecessor ? "BROKEN · points to v" + predecessor.version_no : "MISSING LINK";
+    return '<tr><td>v' + escapeHtml(item.version_no) + '</td><td>' + escapeHtml(item.original_filename) + '</td><td>' +
+      (Number.isFinite(area) ? area.toLocaleString("en-IN",{maximumFractionDigits:2}) + " m²" : "Not recorded") +
+      '</td><td>' + escapeHtml(item.vertex_count ?? "Not recorded") + '</td><td>' + escapeHtml(delta) +
+      '</td><td class="hash">' + escapeHtml(item.source_sha256) + '</td><td>' + link +
+      '</td><td>' + escapeHtml(item.uploaded_at ? new Date(item.uploaded_at).toLocaleString("en-IN") : "Not recorded") + '</td></tr>';
   }).join("");
+  const latest = ordered[ordered.length - 1];
+  const previous = ordered.length > 1 ? ordered[ordered.length - 2] : null;
+  const map = latest ? buildBoundaryMapSvg(previous, latest) : '<p class="map-note">No boundary geometry is registered.</p>';
+  const versionCheck = issues.length
+    ? '<div class="flag warning"><strong>Version chain requires review.</strong><ul>' +
+      issues.map((x) => "<li>" + escapeHtml(x) + "</li>").join("") +
+      '</ul><p>Report generation does not modify historical records.</p></div>'
+    : '<div class="flag success"><strong>Version chain check:</strong> Numbering and predecessor links are internally consistent.</div>';
   const generatedAt = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>KML Boundary Intake Report — ${escapeHtml(field.field_code)}</title>
-    <style>
-      body{font:13px/1.5 Arial,sans-serif;color:#17221b;margin:32px auto;max-width:1100px;padding:0 24px}
-      h1{font:600 25px Georgia,serif;color:#173d2c;margin:5px 0}h2{font:600 17px Georgia,serif;color:#173d2c;margin:24px 0 8px}
-      .eyebrow{font-size:10px;letter-spacing:2px;color:#52745e;font-weight:bold}.sub{color:#68756d}
-      .flag{border:1px solid #d9c99e;background:#fbf7ee;padding:12px 14px;border-radius:8px;margin:18px 0}
-      .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
-      .item{border:1px solid #dce5de;border-radius:8px;padding:10px}.label{font-size:10px;color:#68756d;text-transform:uppercase;letter-spacing:1px}.value{font-weight:bold;margin-top:4px;overflow-wrap:anywhere}
-      table{width:100%;border-collapse:collapse;margin-top:10px}th,td{text-align:left;vertical-align:top;border:1px solid #dce5de;padding:8px;font-size:10px}th{background:#f1f5f1;color:#405448}
-      .hash{font-family:monospace;word-break:break-all}.disclaimer{border-top:1px solid #dce5de;margin-top:22px;padding-top:12px;color:#56645b}
-      .footer{margin-top:24px;font-size:10px;color:#7b867f}
-      @media print{body{margin:12mm auto;padding:0}.no-print{display:none}}
-    </style></head><body>
-    <div class="eyebrow">SAGE HARVEST · SINGLE DRAINAGE AUDIT WORKBENCH</div>
-    <h1>KML Boundary Intake Evidence Report</h1>
-    <div class="sub">Field boundary registration and provenance summary · Generated ${escapeHtml(generatedAt)} IST</div>
-    <div class="grid">
-      <div class="item"><div class="label">Field code</div><div class="value">${escapeHtml(field.field_code)}</div></div>
-      <div class="item"><div class="label">Crop</div><div class="value">${escapeHtml(field.crop)}</div></div>
-      <div class="item"><div class="label">Record type</div><div class="value">${field.is_synthetic ? "SYNTHETIC / DEMO" : "FIELD RECORD"}</div></div>
-      <div class="item"><div class="label">Village</div><div class="value">${escapeHtml(field.village)}</div></div>
-      <div class="item"><div class="label">District</div><div class="value">${escapeHtml(field.district)}</div></div>
-      <div class="item"><div class="label">State / Country</div><div class="value">${escapeHtml(field.state)} / India</div></div>
-      <div class="item"><div class="label">Location verification</div><div class="value">${escapeHtml(field.location_verified_status || "UNABLE_TO_VERIFY")}</div></div>
-      <div class="item"><div class="label">Boundary versions</div><div class="value">${ordered.length}</div></div>
-      <div class="item"><div class="label">Latest version</div><div class="value">v${ordered.length ? escapeHtml(Math.max(...ordered.map((x) => x.version_no))) : "—"}</div></div>
-    </div>
-    <h2>Boundary version history and file provenance</h2>
-    <table><thead><tr><th>Version</th><th>Original filename</th><th>PostGIS area</th><th>Vertices</th><th>SHA-256</th><th>Supersedes</th><th>Uploaded</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="flag"><strong>Location status:</strong> The field location is ${escapeHtml(field.location_verified_status || "UNABLE_TO_VERIFY")}. The intake system has not independently matched this boundary to an approved administrative-boundary dataset.</div>
-    <h2>Scope and limitations</h2>
-    <div class="disclaimer">
-      This document is an intake and boundary-provenance report only. It confirms the metadata and KML file records registered in the evidence system. It is <strong>not a Single Drainage Event audit conclusion</strong>.
-      <ul>
-        <li>No Sentinel-1 or Sentinel-2 acquisition-level analysis is included.</li>
-        <li>No rainfall, calibrated VWC, or soil-moisture observations are included.</li>
-        <li>No drainage event, dry-period duration, or 15% VWC threshold result is inferred.</li>
-        <li>No methodology applicability, verification, or carbon-credit eligibility is assessed.</li>
-        <li>Area values are the database's PostGIS area values and are not cadastral survey certification.</li>
-      </ul>
-    </div>
-    <div class="footer">Application version ${escapeHtml(APP_VERSION)} · Original KML files are retained in private evidence storage. This report is generated from the current registered field and boundary records.</div>
-    <p class="no-print sub">Use your browser's Print dialog and choose “Save as PDF” to create a PDF copy.</p>
-    <script>window.addEventListener("load", () => window.print());</script>
-    </body></html>`;
-  reportWindow.document.open();
-  reportWindow.document.write(html);
-  reportWindow.document.close();
+  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>KML Boundary Intake Report</title><style>' +
+    'body{font:13px/1.5 Arial,sans-serif;color:#17221b;margin:32px auto;max-width:1100px;padding:0 24px}h1,h2{font-family:Georgia,serif;color:#173d2c}.sub,.map-note{color:#68756d}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}.item{border:1px solid #dce5de;border-radius:8px;padding:10px}.label{font-size:10px;color:#68756d;text-transform:uppercase}.value{font-weight:bold;margin-top:4px}.flag{padding:12px 14px;border-radius:8px;margin:18px 0}.warning{border:1px solid #d7a59f;background:#fff4f2;color:#74342e}.success{border:1px solid #b9d4bf;background:#f0f7f1;color:#24583a}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{text-align:left;vertical-align:top;border:1px solid #dce5de;padding:7px;font-size:9px}th{background:#f1f5f1}.hash{font-family:monospace;word-break:break-all}.boundary-map{width:100%;height:auto;border:1px solid #dce5de;background:#fbfcfb}.disclaimer{border-top:1px solid #dce5de;margin-top:22px;padding-top:12px;color:#56645b}.footer{margin-top:24px;font-size:10px;color:#7b867f}@media print{body{margin:12mm auto;padding:0}.no-print{display:none}}' +
+    '</style></head><body><div class="sub">SAGE HARVEST · SINGLE DRAINAGE AUDIT WORKBENCH</div><h1>KML Boundary Intake Evidence Report</h1>' +
+    '<div class="sub">Field boundary registration and provenance summary · Generated ' + escapeHtml(generatedAt) + ' IST</div><div class="grid">' +
+    '<div class="item"><div class="label">Field code</div><div class="value">' + escapeHtml(field.field_code) + '</div></div>' +
+    '<div class="item"><div class="label">Crop</div><div class="value">' + escapeHtml(field.crop) + '</div></div>' +
+    '<div class="item"><div class="label">Record type</div><div class="value">' + (field.is_synthetic ? "SYNTHETIC / DEMO" : "FIELD RECORD") + '</div></div>' +
+    '<div class="item"><div class="label">Village</div><div class="value">' + escapeHtml(field.village) + '</div></div>' +
+    '<div class="item"><div class="label">District</div><div class="value">' + escapeHtml(field.district) + '</div></div>' +
+    '<div class="item"><div class="label">State / Country</div><div class="value">' + escapeHtml(field.state) + ' / India</div></div>' +
+    '<div class="item"><div class="label">Location verification</div><div class="value">' + escapeHtml(field.location_verified_status || "UNABLE_TO_VERIFY") + '</div></div>' +
+    '<div class="item"><div class="label">Boundary versions</div><div class="value">' + ordered.length + '</div></div>' +
+    '<div class="item"><div class="label">Version chain</div><div class="value">' + (issues.length ? "REVIEW REQUIRED" : "LINKS CONSISTENT") + '</div></div></div>' +
+    versionCheck + '<h2>Boundary version history and file provenance</h2><table><thead><tr><th>Version</th><th>Original filename</th><th>PostGIS area</th><th>Vertices</th><th>Area change vs previous</th><th>SHA-256</th><th>Supersedes</th><th>Uploaded</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<p class="sub">Area change compares stored areas of successive numbered versions. It is a geometric comparison, not proof that the cultivated or legally recognized parcel changed by the same amount.</p>' +
+    '<h2>Boundary geometry comparison</h2><p class="sub">Overlay of the latest boundary and immediately preceding numbered version. This is a visual comparison of submitted KML geometry, not cadastral validation.</p>' + map +
+    '<div class="flag warning"><strong>Location status:</strong> ' + escapeHtml(field.location_verified_status || "UNABLE_TO_VERIFY") + '. No independent match to an approved administrative-boundary dataset has been completed.</div>' +
+    '<h2>Scope and limitations</h2><div class="disclaimer">This is an intake and boundary-provenance report only, not a Single Drainage Event audit conclusion.<ul><li>No Sentinel-1 or Sentinel-2 acquisition-level analysis.</li><li>No rainfall, calibrated VWC, or soil-moisture observations.</li><li>No drainage event, dry-period duration, or 15% VWC threshold result inferred.</li><li>No methodology applicability, verification, or carbon-credit eligibility assessed.</li><li>Stored area values are not cadastral survey certification.</li></ul></div>' +
+    '<div class="footer">Application version ' + escapeHtml(APP_VERSION) + ' · Original KML files are retained in private evidence storage. Report generated from current registered field and boundary records.</div>' +
+    '<p class="no-print sub">Use your browser Print dialog and choose “Save as PDF”.</p><script>window.addEventListener("load",()=>window.print());</script></body></html>';
+  reportWindow.document.open(); reportWindow.document.write(html); reportWindow.document.close();
 }
 
 async function loadRegisteredFields() {
@@ -559,7 +587,7 @@ async function loadRegisteredFields() {
   try {
     const [fields, boundaries] = await Promise.all([
       restRequest("audit_fields?select=id,field_code,crop,village,district,state,is_synthetic,location_verified_status,created_at&order=created_at.desc&limit=200"),
-      restRequest("audit_boundaries?select=id,field_id,version_no,original_filename,uploaded_at,source_sha256,area_m2,vertex_count,supersedes_boundary_id&order=uploaded_at.desc&limit=500")
+      restRequest("audit_boundaries?select=id,field_id,version_no,original_filename,uploaded_at,source_sha256,area_m2,vertex_count,supersedes_boundary_id,geometry_geojson&order=uploaded_at.desc&limit=500")
     ]);
     tbody.replaceChildren();
     if (!fields?.length) {
