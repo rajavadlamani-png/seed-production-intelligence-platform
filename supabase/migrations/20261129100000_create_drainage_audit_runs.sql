@@ -50,11 +50,11 @@ create or replace function public.reject_drainage_audit_run_mutation()
 returns trigger
 language plpgsql
 set search_path = pg_catalog
-as $
+as $audit_guard$
 begin
   raise exception 'drainage_audit_runs evidence snapshots are append-only';
 end;
-$;
+$audit_guard$;
 revoke all on function public.reject_drainage_audit_run_mutation() from public, anon, authenticated;
 create trigger drainage_audit_runs_append_only
 before update or delete on public.drainage_audit_runs
