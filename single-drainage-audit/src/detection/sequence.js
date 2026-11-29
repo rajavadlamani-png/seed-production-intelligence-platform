@@ -155,8 +155,7 @@ export function screenDrainageSequences(observations, options = {}) {
     const lastDry = dryRows[dryRows.length - 1];
     const firstDryIndex = segment.indexOf(firstDry);
     const lastDryIndex = segment.indexOf(lastDry);
-    const interrupted = segment.slice(firstDryIndex, lastDryIndex + 1)
-      .some(r => r.state !== "dry_compatible");
+    const interrupted = segment.some(r => r.state !== "dry_compatible");
     const minimumObservedDays = Math.max(0, daysBetween(firstDry.acquiredAt, lastDry.acquiredAt));
     const nextWet = rows[j] ?? null;
     const endOfCycle = !nextWet && options.cropCycleEnd === true;
@@ -180,12 +179,15 @@ export function screenDrainageSequences(observations, options = {}) {
     } else if (!nextWet) {
       status = "open_sequence";
       reason = "No subsequent wet observation or verified crop-cycle end; duration remains open.";
-    } else if (minimumObservedDays >= minimumDays && minimumObservedDays <= maximumDays) {
-      status = "candidate_sequence";
-      reason = "Observed dry-compatible sequence meets the configured minimum observed-duration bound and is followed by re-wetting.";
     } else if (minimumObservedDays > maximumDays) {
       status = "duration_outside_window";
-      reason = "Observed dry-compatible span exceeds the configured maximum duration.";
+      reason = "Minimum observed dry-compatible span already exceeds the configured maximum duration.";
+    } else if (minimumObservedDays >= minimumDays && maximumPossibleDays !== null && maximumPossibleDays <= maximumDays) {
+      status = "candidate_sequence";
+      reason = "The minimum observed dry-compatible span meets the configured lower bound and the maximum possible duration is within the configured upper bound; followed by re-wetting.";
+    } else if (minimumObservedDays >= minimumDays && maximumPossibleDays !== null && maximumPossibleDays > maximumDays) {
+      status = "duration_upper_bound_exceeds_window";
+      reason = "The minimum observed span meets the lower bound, but the maximum possible duration exceeds the configured upper bound.";
     }
 
     candidates.push({
