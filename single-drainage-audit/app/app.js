@@ -1,4 +1,4 @@
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, APP_VERSION } from "./config.js";
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, AUTHORIZED_USER_ID, APP_VERSION } from "./config.js";
 
 const $ = (id) => document.getElementById(id);
 const state = { accessToken: null, refreshToken: null, user: null, parsed: null, file: null };
@@ -35,7 +35,9 @@ async function authRequest(path, body) {
 async function getCurrentUser() {
   const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: authHeaders() });
   if (!response.ok) throw new Error("Session expired. Please sign in again.");
-  return response.json();
+  const user = await response.json();
+  if (user?.id !== AUTHORIZED_USER_ID) throw new Error("This account is not authorized for the audit workspace.");
+  return user;
 }
 
 async function refreshSession() {
@@ -199,7 +201,7 @@ $("kml-file").addEventListener("change", async () => {
   if (!file) return;
   try {
     if (!file.name.toLowerCase().endsWith(".kml")) throw new Error("Only .kml files are accepted in this intake release.");
-    if (file.size > 100 * 1024 * 1024) throw new Error("File exceeds the 100 MB upload limit.");
+    if (file.size > 25 * 1024 * 1024) throw new Error("File exceeds the 25 MB browser-intake limit.");
     const text = await file.text();
     const parsed = parseKml(text);
     const hash = await sha256(file);
