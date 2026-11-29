@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#173d2c">
   <title>Single Drainage Audit Workbench</title>
-  <link rel="stylesheet" href="./styles.css?v=32773aee">
+  <link rel="stylesheet" href="./styles.css?v=e24bcd76">
 </head>
 <body>
   <header class="topbar">
@@ -135,7 +135,7 @@
           <p class="muted small">Maximum period: 365 days. Only actual satellite acquisition dates are retained; no daily interpolation. Sentinel-2 will be linked to the same field and period.</p>
           <button class="button primary" id="audit-run-button" type="submit" disabled>Run satellite evidence extraction</button>
         </form>
-        <p id="audit-run-message" class="message" role="status">Satellite extraction is not yet enabled in this release.</p>
+        <p id="audit-run-message" class="message" role="status">Run a field-level evidence extraction. Interpretations remain disabled until independent validation.</p>
         <div id="audit-field-summary" class="subnotice">Select a field to view its latest registered boundary and verification status.</div>
         <div class="table-wrap">
           <table><thead><tr><th>Acquisition date</th><th>Sensor</th><th>Product / orbit</th><th>Observation</th><th>Quality</th></tr></thead>
@@ -177,6 +177,6 @@
     </section>
   </main>
   <footer>Satellite observations are screening evidence only. This application does not certify drainage, soil dryness, methodology compliance or carbon-credit eligibility.</footer>
-  <script type="module" src="./app.js?v=32773aee"></script>
+  <script type="module" src="./app.js?v=e24bcd76"></script>
 </body>
 </html>
