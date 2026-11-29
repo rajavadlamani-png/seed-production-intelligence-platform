@@ -111,7 +111,7 @@
       "VV − VH (dB)", "Valid Pixel Count", "Geometry Pixel Count",
       "Valid Coverage (%)", "KML Boundary Version", "Processing Version"
     ]];
-    const sentinel2Rows = [["Field No","Acquisition date","NDVI","NDMI","NDRE","EVI","SAVI","Cloud cover (%)","Valid pixels","Spatial scope"]];
+    const sentinel2Rows = [["Field No","Acquisition date","NDVI mean","NDVI P50","NDMI mean","NDMI P50","NDRE mean","NDRE P50","EVI mean","EVI P50","SAVI mean","SAVI P50","Sample pixels","No-data pixels","Spatial scope"]];
     const metadata = [
       ["Item", "Value"],
       ["Report type", "Drainage Audit — Sentinel-1 and Sentinel-2 contextual screening evidence"],
@@ -152,10 +152,20 @@
       }
       const s2 = window.s2DrainageAuditState?.byFieldId?.[String(f.fieldId)];
       if (s2?.from === from && s2?.to === to && Array.isArray(s2.observations)) {
-        for (const o of s2.observations) sentinel2Rows.push([
-          f.fieldNo, o.date, o.ndvi ?? "", o.ndmi ?? "", o.ndre ?? "", o.evi ?? "", o.savi ?? "",
-          o.cloudCoverPct ?? "", o.validPixelCount ?? "", "Bounding-box contextual evidence; not exact KML polygon"
-        ]);
+        for (const o of s2.observations) {
+          const v = o.indices || {}, n = key => v[key] || {};
+          sentinel2Rows.push([
+            f.fieldNo, o.date,
+            n("ndvi").mean ?? "", n("ndvi").median ?? "",
+            n("ndmi").mean ?? "", n("ndmi").median ?? "",
+            n("ndre").mean ?? "", n("ndre").median ?? "",
+            n("evi").mean ?? "", n("evi").median ?? "",
+            n("savi").mean ?? "", n("savi").median ?? "",
+            Math.max(0, ...Object.values(v).map(x => x.sampleCount || 0)),
+            Math.max(0, ...Object.values(v).map(x => x.noDataCount || 0)),
+            "Full imported KML polygon + bbox"
+          ]);
+        }
       }
     }
     const zip = new window.JSZip();
