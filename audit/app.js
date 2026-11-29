@@ -644,7 +644,7 @@ async function loadAuditFieldEvidence(fieldId) {
     }
     const allObs = [];
     for (const run of runs || []) {
-      const observations = await restRequest("audit_observations?run_id=eq." + encodeURIComponent(run.id) + "&select=sensor,acquisition_key,product_name,provider,acquired_at,relative_orbit,orbit_direction,vv_median_db,vh_median_db,indices,valid_pixel_fraction,quality_flags&order=acquired_at.asc&limit=1000");
+      const observations = await restRequest("audit_observations?run_id=eq." + encodeURIComponent(run.id) + "&select=sensor,acquisition_key,product_name,provider,acquired_at,aggregation_start,aggregation_end,relative_orbit,orbit_direction,vv_median_db,vh_median_db,indices,valid_pixel_count,no_data_pixel_count,valid_pixel_fraction,quality_flags&order=acquired_at.asc&limit=1000");
       for (const observation of observations || []) allObs.push(observation);
     }
     allObs.sort((a,b)=>String(a.acquired_at||"").localeCompare(String(b.acquired_at||"")));
@@ -658,9 +658,9 @@ async function loadAuditFieldEvidence(fieldId) {
         const product=observation.product_name || observation.acquisition_key || "—";
         const values=observation.sensor==="S1"
           ? "VV " + (observation.vv_median_db ?? "—") + " dB · VH " + (observation.vh_median_db ?? "—") + " dB"
-          : Object.entries(observation.indices||{}).map(([k,v])=>k+" "+v).join(" · ") || "Indices unavailable";
+          : Object.entries(observation.indices||{}).map(([k,v])=>{const x=v&&typeof v==="object"?v.mean??v.median??"—":v;return k.toUpperCase()+" "+x;}).join(" · ") || "Indices unavailable";
         const quality=Array.isArray(observation.quality_flags)&&observation.quality_flags.length?observation.quality_flags.join(", "):
-          observation.valid_pixel_fraction===null||observation.valid_pixel_fraction===undefined?"Not reported":(Number(observation.valid_pixel_fraction)*100).toFixed(1)+"% valid pixels";
+          observation.valid_pixel_fraction===null||observation.valid_pixel_fraction===undefined?"Not reported":(Number(observation.valid_pixel_fraction)*100).toFixed(1)+"% valid pixels"+(observation.valid_pixel_count!==null&&observation.valid_pixel_count!==undefined?" · "+observation.valid_pixel_count+" valid":"");
         for (const value of [
           observation.acquired_at ? new Date(observation.acquired_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}) : (observation.aggregation_start ? new Date(observation.aggregation_start).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})+" – "+new Date(observation.aggregation_end).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})+" (5-day composite)" : "Date unavailable"),
           observation.sensor || "—",
