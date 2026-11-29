@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const migration = readFileSync(new URL("../../supabase/migrations/20261129170000_create_audit_field_boundary_ingestion_rpc.sql", import.meta.url), "utf8");
+const migration = readFileSync(new URL("../../supabase/migrations/20261129105717_create_audit_field_boundary_ingestion_rpc.sql", import.meta.url), "utf8");
 const config = JSON.parse(readFileSync(new URL("../config/screening-v0.1.json", import.meta.url), "utf8"));
 
 test("KML field/boundary RPC is invoker-secured and admin-gated", () => {
