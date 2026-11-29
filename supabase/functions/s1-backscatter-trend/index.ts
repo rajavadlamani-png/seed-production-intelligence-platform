@@ -306,16 +306,27 @@ async function processField(admin: any, field: any, from: string, to: string,
     const vhStats = statFor(outputs, "vhDb");
     const diffStats = statFor(outputs, "differenceDb");
     const vv = medianFrom(vvStats), vh = medianFrom(vhStats), diff = medianFrom(diffStats);
-    const sampleCount = Number(vvStats?.sampleCount ?? 0);
-    const noDataCount = Number(vvStats?.noDataCount ?? 0);
-    const pixelCount = Math.max(0, sampleCount - noDataCount);
+    const sampleCountRaw = vvStats?.sampleCount;
+    const noDataCountRaw = vvStats?.noDataCount;
+    const sampleCount = Number(sampleCountRaw);
+    const noDataCount = Number(noDataCountRaw);
     const geometryPixelCountRaw = statsPayload?.geometryPixelCount ?? statsPayload?.geometry_pixel_count ??
       statsResponse?.geometryPixelCount ?? statsResponse?.geometry_pixel_count ?? null;
     const geometryPixelCount = geometryPixelCountRaw === null || geometryPixelCountRaw === undefined
       ? null : Number(geometryPixelCountRaw);
-    const geometryPixelCountNumber = geometryPixelCount ?? 0;
-    const validCoveragePct = Number.isFinite(geometryPixelCountNumber) && geometryPixelCountNumber > 0
-      ? Number((pixelCount / geometryPixelCountNumber * 100).toFixed(2)) : null;
+    const countsValid = sampleCountRaw !== null && sampleCountRaw !== undefined &&
+      noDataCountRaw !== null && noDataCountRaw !== undefined &&
+      Number.isFinite(sampleCount) && Number.isFinite(noDataCount) &&
+      noDataCount >= 0 && sampleCount >= noDataCount &&
+      geometryPixelCount !== null && Number.isFinite(geometryPixelCount) && geometryPixelCount > 0;
+    const pixelCount = countsValid ? Math.max(0, sampleCount - noDataCount) : 0;
+    if (!countsValid) {
+      throw new Error("Statistics API did not return consistent geometryPixelCount, sampleCount and noDataCount values; no observation was saved.");
+    }
+    if (pixelCount > geometryPixelCount) {
+      throw new Error("Valid pixel count exceeds the polygon geometry pixel count; the Statistics API response is inconsistent.");
+    }
+    const validCoveragePct = Number((pixelCount / geometryPixelCount * 100).toFixed(2));
     if (vv === null || vh === null || diff === null || pixelCount < 1) {
       missingDates.push(acquisition.date);
       continue;
