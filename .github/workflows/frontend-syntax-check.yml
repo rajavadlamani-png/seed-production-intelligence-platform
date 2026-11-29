@@ -31,6 +31,7 @@ jobs:
           node --check beta/sde-model-aligned.js
           node --check beta/s1-backscatter.js
           node --check beta/s1-auditor-pdf.js
+          node --check beta/s1-drainage-audit-ephemeral.js
           node --check beta/sde-model-aligned.test.cjs
           node --check beta/root-zone-vwc-poc.test.cjs
       - name: Check Beta company selector wiring

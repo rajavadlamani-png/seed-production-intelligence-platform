@@ -768,13 +768,13 @@ async function s1AuditorBuildDocx(field,record,context) {
   push("Report reference: "+reportReference,{bold:true,color:"1F5135"});
   push("Generated: "+s1AuditorDate(context.generatedAt));
   push("Observation-data SHA-256: "+(context.observationHash||"Not available"));
-  push("Company workspace: Authenticated company-scoped report query");
+  push("Company workspace: Authenticated company-scoped browser-session extraction");
   children.push(s1AuditorHeading("1. Executive summary and field identification"));
   const summaryEvents=s1BackscatterSingleDrainageEvents(field.observations||[]);
   const summaryConfidence=summaryEvents.some(e=>String(e.signalBasis||"").includes("Open-water"))?"Moderate screening signal":summaryEvents.length?"Low screening signal":"No candidate event flagged";
   const summaryFlags=[];
-  if(!(field.observations||[]).length)summaryFlags.push("No saved acquisition observations");
-  if(!field.boundaryGeoJSON)summaryFlags.push("No imported KML polygon in saved observation provenance");
+  if(!(field.observations||[]).length)summaryFlags.push("No acquisition observations returned in this session");
+  if(!field.boundaryGeoJSON)summaryFlags.push("No imported KML polygon returned by the extraction endpoint");
   if((field.observations||[]).some((r,i,a)=>i>0&&(Date.parse(r.date+"T00:00:00Z")-Date.parse(a[i-1].date+"T00:00:00Z"))/86400000>18))summaryFlags.push("Acquisition gap exceeds 18 days");
   push("Finding: "+(summaryEvents.length?summaryEvents.length+" candidate single drainage transition(s) identified":"No candidate single drainage transition identified"),{bold:true,size:21,color:"B45309"});
   push("Screening confidence: "+summaryConfidence);
@@ -821,7 +821,7 @@ async function s1AuditorBuildDocx(field,record,context) {
     children.push(s1AuditorTable(["Interval","First acquisition","Last acquisition","Acquisition count"],dry.map((run,i)=>["Period "+(i+1),run[0].date,run[run.length-1].date,run.length])));
   }
   children.push(s1AuditorHeading("5. Complete extracted observation records"));
-  push("The following rows reproduce the field-level records returned from the platform's s1_backscatter_observations table for the selected date range and filters. They are field-level median backscatter statistics, not the original full-resolution Sentinel-1 GRD raster pixels.");
+  push("The following rows reproduce the fresh field-level observations returned for this browser session. They are field-level median backscatter statistics, not the original full-resolution Sentinel-1 GRD raster pixels.");
   const rawRows=(field.rawRows||[]).map(r=>[
     r.acquisition_id,r.acquired_at,r.source_metadata?.statistics_time_range?(r.source_metadata.statistics_time_range.from+" to "+r.source_metadata.statistics_time_range.to):"Not retained",r.relative_orbit,r.orbit_direction,
     r.vv_db,r.vh_db,r.vv_minus_vh_db,r.pixel_count,
@@ -845,7 +845,7 @@ async function s1AuditorBuildDocx(field,record,context) {
     ["Configured processing chain","GAMMA0 terrain-corrected; orthorectified using Copernicus DEM 30 m"],
     ["Field statistic","Median of valid pixels within the complete imported KML polygon"],
     ["Configured processing version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-KML-POLYGON-1.0"],["Observation-data SHA-256",context.observationHash||"Not available"],
-    ["Database source","public.s1_backscatter_observations (company-scoped query; authenticated workspace)"],
+    ["Database source","Authenticated browser-session extraction via the Cloudflare satellite connector; observation rows are not persisted"],
     ["Extraction footprint","Complete imported KML polygon"],
     ["Acquisition date range",context.from+" to "+context.to],
     ["Export generation timestamp",s1AuditorDate(context.generatedAt)]
@@ -1093,7 +1093,7 @@ function bindS1BackscatterPanel() {
     s1BackscatterState.loading = true; s1BackscatterState.error = ""; s1BackscatterState.result = null;
     renderManager();
     try {
-      const { data, error } = await supabaseClient.functions.invoke("s1-backscatter-trend", {
+      const { data, error } = await supabaseClient.functions.invoke("s1-backscatter-audit", {
         body: { fieldIds, from, to, bufferM, relativeOrbit: orbitText ? Number(orbitText) : null,
           orbitDirection: orbitDirection === "AUTO" ? null : orbitDirection }
       });

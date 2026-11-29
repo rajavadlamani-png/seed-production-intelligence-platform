@@ -44,8 +44,8 @@ async function s1PdfBuildReport(field,record,context) {
   const events=s1BackscatterSingleDrainageEvents(field.observations||[]);
   const confidence=events.some(e=>String(e.signalBasis||"").includes("Open-water"))?"Moderate screening signal":events.length?"Low screening signal":"No candidate event flagged";
   const flags=[];
-  if(!(field.observations||[]).length)flags.push("No saved acquisition observations");
-  if(!field.boundaryGeoJSON)flags.push("No imported KML polygon in saved observation provenance");
+  if(!(field.observations||[]).length)flags.push("No acquisition observations returned in this session");
+  if(!field.boundaryGeoJSON)flags.push("No imported KML polygon returned by the extraction endpoint");
   if((field.observations||[]).some((r,i,a)=>i>0&&(Date.parse(r.date+"T00:00:00Z")-Date.parse(a[i-1].date+"T00:00:00Z"))/86400000>18))flags.push("Acquisition gap exceeds 18 days");
   h("1. Executive summary and field identification");
   p("Finding: "+(events.length?events.length+" candidate single drainage transition(s) identified":"No candidate single drainage transition identified"),"finding");
@@ -98,7 +98,7 @@ async function s1PdfBuildReport(field,record,context) {
     ["Processing chain","Gamma0 terrain-corrected; orthorectified using Copernicus DEM 30 m"],
     ["Field statistic","Median of valid pixels within the complete imported KML polygon"],
     ["Processing version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-KML-POLYGON-1.0"],["Observation-data SHA-256",context.observationHash],
-    ["Database source","public.s1_backscatter_observations (company-scoped authenticated query)"],
+    ["Database source","Authenticated browser-session extraction via the Cloudflare satellite connector; observation rows are not persisted"],
     ["Extraction footprint","Complete imported KML polygon"],["Acquisition date range",context.from+" to "+context.to],
     ["Export timestamp",s1AuditorDate(context.generatedAt)]
   ]);
