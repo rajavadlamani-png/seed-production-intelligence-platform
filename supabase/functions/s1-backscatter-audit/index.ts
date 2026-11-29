@@ -5,7 +5,7 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUB
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY") ?? "";
 const CONNECTOR_URL = "https://anvora-eo-connector.raja-vadlamani.workers.dev/api/sentinel1";
 const ODATA_PRODUCTS_URL = "https://catalogue.dataspace.copernicus.eu/odata/v1/Products";
-const PROCESSING_VERSION = "S1-GRD-GAMMA0-TERRAIN-MEDIAN-KML-POLYGON-1.0";
+const PROCESSING_VERSION = "S1-FIELD-APP-WORKER-KML-POLYGON-1.0";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -235,15 +235,27 @@ function statFor(outputs: any, outputId: string) {
     outputs?.[outputId]?.bands?.default?.stats ??
     null;
 }
-async function requestStatistics(geometry: any, acquisition: any, direction: string) {
-  const from = new Date(acquisition.acquiredAt);
-  const to = new Date(acquisition.acquiredTo);
-  if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || to < from) {
-    throw new Error("Catalogue acquisition start/end timestamps are incomplete or invalid; statistics were not requested with an inferred time window.");
-  }
+async function requestStatistics(geometry: any, from: string, to: string) {
+  // Keep this request contract aligned with beta/app.js, the working Field Application.
+  // One Worker request covers the selected date range; the full KML polygon is retained.
+  const fromTime = new Date(from + "T00:00:00.000Z");
+  const toTime = new Date(to + "T23:59:59.999Z");
   const lat = (geometry.bbox[1] + geometry.bbox[3]) / 2;
   const resx = 10 / (111320 * Math.max(0.01, Math.cos(lat * Math.PI / 180)));
   const resy = 10 / 110574;
+  const evalscript = `//VERSION=3
+function setup() {
+  return {
+    input: [{ bands: ["VV", "VH", "dataMask"] }],
+    output: [
+      { id: "backscatter", bands: 2, sampleType: "FLOAT32" },
+      { id: "dataMask", bands: 1 }
+    ]
+  };
+}
+function evaluatePixel(samples) {
+  return { backscatter: [samples.VV, samples.VH], dataMask: [samples.dataMask] };
+}`;
   const payload = {
     operation: "sentinel1-statistics",
     input: {
@@ -254,26 +266,23 @@ async function requestStatistics(geometry: any, acquisition: any, direction: str
       },
       data: [{
         type: "sentinel-1-grd",
-        dataFilter: { acquisitionMode: "IW", polarization: "DV", orbitDirection: direction },
-        processing: { orthorectify: true, backCoeff: "GAMMA0_TERRAIN", demInstance: "COPERNICUS_30" }
+        dataFilter: {},
+        processing: { orthorectify: true, backCoeff: "GAMMA0_TERRAIN" }
       }]
     },
     aggregation: {
-      timeRange: { from: from.toISOString(), to: to.toISOString() },
+      timeRange: { from: fromTime.toISOString(), to: toTime.toISOString() },
       aggregationInterval: { of: "P1D" },
-      lastIntervalBehavior: "SHORTEN",
-      evalscript: EVALSCRIPT,
+      evalscript,
       resx,
       resy
     },
     calculations: {
-      vvDb: { statistics: { default: { percentiles: { k: [50] } } } },
-      vhDb: { statistics: { default: { percentiles: { k: [50] } } } },
-      differenceDb: { statistics: { default: { percentiles: { k: [50] } } } }
+      default: { statistics: { default: { percentiles: { k: [10, 50, 90] } } } }
     },
     providerEndpoint: "https://sh.dataspace.copernicus.eu/statistics/v1",
     requestedAt: new Date().toISOString(),
-    clientVersion: PROCESSING_VERSION
+    clientVersion: "SEED-PRODUCTION-MONITOR-EO-0.1"
   };
   return await fetchJson(CONNECTOR_URL, {
     method: "POST",
@@ -281,6 +290,15 @@ async function requestStatistics(geometry: any, acquisition: any, direction: str
     body: JSON.stringify(payload)
   }, 90000);
 }
+function linearPowerToDb(value: unknown) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? 10 * Math.log10(n) : null;
+}
+function backscatterBandStats(interval: any, band: "B0" | "B1") {
+  return interval?.outputs?.backscatter?.bands?.[band]?.stats ??
+    interval?.outputs?.backscatter?.bands?.[band] ?? null;
+}
+
 async function processField(admin: any, field: any, from: string, to: string,
   requestedOrbit: number | null, requestedDirection: string | null) {
   const boundary = await resolveKmlBoundary(admin, field);
@@ -293,56 +311,70 @@ async function processField(admin: any, field: any, from: string, to: string,
   if (!Number.isFinite(center.lat) || !Number.isFinite(center.lon)) {
     throw new Error("The imported KML polygon has no valid point-on-surface reference coordinate.");
   }
+
+  // Retain catalogue metadata for the existing orbit controls, but make only ONE
+  // Sentinel-1 statistics request using the exact request pattern proven in beta/app.js.
   const items = await catalogItems(geometry, from, to);
   const chosen = chooseOrbit(items, requestedOrbit, requestedDirection);
+  const statsResponse = await requestStatistics(geometry, from, to);
+  if (statsResponse?.status && statsResponse.status !== "OK") {
+    throw new Error("ANVORA Worker returned status " + String(statsResponse.status) + ".");
+  }
+  const intervals = Array.isArray(statsResponse?.data?.data) ? statsResponse.data.data : [];
+  if (!intervals.length) {
+    throw new Error("ANVORA Worker returned HTTP success but no Sentinel-1 observation intervals for this field and date range.");
+  }
+
+  const selectedByDate = new Map<string, any[]>();
+  chosen.acquisitions.forEach((acquisition: any) => {
+    const list = selectedByDate.get(acquisition.date) || [];
+    list.push(acquisition);
+    selectedByDate.set(acquisition.date, list);
+  });
   const rows: any[] = [];
   const missingDates: string[] = [];
-  for (const acquisition of chosen.acquisitions) {
-    const statsResponse = await requestStatistics(geometry, acquisition, chosen.selected.direction);
-    const statsPayload = statsResponse?.data && !Array.isArray(statsResponse.data)
-      ? statsResponse.data : statsResponse;
-    const intervals = Array.isArray(statsPayload?.data) ? statsPayload.data :
-      Array.isArray(statsResponse?.data) ? statsResponse.data : [];
-    if (intervals.length > 1) {
-      throw new Error("Statistics API returned multiple intervals for one catalogue acquisition window; refusing to save a partial or mixed observation.");
+  const seenDates = new Set<string>();
+  for (const interval of intervals) {
+    const intervalStart = String(interval?.interval?.from || "");
+    const date = intervalStart.slice(0, 10);
+    if (!validDate(date) || date < from || date > to) continue;
+    const candidates = selectedByDate.get(date) || [];
+    if (!candidates.length) continue;
+    if (candidates.length > 1) {
+      throw new Error("More than one Sentinel-1 catalogue acquisition maps to " + date + "; refusing to attribute a daily Worker interval to a single orbit/platform.");
     }
-    const interval = intervals.length === 1 ? intervals[0] : null;
-    if (!interval) {
-      missingDates.push(acquisition.date);
-      continue;
+    const acquisition = candidates[0];
+    if (seenDates.has(date)) {
+      throw new Error("ANVORA Worker returned duplicate daily intervals for " + date + "; refusing to create duplicate observations.");
     }
-    if (String(interval?.interval?.from || "").slice(0, 10) !== acquisition.date) {
-      throw new Error("Statistics API interval does not match the catalogue acquisition date; observation was not saved.");
-    }
-    const outputs = interval?.outputs || {};
-    const vvStats = statFor(outputs, "vvDb");
-    const vhStats = statFor(outputs, "vhDb");
-    const diffStats = statFor(outputs, "differenceDb");
-    const vv = medianFrom(vvStats), vh = medianFrom(vhStats), diff = medianFrom(diffStats);
-    const sampleCountRaw = vvStats?.sampleCount;
-    const noDataCountRaw = vvStats?.noDataCount;
-    const sampleCount = Number(sampleCountRaw);
-    const noDataCount = Number(noDataCountRaw);
-    const geometryPixelCountRaw = statsPayload?.geometryPixelCount ?? statsPayload?.geometry_pixel_count ??
-      statsResponse?.geometryPixelCount ?? statsResponse?.geometry_pixel_count ?? null;
+    seenDates.add(date);
+
+    const vvStats = backscatterBandStats(interval, "B0");
+    const vhStats = backscatterBandStats(interval, "B1");
+    const vvLinearMedian = vvStats?.percentiles?.["50.0"] ?? vvStats?.percentiles?.["50"];
+    const vhLinearMedian = vhStats?.percentiles?.["50.0"] ?? vhStats?.percentiles?.["50"];
+    const vv = linearPowerToDb(vvLinearMedian);
+    const vh = linearPowerToDb(vhLinearMedian);
+    const diff = vv === null || vh === null ? null : vv - vh;
+    const geometryPixelCountRaw = statsResponse?.data?.geometryPixelCount ??
+      statsResponse?.geometryPixel_count ?? statsResponse?.geometry_pixel_count ??
+      statsResponse?.data?.geometry_pixel_count ?? null;
     const geometryPixelCount = geometryPixelCountRaw === null || geometryPixelCountRaw === undefined
       ? null : Number(geometryPixelCountRaw);
-    const geometryPixelCountNumber = geometryPixelCount ?? 0;
-    const countsValid = sampleCountRaw !== null && sampleCountRaw !== undefined &&
-      noDataCountRaw !== null && noDataCountRaw !== undefined &&
-      Number.isFinite(sampleCount) && Number.isFinite(noDataCount) &&
-      noDataCount >= 0 && sampleCount >= noDataCount &&
-      Number.isFinite(geometryPixelCountNumber) && geometryPixelCountNumber > 0;
-    const pixelCount = countsValid ? Math.max(0, sampleCount - noDataCount) : 0;
+    const sampleCount = Number(vvStats?.sampleCount);
+    const noDataCount = Number(vvStats?.noDataCount);
+    const countsValid = geometryPixelCount !== null && Number.isFinite(geometryPixelCount) &&
+      geometryPixelCount > 0 && Number.isFinite(sampleCount) && Number.isFinite(noDataCount) &&
+      sampleCount >= noDataCount && noDataCount >= 0;
     if (!countsValid) {
-      throw new Error("Statistics API did not return consistent geometryPixelCount, sampleCount and noDataCount values; no observation was saved.");
+      throw new Error("ANVORA Worker response did not contain consistent geometryPixelCount, sampleCount and noDataCount values for " + date + ".");
     }
-    if (pixelCount > geometryPixelCountNumber) {
-      throw new Error("Valid pixel count exceeds the polygon geometry pixel count; the Statistics API response is inconsistent.");
+    const pixelCount = Math.max(0, sampleCount - noDataCount);
+    if (pixelCount > geometryPixelCount) {
+      throw new Error("Valid pixel count exceeds the polygon geometry pixel count for " + date + ".");
     }
-    const validCoveragePct = Number((pixelCount / geometryPixelCountNumber * 100).toFixed(2));
     if (vv === null || vh === null || diff === null || pixelCount < 1) {
-      missingDates.push(acquisition.date);
+      missingDates.push(date);
       continue;
     }
     rows.push({
@@ -350,7 +382,7 @@ async function processField(admin: any, field: any, from: string, to: string,
       field_record_id: field.id,
       field_no: field.field_no,
       acquisition_id: acquisition.acquisitionId,
-      acquired_at: acquisition.acquiredAt,
+      acquired_at: intervalStart,
       relative_orbit: chosen.selected.orbit,
       orbit_direction: chosen.selected.direction,
       vv_db: Number(vv.toFixed(4)),
@@ -361,18 +393,19 @@ async function processField(admin: any, field: any, from: string, to: string,
       center_lat: center.lat,
       center_lon: center.lon,
       center_method: center.method,
-      processing_version: PROCESSING_VERSION,
+      processing_version: "S1-FIELD-APP-WORKER-KML-POLYGON-1.0",
       source_metadata: {
         collection: "sentinel-1-grd",
         instrument_mode: "IW",
         polarisation: ["VV", "VH"],
         backscatter_coefficient: "Gamma0 terrain-corrected",
         units: "dB",
+        source_units: "linear power; converted to dB using 10*log10(provider median)",
         item_ids: acquisition.itemIds,
         product_names: acquisition.productNames,
         platform: acquisition.platform,
-        acquisition_date: acquisition.date,
-        statistics: "50th percentile of valid pixels within the complete imported KML polygon",
+        acquisition_date: date,
+        statistics: "50th percentile of valid pixels within the complete imported KML polygon; provider daily interval from Field Application request contract",
         geometry_method: "full_kml_polygon",
         boundary_version_id: boundary.boundary_version_id,
         field_code: boundary.field_code,
@@ -382,17 +415,28 @@ async function processField(admin: any, field: any, from: string, to: string,
         geometry_area_m2: Number(boundary.geometry_area_m2),
         geometry_vertex_count: Number(boundary.geometry_vertex_count),
         boundary_geojson: boundary.geometry_geojson,
-        statistics_time_range: { from: acquisition.acquiredAt, to: acquisition.acquiredTo },
-        geometry_pixel_count: geometryPixelCountNumber,
+        statistics_time_range: { from: intervalStart, to: String(interval?.interval?.to || "") },
+        geometry_pixel_count: geometryPixelCount,
         sample_count: sampleCount,
         no_data_count: noDataCount,
         valid_pixel_count: pixelCount,
-        valid_coverage_pct: validCoveragePct,
+        valid_coverage_pct: Number((pixelCount / geometryPixelCount * 100).toFixed(2)),
         catalog_relative_orbit: chosen.selected.orbit,
-        catalog_orbit_direction: chosen.selected.direction
+        catalog_orbit_direction: chosen.selected.direction,
+        worker_provider: statsResponse?.provider || null,
+        worker_measured_at: statsResponse?.measuredAt || null,
+        worker_elapsed_ms: statsResponse?.elapsedMs ?? null
       }
     });
   }
+  const matchedDates = new Set(rows.map(row => row.acquired_at.slice(0, 10)));
+  chosen.acquisitions.forEach((acquisition: any) => {
+    if (!matchedDates.has(acquisition.date) && !missingDates.includes(acquisition.date)) missingDates.push(acquisition.date);
+  });
+  if (!rows.length) {
+    throw new Error("ANVORA Worker returned " + intervals.length + " interval(s), but none could be matched to the selected Copernicus catalogue orbit/date metadata with valid pixel statistics.");
+  }
+
   // Drainage Audit is deliberately non-persistent: observations are returned to the authenticated browser only.
   return {
     fieldId: field.id,
@@ -416,6 +460,13 @@ async function processField(admin: any, field: any, from: string, to: string,
     acquisitionCount: chosen.acquisitions.length,
     observationCount: rows.length,
     missingDates,
+    worker: {
+      provider: statsResponse?.provider || null,
+      status: statsResponse?.status || null,
+      measuredAt: statsResponse?.measuredAt || statsResponse?.requestedAt || null,
+      elapsedMs: statsResponse?.elapsedMs ?? null,
+      intervalCount: intervals.length
+    },
     observations: rows.map(row => ({
       acquisitionId: row.acquisition_id,
       date: row.acquired_at.slice(0, 10),
@@ -431,6 +482,7 @@ async function processField(admin: any, field: any, from: string, to: string,
     }))
   };
 }
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
