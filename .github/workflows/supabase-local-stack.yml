@@ -2,6 +2,8 @@ name: Supabase local-stack migration and contract test
 
 on:
   push:
+    branches:
+      - main
     paths:
       - "supabase/**"
       - ".github/workflows/supabase-local-stack.yml"
@@ -12,8 +14,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.repository }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -26,7 +28,16 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check Sentinel-1 Edge Function
+        run: deno check supabase/functions/s1-backscatter-trend/index.ts
+
       - name: Set up Supabase CLI
+        id: supabase_cli
         uses: supabase/setup-cli@v3
         with:
           version: latest
@@ -58,6 +69,15 @@ jobs:
           PGPASSWORD: postgres
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/local_stack_contract.sql
 
+      - name: Test full-KML Sentinel-1 polygon extraction contract
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGDATABASE: postgres
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/s1_kml_polygon_contract.sql
+
       - name: Test tenant and field authorization under real Supabase Auth
         env:
           PGHOST: 127.0.0.1
@@ -77,5 +97,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/operational_transition_smoke.sql
 
       - name: Stop local stack
-        if: always()
+        if: always() && steps.supabase_cli.outcome == 'success'
         run: supabase stop

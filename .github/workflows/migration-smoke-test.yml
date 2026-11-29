@@ -149,7 +149,11 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261119025244_vm0051_field_officer_confirmation.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261119025646_vm0051_review_methodology_reference_gate.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261119030656_vm0051_correction_linkage.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261125090000_sentinel1_backscatter_trend.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261125062819_sentinel1_backscatter_trend.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129032458_s1_full_kml_polygon_extraction.sql
+
+      - name: Run full-KML Sentinel-1 polygon extraction contract test
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/s1_kml_polygon_contract.sql
 
       - name: Run VM0051 audit schema and privilege smoke test
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/vm0051_drainage_audit_smoke.sql

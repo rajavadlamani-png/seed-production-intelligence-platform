@@ -5,7 +5,7 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUB
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY") ?? "";
 const CONNECTOR_URL = "https://anvora-eo-connector.raja-vadlamani.workers.dev/api/sentinel1";
 const ODATA_PRODUCTS_URL = "https://catalogue.dataspace.copernicus.eu/odata/v1/Products";
-const PROCESSING_VERSION = "S1-GRD-GAMMA0-TERRAIN-MEDIAN-DB-1.0";
+const PROCESSING_VERSION = "S1-GRD-GAMMA0-TERRAIN-MEDIAN-KML-POLYGON-1.0";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -25,48 +25,60 @@ function finiteCoordinate(value: unknown, min: number, max: number) {
   const n = Number(value);
   return Number.isFinite(n) && n >= min && n <= max ? n : null;
 }
-function median(values: number[]) {
-  const sorted = values.slice().sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-}
-function fieldCenter(record: Record<string, unknown>) {
-  const lat = finiteCoordinate(record.latitude ?? record.gpsLat ?? record.lat, -90, 90);
-  const lon = finiteCoordinate(record.longitude ?? record.gpsLon ?? record.lon, -180, 180);
-  if (lat !== null && lon !== null) return { lat, lon, method: "saved GPS point" };
-
-  const raw = Array.isArray(record.boundaryPoints) ? record.boundaryPoints : [];
-  const points: { lat: number; lon: number }[] = [];
-  for (const item of raw) {
-    if (!item || typeof item !== "object") continue;
-    const p = item as Record<string, unknown>;
-    const accuracy = finiteCoordinate(p.accuracy, 0, 10000);
-    if (accuracy !== null && accuracy > 30) continue;
-    const pointLat = finiteCoordinate(p.lat, -90, 90);
-    const pointLon = finiteCoordinate(p.lon ?? p.lng ?? p.longitude, -180, 180);
-    if (pointLat !== null && pointLon !== null) points.push({ lat: pointLat, lon: pointLon });
-  }
-  if (points.length < 3) return null;
-  return {
-    lat: median(points.map(p => p.lat)),
-    lon: median(points.map(p => p.lon)),
-    method: "coordinate-wise median of saved GPS boundary points"
+function geometryCoordinatePairs(geometry: any) {
+  const pairs: [number, number][] = [];
+  const visit = (value: any) => {
+    if (!Array.isArray(value)) return;
+    if (value.length >= 2 && typeof value[0] === "number" && typeof value[1] === "number") {
+      pairs.push([value[0], value[1]]);
+      return;
+    }
+    value.forEach(visit);
   };
+  visit(geometry?.coordinates);
+  return pairs;
 }
-function circleGeometry(lat: number, lon: number, radiusM: number) {
-  const ring: [number, number][] = [];
-  const latRad = lat * Math.PI / 180;
-  for (let i = 0; i <= 48; i++) {
-    const angle = (2 * Math.PI * i) / 48;
-    const dLat = (radiusM * Math.cos(angle)) / 110574;
-    const dLon = (radiusM * Math.sin(angle)) / (111320 * Math.max(0.01, Math.cos(latRad)));
-    ring.push([lon + dLon, lat + dLat]);
+function geometryBbox(geometry: any) {
+  const pairs = geometryCoordinatePairs(geometry);
+  if (!pairs.length) throw new Error("The imported KML boundary contains no usable coordinates.");
+  const lons = pairs.map(p => p[0]), lats = pairs.map(p => p[1]);
+  return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+}
+function ringToWkt(ring: any[]) {
+  if (!Array.isArray(ring) || ring.length < 4) throw new Error("The imported KML polygon contains an invalid ring.");
+  return "(" + ring.map(point => {
+    if (!Array.isArray(point) || point.length < 2) throw new Error("The imported KML polygon contains an invalid coordinate.");
+    return Number(point[0]) + " " + Number(point[1]);
+  }).join(",") + ")";
+}
+function geometryToWkt(geometry: any) {
+  if (geometry?.type === "Polygon" && Array.isArray(geometry.coordinates)) {
+    return "POLYGON(" + geometry.coordinates.map(ringToWkt).join(",") + ")";
   }
-  const lons = ring.map(p => p[0]), lats = ring.map(p => p[1]);
+  if (geometry?.type === "MultiPolygon" && Array.isArray(geometry.coordinates)) {
+    return "MULTIPOLYGON(" + geometry.coordinates.map((polygon: any) => {
+      if (!Array.isArray(polygon) || !polygon.length) throw new Error("The imported KML MultiPolygon contains an empty polygon.");
+      return "(" + polygon.map(ringToWkt).join(",") + ")";
+    }).join(",") + ")";
+  }
+  throw new Error("The imported KML boundary must be a Polygon or MultiPolygon.");
+}
+async function resolveKmlBoundary(admin: any, field: any) {
+  const { data, error } = await admin.rpc("resolve_s1_kml_boundary_for_beta_field", {
+    p_field_record_id: field.id
+  });
+  if (error) throw new Error("Could not resolve the imported KML boundary: " + error.message);
+  if (!data || !data.geometry_geojson || !data.boundary_version_id || !data.source_reference) {
+    throw new Error("No authoritative imported KML boundary was returned. Extraction stopped; no centre-point or circular fallback is allowed.");
+  }
+  const geometry = data.geometry_geojson;
+  if (!["Polygon", "MultiPolygon"].includes(String(geometry.type))) {
+    throw new Error("The imported KML boundary is not a Polygon or MultiPolygon.");
+  }
+  const bbox = geometryBbox(geometry);
   return {
-    type: "Polygon",
-    coordinates: [ring],
-    bbox: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)]
+    ...data,
+    geometry: { ...geometry, bbox }
   };
 }
 async function fetchJson(url: string, init: RequestInit = {}, timeoutMs = 45000) {
@@ -109,8 +121,7 @@ function itemOrbit(item: any) {
   return { orbit, direction };
 }
 async function catalogItems(geometry: any, from: string, to: string) {
-  const ring = geometry.coordinates[0] as [number, number][];
-  const wkt = "POLYGON((" + ring.map(point => point[0] + " " + point[1]).join(",") + "))";
+  const wkt = geometryToWkt(geometry);
   const filter = "Collection/Name eq 'SENTINEL-1' and contains(Name,'IW_GRDH') and contains(Name,'DV')" +
     " and OData.CSC.Intersects(area=geography'SRID=4326;" + wkt + "')" +
     " and ContentDate/Start ge " + from + "T00:00:00.000Z" +
@@ -140,6 +151,7 @@ async function catalogItems(geometry: any, from: string, to: string) {
       id: String(item.Id || ""),
       name: String(item.Name || ""),
       acquiredAt,
+      acquiredTo: String(item?.ContentDate?.End || ""),
       date,
       relativeOrbit: orbit.orbit,
       orbitDirection: orbit.direction,
@@ -167,24 +179,34 @@ function chooseOrbit(items: any[], requestedOrbit: number | null, requestedDirec
   const selectedItems = filtered.filter(item =>
     item.relativeOrbit === selected.orbit && item.orbitDirection === selected.direction
   );
-  const byDate = new Map<string, any[]>();
+  const byAcquisition = new Map<string, any[]>();
   selectedItems.forEach(item => {
-    const group = byDate.get(item.date) || [];
+    const key = item.date + "|" + item.platform;
+    const group = byAcquisition.get(key) || [];
     group.push(item);
-    byDate.set(item.date, group);
+    byAcquisition.set(key, group);
   });
-  return {
-    selected,
-    options,
-    acquisitions: [...byDate.entries()].map(([date, group]) => ({
-      date,
-      acquiredAt: group.map(x => x.acquiredAt).sort()[0],
-      acquisitionId: group.map(x => x.id).sort().join("|"),
-      itemIds: group.map(x => x.id).sort(),
-      productNames: group.map(x => x.name).sort(),
-      platform: [...new Set(group.map(x => x.platform).filter(Boolean))].join(",")
-    })).sort((a, b) => a.date.localeCompare(b.date))
-  };
+  const acquisitions = [...byAcquisition.values()].map(group => ({
+    date: group[0].date,
+    acquiredAt: group.map(x => x.acquiredAt).sort()[0],
+    acquiredTo: group.map(x => x.acquiredTo).sort().slice(-1)[0],
+    acquisitionId: group.map(x => x.id).sort().join("|"),
+    itemIds: group.map(x => x.id).sort(),
+    productNames: group.map(x => x.name).sort(),
+    platform: group[0].platform
+  })).sort((a, b) => a.acquiredAt.localeCompare(b.acquiredAt));
+  for (let i = 0; i < acquisitions.length; i++) {
+    const current = acquisitions[i];
+    for (let j = 0; j < i; j++) {
+      const previous = acquisitions[j];
+      const overlaps = new Date(current.acquiredAt).getTime() <= new Date(previous.acquiredTo).getTime() &&
+        new Date(previous.acquiredAt).getTime() <= new Date(current.acquiredTo).getTime();
+      if (previous.platform !== current.platform && overlaps) {
+        throw new Error("Catalogue acquisition windows for different Sentinel-1 platforms overlap. The Statistics API cannot isolate platform in this request, so extraction stopped to avoid mixed-platform observations.");
+      }
+    }
+  }
+  return { selected, options, acquisitions };
 }
 const EVALSCRIPT = `//VERSION=3
 function setup() {
@@ -215,7 +237,12 @@ function statFor(outputs: any, outputId: string) {
     outputs?.[outputId]?.bands?.default?.stats ??
     null;
 }
-async function requestStatistics(geometry: any, from: string, to: string, direction: string) {
+async function requestStatistics(geometry: any, acquisition: any, direction: string) {
+  const from = new Date(acquisition.acquiredAt);
+  const to = new Date(acquisition.acquiredTo);
+  if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || to < from) {
+    throw new Error("Catalogue acquisition start/end timestamps are incomplete or invalid; statistics were not requested with an inferred time window.");
+  }
   const lat = (geometry.bbox[1] + geometry.bbox[3]) / 2;
   const resx = 10 / (111320 * Math.max(0.01, Math.cos(lat * Math.PI / 180)));
   const resy = 10 / 110574;
@@ -234,11 +261,9 @@ async function requestStatistics(geometry: any, from: string, to: string, direct
       }]
     },
     aggregation: {
-      timeRange: {
-        from: new Date(from + "T00:00:00.000Z").toISOString(),
-        to: new Date(to + "T23:59:59.999Z").toISOString()
-      },
+      timeRange: { from: from.toISOString(), to: to.toISOString() },
       aggregationInterval: { of: "P1D" },
+      lastIntervalBehavior: "SHORTEN",
       evalscript: EVALSCRIPT,
       resx,
       resy
@@ -259,33 +284,65 @@ async function requestStatistics(geometry: any, from: string, to: string, direct
   }, 90000);
 }
 async function processField(admin: any, field: any, from: string, to: string,
-  bufferM: number, requestedOrbit: number | null, requestedDirection: string | null) {
-  const record = field.record_data || {};
-  const center = fieldCenter(record);
-  if (!center) throw new Error("No reliable GPS reference point. At least three valid saved GPS boundary points or a saved GPS point are required.");
-  const geometry = circleGeometry(center.lat, center.lon, bufferM);
+  requestedOrbit: number | null, requestedDirection: string | null) {
+  const boundary = await resolveKmlBoundary(admin, field);
+  const geometry = boundary.geometry;
+  const center = {
+    lat: Number(boundary.reference_lat),
+    lon: Number(boundary.reference_lon),
+    method: "KML polygon point-on-surface (reference only; not used for extraction)"
+  };
+  if (!Number.isFinite(center.lat) || !Number.isFinite(center.lon)) {
+    throw new Error("The imported KML polygon has no valid point-on-surface reference coordinate.");
+  }
   const items = await catalogItems(geometry, from, to);
   const chosen = chooseOrbit(items, requestedOrbit, requestedDirection);
-  const statsResponse = await requestStatistics(geometry, from, to, chosen.selected.direction);
-  const intervals = Array.isArray(statsResponse?.data?.data) ? statsResponse.data.data :
-    Array.isArray(statsResponse?.data) ? statsResponse.data : [];
-  const byDate = new Map<string, any>();
-  intervals.forEach((item: any) => {
-    const date = String(item?.interval?.from || item?.interval?.to || "").slice(0, 10);
-    if (validDate(date)) byDate.set(date, item);
-  });
   const rows: any[] = [];
   const missingDates: string[] = [];
   for (const acquisition of chosen.acquisitions) {
-    const interval = byDate.get(acquisition.date);
+    const statsResponse = await requestStatistics(geometry, acquisition, chosen.selected.direction);
+    const statsPayload = statsResponse?.data && !Array.isArray(statsResponse.data)
+      ? statsResponse.data : statsResponse;
+    const intervals = Array.isArray(statsPayload?.data) ? statsPayload.data :
+      Array.isArray(statsResponse?.data) ? statsResponse.data : [];
+    if (intervals.length > 1) {
+      throw new Error("Statistics API returned multiple intervals for one catalogue acquisition window; refusing to save a partial or mixed observation.");
+    }
+    const interval = intervals.length === 1 ? intervals[0] : null;
+    if (!interval) {
+      missingDates.push(acquisition.date);
+      continue;
+    }
+    if (String(interval?.interval?.from || "").slice(0, 10) !== acquisition.date) {
+      throw new Error("Statistics API interval does not match the catalogue acquisition date; observation was not saved.");
+    }
     const outputs = interval?.outputs || {};
     const vvStats = statFor(outputs, "vvDb");
     const vhStats = statFor(outputs, "vhDb");
     const diffStats = statFor(outputs, "differenceDb");
     const vv = medianFrom(vvStats), vh = medianFrom(vhStats), diff = medianFrom(diffStats);
-    const sampleCount = Number(vvStats?.sampleCount ?? 0);
-    const noDataCount = Number(vvStats?.noDataCount ?? 0);
-    const pixelCount = Math.max(0, sampleCount - noDataCount);
+    const sampleCountRaw = vvStats?.sampleCount;
+    const noDataCountRaw = vvStats?.noDataCount;
+    const sampleCount = Number(sampleCountRaw);
+    const noDataCount = Number(noDataCountRaw);
+    const geometryPixelCountRaw = statsPayload?.geometryPixelCount ?? statsPayload?.geometry_pixel_count ??
+      statsResponse?.geometryPixelCount ?? statsResponse?.geometry_pixel_count ?? null;
+    const geometryPixelCount = geometryPixelCountRaw === null || geometryPixelCountRaw === undefined
+      ? null : Number(geometryPixelCountRaw);
+    const geometryPixelCountNumber = geometryPixelCount ?? 0;
+    const countsValid = sampleCountRaw !== null && sampleCountRaw !== undefined &&
+      noDataCountRaw !== null && noDataCountRaw !== undefined &&
+      Number.isFinite(sampleCount) && Number.isFinite(noDataCount) &&
+      noDataCount >= 0 && sampleCount >= noDataCount &&
+      Number.isFinite(geometryPixelCountNumber) && geometryPixelCountNumber > 0;
+    const pixelCount = countsValid ? Math.max(0, sampleCount - noDataCount) : 0;
+    if (!countsValid) {
+      throw new Error("Statistics API did not return consistent geometryPixelCount, sampleCount and noDataCount values; no observation was saved.");
+    }
+    if (pixelCount > geometryPixelCountNumber) {
+      throw new Error("Valid pixel count exceeds the polygon geometry pixel count; the Statistics API response is inconsistent.");
+    }
+    const validCoveragePct = Number((pixelCount / geometryPixelCountNumber * 100).toFixed(2));
     if (vv === null || vh === null || diff === null || pixelCount < 1) {
       missingDates.push(acquisition.date);
       continue;
@@ -302,7 +359,7 @@ async function processField(admin: any, field: any, from: string, to: string,
       vh_db: Number(vh.toFixed(4)),
       vv_minus_vh_db: Number(diff.toFixed(4)),
       pixel_count: pixelCount,
-      buffer_m: bufferM,
+      buffer_m: 0,
       center_lat: center.lat,
       center_lon: center.lon,
       center_method: center.method,
@@ -317,9 +374,22 @@ async function processField(admin: any, field: any, from: string, to: string,
         product_names: acquisition.productNames,
         platform: acquisition.platform,
         acquisition_date: acquisition.date,
-        statistics: "50th percentile of valid pixels within the circular buffer",
+        statistics: "50th percentile of valid pixels within the complete imported KML polygon",
+        geometry_method: "full_kml_polygon",
+        boundary_version_id: boundary.boundary_version_id,
+        field_code: boundary.field_code,
+        source_reference: boundary.source_reference,
+        geometry_type: boundary.geometry_type,
+        geometry_srid: boundary.geometry_srid,
+        geometry_area_m2: Number(boundary.geometry_area_m2),
+        geometry_vertex_count: Number(boundary.geometry_vertex_count),
+        boundary_geojson: boundary.geometry_geojson,
+        statistics_time_range: { from: acquisition.acquiredAt, to: acquisition.acquiredTo },
+        geometry_pixel_count: geometryPixelCountNumber,
         sample_count: sampleCount,
         no_data_count: noDataCount,
+        valid_pixel_count: pixelCount,
+        valid_coverage_pct: validCoveragePct,
         catalog_relative_orbit: chosen.selected.orbit,
         catalog_orbit_direction: chosen.selected.direction
       }
@@ -335,7 +405,18 @@ async function processField(admin: any, field: any, from: string, to: string,
     fieldId: field.id,
     fieldNo: field.field_no,
     center: { latitude: center.lat, longitude: center.lon, method: center.method },
-    bufferM,
+    bufferM: 0,
+    footprintMethod: "full_kml_polygon",
+    boundary: {
+      boundaryVersionId: boundary.boundary_version_id,
+      fieldCode: boundary.field_code,
+      sourceReference: boundary.source_reference,
+      geometryType: boundary.geometry_type,
+      geometrySrid: boundary.geometry_srid,
+      areaM2: Number(boundary.geometry_area_m2),
+      vertexCount: Number(boundary.geometry_vertex_count)
+    },
+    boundaryGeoJSON: boundary.geometry_geojson,
     orbit: chosen.selected.orbit,
     orbitDirection: chosen.selected.direction,
     orbitOptions: chosen.options,
@@ -351,11 +432,12 @@ async function processField(admin: any, field: any, from: string, to: string,
       vvDb: row.vv_db,
       vhDb: row.vh_db,
       vvMinusVhDb: row.vv_minus_vh_db,
-      pixelCount: row.pixel_count
+      pixelCount: row.pixel_count,
+      geometryPixelCount: row.source_metadata.geometry_pixel_count,
+      validCoveragePct: row.source_metadata.valid_coverage_pct
     }))
   };
 }
-
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
@@ -374,13 +456,13 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return json({ error: "Request body must be valid JSON." }, 400); }
   const fieldIds = Array.isArray(body.fieldIds) ? [...new Set(body.fieldIds.map(String))] : [];
   const from = body.from, to = body.to;
-  const bufferM = Number(body.bufferM ?? 50);
+  const bufferM = Number(body.bufferM ?? 0);
   const requestedOrbit = body.relativeOrbit === null || body.relativeOrbit === undefined || body.relativeOrbit === "" ? null : Number(body.relativeOrbit);
   const requestedDirection = body.orbitDirection === "ASCENDING" || body.orbitDirection === "DESCENDING" ? body.orbitDirection : null;
   if (!fieldIds.length || fieldIds.length > 5) return json({ error: "Select between one and five fields." }, 400);
   if (!validDate(from) || !validDate(to) || from > to) return json({ error: "Choose a valid date range." }, 400);
   if ((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000 > 365) return json({ error: "The date range cannot exceed 365 days." }, 400);
-  if (!Number.isInteger(bufferM) || bufferM < 10 || bufferM > 500) return json({ error: "Buffer radius must be between 10 and 500 metres." }, 400);
+  if (bufferM !== 0) return json({ error: "This processing version extracts only from the complete imported KML polygon; circular buffers are not supported." }, 400);
   if (requestedOrbit !== null && (!Number.isInteger(requestedOrbit) || requestedOrbit < 1 || requestedOrbit > 175)) return json({ error: "Relative orbit must be an integer from 1 to 175." }, 400);
 
   const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -405,7 +487,7 @@ Deno.serve(async (req: Request) => {
   const errors: any[] = [];
   for (const field of fields) {
     try {
-      results.push(await processField(admin, field, from, to, bufferM, requestedOrbit, requestedDirection));
+      results.push(await processField(admin, field, from, to, requestedOrbit, requestedDirection));
     } catch (error) {
       errors.push({ fieldNo: field.field_no, error: String((error as Error)?.message || error).slice(0, 500) });
     }
@@ -415,7 +497,8 @@ Deno.serve(async (req: Request) => {
     ok: true,
     from,
     to,
-    bufferM,
+    bufferM: 0,
+    footprintMethod: "full_kml_polygon",
     processingVersion: PROCESSING_VERSION,
     fields: results,
     errors,
