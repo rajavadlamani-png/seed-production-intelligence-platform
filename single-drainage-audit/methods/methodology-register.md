@@ -30,6 +30,17 @@ Accordingly, each audit run must record:
 
 Do not hard-code VCS v5 as universally applicable.
 
+## VCS program-version transition
+
+Verra announced on 27 October 2026 that most VCS Version 5 requirements and the mandatory VCS v5 template effective date move from 1 January 2027 to **1 July 2027**. VCS v5 is available for voluntary early use.
+
+Template applicability also depends on project start date:
+- Projects with a start date before 1 July 2027 generally use the VCS v5.0A template, which preserves specified VCS v4.7 requirements during transition.
+- Projects with a start date on or after 1 July 2027 use the VCS v5.0B template.
+- Some pre-1 July 2027 projects transition to 5.0B at the next crediting-period renewal or a verification approval request that includes a baseline reassessment submitted on or after 1 January 2030.
+
+The audit workbench must therefore store the project start date, request type/date, methodology version, applicable VCS template family and the documented transition basis. Do not select VCS v5.0A or 5.0B solely from the current calendar date.
+
 ## 2. What the satellite system assesses
 
 The primary remote-sensing target is a **surface-water recession / non-inundation-compatible signature**.
