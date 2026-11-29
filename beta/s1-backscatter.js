@@ -755,11 +755,22 @@ function s1AuditorEvidenceQuality(field,geoMap) {
 }
 
 function s1AuditorResolveSentinel2(field,from,to) {
-  const cached=window.s2DrainageAuditState?.byFieldId?.[String(field.fieldId)];
-  if(!cached) return {error:"Sentinel-2 was not available in this browser session when the report was generated; optical observations are not reconstructed or invented."};
-  if(cached.error) return {error:cached.error};
-  if(String(cached.from)!==String(from)||String(cached.to)!==String(to)) return {error:"The cached Sentinel-2 date range does not match this report. Run the paired extraction for the selected range before generating the report."};
-  return cached;
+ const cached=window.s2DrainageAuditState?.byFieldId?.[String(field.fieldId)];
+ if(!cached) return {error:"Sentinel-2 extraction was not completed for this field; no optical values have been reconstructed."};
+ if(cached.error) return {error:cached.error};
+ if(String(cached.from)!==String(from)||String(cached.to)!==String(to)) return {error:"Sentinel-2 date range does not match this report."};
+ if(!Array.isArray(cached.observations)||!cached.observations.length) return {error:"Sentinel-2 response contained no usable interval observations."};
+ return cached;
+}
+function s1AuditorS2Takeaways(s2,events) {
+ if(!s2?.observations?.length) return ["No Sentinel-2 optical intervals are available; no optical corroboration is inferred."];
+ const rows=s2.observations.slice().sort((a,b)=>String(a.intervalFrom||a.date).localeCompare(String(b.intervalFrom||b.date)));
+ const keys=["ndvi","ndmi","ndre","evi","savi"],fmt=v=>Number.isFinite(Number(v))?Number(v).toFixed(4):"not supplied",out=[];
+ const first=rows[0],last=rows[rows.length-1];
+ keys.forEach(k=>{const a=first.indices?.[k]?.mean,b=last.indices?.[k]?.mean;if(Number.isFinite(Number(a))&&Number.isFinite(Number(b))){const d=Number(b)-Number(a),pct=Number(a)!==0?d/Number(a)*100:null;out.push(k.toUpperCase()+" mean: "+fmt(a)+" ("+(first.intervalFrom||first.date)+" to "+(first.intervalTo||"")+") → "+fmt(b)+" ("+(last.intervalFrom||last.date)+" to "+(last.intervalTo||"")+")"+(pct===null?"":"; change "+(d>0?"+":"")+d.toFixed(4)+" ("+(pct>0?"+":"")+pct.toFixed(1)+"%)."));}});
+ if(!out.length)out.push("Returned intervals did not include usable mean values for trend comparison.");
+ (events||[]).forEach((e,i)=>{const before=rows.filter(o=>Date.parse((o.intervalTo||o.date)+"T00:00:00Z")<=Date.parse(e.before.date+"T00:00:00Z")).slice(-1)[0];const after=rows.find(o=>Date.parse((o.intervalFrom||o.date)+"T00:00:00Z")>=Date.parse(e.after.date+"T00:00:00Z"));if(before&&after)out.push("Candidate event "+(i+1)+": optical intervals bracket the radar transition; NDMI mean "+fmt(before.indices?.ndmi?.mean)+" before vs "+fmt(after.indices?.ndmi?.mean)+" after. Temporal context only, not proof of drainage.");else out.push("Candidate event "+(i+1)+" ("+e.before.date+" to "+e.after.date+"): Sentinel-2 does not provide a clean before-and-after pair; event-specific optical corroboration is unavailable.");});
+ return out;
 }
 
 async function s1AuditorBuildDocx(field,record,context) {
@@ -821,7 +832,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   const s2=context.sentinel2;
   if(s2?.observations?.length){
     push("Sentinel-2 optical statistics retrieved using the same Seed Intelligence EO Worker request contract as Field Application View. The full imported KML Polygon/MultiPolygon is supplied together with its bounding box; provider statistics are reported for the supplied field geometry.");
-    children.push(s1AuditorTable(["Acquisition date","NDVI mean","NDVI P50","NDMI mean","NDMI P50","NDRE mean","NDRE P50","EVI mean","EVI P50","SAVI mean","SAVI P50","Sample pixels","No-data pixels"],s2.observations.map(o=>{const v=o.indices||{};const n=k=>v[k]||{};return [o.date,n("ndvi").mean??"—",n("ndvi").median??"—",n("ndmi").mean??"—",n("ndmi").median??"—",n("ndre").mean??"—",n("ndre").median??"—",n("evi").mean??"—",n("evi").median??"—",n("savi").mean??"—",n("savi").median??"—",Math.max(0,...Object.values(v).map(x=>x.sampleCount||0)),Math.max(0,...Object.values(v).map(x=>x.noDataCount||0))]})));
+    children.push(s1AuditorTable(["Observation interval (UTC)","NDVI mean","NDVI P50","NDMI mean","NDMI P50","NDRE mean","NDRE P50","EVI mean","EVI P50","SAVI mean","SAVI P50","Sample pixels","No-data pixels"],s2.observations.map(o=>{const v=o.indices||{};const n=k=>v[k]||{};return [String(o.intervalFrom||o.date)+" to "+String(o.intervalTo||""),n("ndvi").mean??"—",n("ndvi").median??"—",n("ndmi").mean??"—",n("ndmi").median??"—",n("ndre").mean??"—",n("ndre").median??"—",n("evi").mean??"—",n("evi").median??"—",n("savi").mean??"—",n("savi").median??"—",Math.max(0,...Object.values(v).map(x=>x.sampleCount||0)),Math.max(0,...Object.values(v).map(x=>x.noDataCount||0))]})));
     children.push(s1AuditorTable(["Sentinel-2 provenance","Value"],[["Worker",s2.worker||"seed-intelligence-eo"],["Worker status",s2.status||"Not supplied"],["Provider measurement time",s2.measuredAt||"Not supplied"],["Request contract",s2.requestContract||"Not supplied"],["Spatial scope","Full imported KML Polygon/MultiPolygon plus bbox; provider geometryPixelCount="+(s2.geometryPixelCount??"not supplied")],["Requested range",s2.from+" to "+s2.to],["Observation count",s2.observations.length],["Cloud filter","maxCloudCoverage: 20%; mosaickingOrder: leastCC"],["Pixel metadata note","geometryPixelCount, sampleCount and noDataCount are separate provider fields; no arithmetic reconciliation is assumed"]]));
   } else {
     push(s2?.error ? "Sentinel-2 evidence was requested but could not be included: "+s2.error : "Sentinel-2 evidence was not requested or was unavailable for this report. Sentinel-1 findings remain independently reportable.");
@@ -968,6 +979,7 @@ async function s1BackscatterGenerateSingleAuditorReport() {
     const sourceMeta=meta.source_metadata||{};
     const field={fieldId:String(record.id),fieldNo:record.fieldNo,bufferM:0,center:{latitude:meta.center_lat===null||meta.center_lat===undefined?null:Number(meta.center_lat),longitude:meta.center_lon===null||meta.center_lon===undefined?null:Number(meta.center_lon),method:meta.center_method||"No saved observation reference"},boundaryGeoJSON:sourceMeta.boundary_geojson||null,boundary:{boundaryVersionId:sourceMeta.boundary_version_id,fieldCode:sourceMeta.field_code,sourceReference:sourceMeta.source_reference,geometryType:sourceMeta.geometry_type,geometrySrid:sourceMeta.geometry_srid,areaM2:sourceMeta.geometry_area_m2,vertexCount:sourceMeta.geometry_vertex_count},observations,rawRows};
     const context={from,to,bufferM,relativeOrbit:orbitText,orbitDirection:direction,annotations:annotationRows||[],generatedAt:new Date().toISOString()};
+    if(window.s2DrainageAuditEnsureForField) await window.s2DrainageAuditEnsureForField(field,from,to);
     context.sentinel2=s1AuditorResolveSentinel2(field,from,to);
     context.observationHash=await s1PdfObservationHash(field);
     setStatus("Preparing Word report for "+record.fieldNo+"…");
@@ -1053,7 +1065,8 @@ async function s1BackscatterGenerateAuditorReports() {
       };
       setStatus("Building Word report "+(completed+1)+" of "+fields.length+" · "+record.fieldNo+"…");
       context.observationHash=await s1PdfObservationHash(field);
-      context.sentinel2=s1AuditorResolveSentinel2(field,from,to);
+      if(window.s2DrainageAuditEnsureForField) await window.s2DrainageAuditEnsureForField(field,from,to);
+    context.sentinel2=s1AuditorResolveSentinel2(field,from,to);
       const blob=await s1AuditorBuildDocx(field,record,context);
       const safe=s1AuditorFieldLabel(record);
       zip.file("Sentinel-1_Auditor_Report_"+safe+".docx",blob);
