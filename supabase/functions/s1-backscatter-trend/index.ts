@@ -56,7 +56,7 @@ function geometryToWkt(geometry: any) {
     return "POLYGON(" + geometry.coordinates.map(ringToWkt).join(",") + ")";
   }
   if (geometry?.type === "MultiPolygon" && Array.isArray(geometry.coordinates)) {
-    return "MULTIPOLYGON(" + geometry.coordinates.map(polygon => {
+    return "MULTIPOLYGON(" + geometry.coordinates.map((polygon: any) => {
       if (!Array.isArray(polygon) || !polygon.length) throw new Error("The imported KML MultiPolygon contains an empty polygon.");
       return "(" + polygon.map(ringToWkt).join(",") + ")";
     }).join(",") + ")";
