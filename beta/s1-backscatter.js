@@ -1159,7 +1159,6 @@ function bindS1BackscatterPanel() {
       window.s1BackscatterState = s1BackscatterState;
       s1BackscatterState.savedKey = s1BackscatterCurrentKey();
       await s1BackscatterLoadAnnotations();
-      window.dispatchEvent(new Event("s1-backscatter-result-ready"));
     } catch (error) {
       let detail = "";
       const response = error?.context;
@@ -1176,6 +1175,12 @@ function bindS1BackscatterPanel() {
     } finally {
       s1BackscatterState.loading = false;
       renderManager();
+      // Render the panel first so the Sentinel-2 output target exists.
+      // Dispatching before renderManager() caused the subsequent panel redraw
+      // to erase successfully parsed Sentinel-2 observations.
+      if (s1BackscatterState.result?.fields?.length) {
+        window.dispatchEvent(new Event("s1-backscatter-result-ready"));
+      }
     }
   });
   document.getElementById("s1ExportCsv")?.addEventListener("click", s1BackscatterExportCsv);
