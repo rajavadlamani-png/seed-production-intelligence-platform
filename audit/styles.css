@@ -57,3 +57,6 @@ table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;
 #audit-run-button:disabled{opacity:.55;cursor:not-allowed}
 #audit-observation-rows td{vertical-align:top}
 @media(max-width:760px){#audit-workflow .two-col{grid-template-columns:1fr}}
+
+.audit-run-reports{margin-top:12px}
+.audit-run-reports .button{font-size:11px}
