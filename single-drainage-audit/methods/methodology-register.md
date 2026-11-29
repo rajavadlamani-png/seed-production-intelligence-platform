@@ -32,14 +32,15 @@ Do not hard-code VCS v5 as universally applicable.
 
 ## VCS program-version transition
 
-Verra announced on 27 October 2026 that most VCS Version 5 requirements and the mandatory VCS v5 template effective date move from 1 January 2027 to **1 July 2027**. VCS v5 is available for voluntary early use.
+Verra's current VCS v5 resources state that VCS v5 is available for voluntary early use. Most VCS v5 requirements and mandatory use of VCS v5 project templates take effect on **1 July 2027**, subject to project start date and request-specific transition provisions.
 
-Template applicability also depends on project start date:
-- Projects with a start date before 1 July 2027 generally use the VCS v5.0A template, which preserves specified VCS v4.7 requirements during transition.
-- Projects with a start date on or after 1 July 2027 use the VCS v5.0B template.
-- Some pre-1 July 2027 projects transition to 5.0B at the next crediting-period renewal or a verification approval request that includes a baseline reassessment submitted on or after 1 January 2030.
+- Projects with a start date before 1 July 2027 may use the VCS v5.0A template for the requests and requirements that retain specified VCS v4.7 provisions.
+- Projects with a start date on or after 1 July 2027 use VCS v5.0B.
+- Pre-1 July 2027 projects transition to v5.0B for the applicable crediting-period renewal or verification request that includes a baseline reassessment submitted on or after 1 January 2030.
+- Project requests submitted after 1 July 2027 must use the applicable VCS v5 template even if the initial audit or public-comment process began under VCS v4.
+- The v5.0A/v5.0B choice depends on the request type, project start date and which V5 updates apply. It must not be selected from project start date alone.
 
-The audit workbench must therefore store the project start date, request type/date, methodology version, applicable VCS template family and the documented transition basis. Do not select VCS v5.0A or 5.0B solely from the current calendar date.
+The workbench must therefore store project start date, request type/date, methodology version, applicable VCS template family and the documented transition basis. Do not select VCS v5.0A or v5.0B solely from the current calendar date. Confirm the exact applicable template with the project proponent and VVB before generating formal monitoring-report content.
 
 ## 2. What the satellite system assesses
 
