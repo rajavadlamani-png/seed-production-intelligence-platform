@@ -169,6 +169,8 @@ $("login-form").addEventListener("submit", async (event) => {
     }));
     const user = await getCurrentUser();
     setSignedIn(user);
+    await loadRegisteredFields();
+    await loadRegisteredFields();
     showMessage("login-message", "");
   } catch (error) {
     showMessage("login-message", error.message, true);
@@ -338,6 +340,7 @@ $("upload-form").addEventListener("submit", async (event) => {
     });
 
     showMessage("upload-message", `Successfully preserved original KML and registered boundary version ${versionNo}. Location remains UNABLE TO VERIFY.`);
+    await loadRegisteredFields();
     $("upload-form").reset();
     $("field-code").value = fieldCode;
     $("crop").value = "Paddy";
@@ -352,6 +355,65 @@ $("upload-form").addEventListener("submit", async (event) => {
     button.textContent = "Preserve and register KML";
   }
 });
+
+async function loadRegisteredFields() {
+  const tbody = $("registry-rows");
+  tbody.replaceChildren();
+  const loading = document.createElement("tr");
+  const loadingCell = document.createElement("td");
+  loadingCell.colSpan = 5;
+  loadingCell.textContent = "Loading registered fields…";
+  loading.append(loadingCell);
+  tbody.append(loading);
+  try {
+    const [fields, boundaries] = await Promise.all([
+      restRequest("audit_fields?select=id,field_code,crop,village,district,state,is_synthetic,location_verified_status,created_at&order=created_at.desc&limit=200"),
+      restRequest("audit_boundaries?select=id,field_id,version_no,original_filename,uploaded_at&order=uploaded_at.desc&limit=500")
+    ]);
+    tbody.replaceChildren();
+    if (!fields?.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 5;
+      cell.textContent = "No fields registered yet. Upload an original KML to begin.";
+      row.append(cell);
+      tbody.append(row);
+      return;
+    }
+    const byField = new Map();
+    for (const boundary of boundaries || []) {
+      const current = byField.get(boundary.field_id) || [];
+      current.push(boundary);
+      byField.set(boundary.field_id, current);
+    }
+    for (const field of fields) {
+      const row = document.createElement("tr");
+      const code = document.createElement("td");
+      const strong = document.createElement("strong");
+      strong.textContent = field.field_code;
+      code.append(strong);
+      const location = document.createElement("td");
+      location.textContent = [field.crop, field.village, field.district, field.state].filter(Boolean).join(" · ");
+      const versions = document.createElement("td");
+      const list = byField.get(field.id) || [];
+      versions.textContent = list.length ? `${list.length} version(s) · latest v${Math.max(...list.map(x => x.version_no))}` : "No boundary";
+      const status = document.createElement("td");
+      status.textContent = field.location_verified_status || "UNABLE_TO_VERIFY";
+      const type = document.createElement("td");
+      type.textContent = field.is_synthetic ? "DEMO" : "Unverified";
+      row.append(code, location, versions, status, type);
+      tbody.append(row);
+    }
+  } catch (error) {
+    tbody.replaceChildren();
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 5;
+    cell.textContent = error.message;
+    row.append(cell);
+    tbody.append(row);
+  }
+}
 
 async function restoreSession() {
   try {
@@ -369,3 +431,5 @@ async function restoreSession() {
 }
 
 restoreSession();
+
+$("refresh-register").addEventListener("click", loadRegisteredFields);
