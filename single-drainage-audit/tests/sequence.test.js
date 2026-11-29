@@ -20,7 +20,7 @@ test("one dry-compatible observation cannot establish a 7-day duration", () => {
 });
 
 test("two dry-compatible acquisitions spanning seven days followed by wet is a candidate", () => {
-  const result = screenDrainageSequences(obs([[1,"wet"],[7,"dry_compatible"],[14,"dry_compatible"],[20,"wet"]]));
+  const result = screenDrainageSequences(obs([[5,"wet"],[7,"dry_compatible"],[14,"dry_compatible"],[15,"wet"]]));
   assert.equal(result.candidates[0].status, "candidate_sequence");
   assert.equal(result.finding, "Possible");
   assert.equal(result.candidates[0].minimumObservedDays, 7);
@@ -65,4 +65,11 @@ test("6-day revisit yields higher opportunity for a 7-day event than 12-day revi
   assert.ok(Math.abs(p6.probabilityAtLeastTwoObservations - 1/6) < 1e-9);
   assert.ok(Math.abs(p12.probabilityAtLeastOneObservation - 7/12) < 1e-9);
   assert.equal(p12.probabilityAtLeastTwoObservations,0);
+});
+
+test("12-day revisit, 10-day event: one observation opportunity is 10/12, two-observation opportunity is zero", () => {
+  const times = ["2026-06-01","2026-06-13","2026-06-25","2026-07-07"].map(d => d+"T00:00:00Z");
+  const p = acquisitionSamplingOpportunity(times, 10);
+  assert.ok(Math.abs(p.probabilityAtLeastOneObservation - 10/12) < 1e-9);
+  assert.equal(p.probabilityAtLeastTwoObservations, 0);
 });
