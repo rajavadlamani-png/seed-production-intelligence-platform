@@ -134,7 +134,9 @@
     // it is a global lexical binding, not a property on window.
     const state = window.s1BackscatterState || (typeof s1BackscatterState !== "undefined" ? s1BackscatterState : null);
     const selectedId = reportRequest?.field?.fieldId || state?.selectedIds?.[0];
-    const field = reportRequest?.field || state?.result?.fields?.find(f => String(f.fieldId) === String(selectedId));
+    const suppliedField = reportRequest?.field || null;
+    const stateField = state?.result?.fields?.find(f => String(f.fieldId) === String(selectedId));
+    const field = suppliedField?.boundaryGeoJSON ? suppliedField : (stateField?.boundaryGeoJSON ? stateField : suppliedField || stateField);
     if (!field) { status("Sentinel-1 results for the selected field are not ready yet. Run Sentinel-1 once; Sentinel-2 will then load automatically.", true); return; }
     let geometry, bbox;
     try {
