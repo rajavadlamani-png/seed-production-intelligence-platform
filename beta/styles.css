@@ -1046,3 +1046,25 @@ body.seedworks-field-app [data-company-choice="sageharvest"]{display:none!import
 .master-edit-wide{grid-column:1/-1}
 .master-edit-status{min-height:16px;margin:10px 0 0;color:#8a5a26;font-size:10px;line-height:1.45}
 @media(max-width:620px){.master-edit-dialog form{padding:19px 16px}.master-edit-grid{grid-template-columns:1fr}.master-edit-wide{grid-column:auto}}
+
+
+/* Live Grower Master and KML boundary upload */
+.live-field-panel{margin:18px 0 22px;border-color:#d7e1d5}
+.live-field-table-wrap{width:100%;overflow-x:auto;margin-top:12px}
+.live-field-table{width:100%;border-collapse:collapse;min-width:760px}
+.live-field-table th,.live-field-table td{padding:12px 13px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;font-size:12px}
+.live-field-table th{background:#f5f7f2;color:#647267;font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+.live-field-table td strong,.live-field-table td small{display:block}
+.live-field-table td small{margin-top:4px;color:var(--muted);font-size:10px}
+.live-kml-state{display:inline-flex;align-items:center;padding:5px 8px;border-radius:20px;font-size:10px;font-weight:750}
+.live-kml-state.saved{background:#eaf4e9;color:#32643d}
+.live-kml-state.missing{background:#fff3df;color:#8a5b18}
+.live-kml-filename{max-width:220px;overflow-wrap:anywhere}
+.live-kml-actions{display:flex;align-items:center;gap:8px}
+.live-kml-upload-button{white-space:nowrap;padding:8px 11px;font-size:11px}
+.live-kml-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.live-kml-status{display:block;min-height:14px;margin-top:5px;font-size:10px;line-height:1.4}
+.live-kml-status.pending{color:#8a641f}
+.live-kml-status.error,.live-kml-error{color:#a33c32}
+.live-kml-footnote{margin:12px 0 0;color:var(--muted);font-size:10px;line-height:1.5}
+@media(max-width:760px){.live-field-panel{padding:14px}.live-kml-actions{align-items:flex-start;flex-direction:column}}
