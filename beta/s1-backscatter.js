@@ -896,7 +896,7 @@ async function s1AuditorBuildDocx(field,record,context) {
     ["Configured processing chain","GAMMA0 terrain-corrected; orthorectified using Copernicus DEM 30 m"],
     ["Field statistic","Median of valid pixels within the complete imported KML polygon"],
     ["Configured processing version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-KML-POLYGON-1.0"],["Observation-data SHA-256",context.observationHash||"Not available"],
-    ["Database source","Authenticated browser-session extraction via the Cloudflare satellite connector; observation rows are not persisted"],
+    ["Database source","Fresh authenticated Sentinel-1 and Sentinel-2 provider requests; raw provider evidence is retained in public.drainage_audit_runs"],
     ["Extraction footprint","Complete imported KML polygon"],
     ["Acquisition date range",context.from+" to "+context.to],
     ["Export generation timestamp",s1AuditorDate(context.generatedAt)]
