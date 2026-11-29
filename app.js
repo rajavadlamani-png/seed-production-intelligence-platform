@@ -1080,7 +1080,7 @@ function renderLiveFieldRegistry(){
 }
 function parseKmlRing(coordinatesNode){
   if(!coordinatesNode)throw new Error('A polygon ring has no coordinates.');
-  const tuples=String(coordinatesNode.textContent||'').trim().split(/\\s+/).filter(Boolean);
+  const tuples=String(coordinatesNode.textContent||'').trim().split(/\s+/).filter(Boolean);
   const ring=tuples.map(tuple=>{
     const values=tuple.split(',');
     const longitude=Number(values[0]),latitude=Number(values[1]);
@@ -1121,7 +1121,7 @@ async function uploadKmlForField(fieldId,file){
   const setStatus=(message,kind='')=>{if(status){status.textContent=message;status.className='live-kml-status '+kind}};
   if(!canManageLiveBoundaries()){setStatus('Your account does not have boundary upload permission.','error');return}
   if(!file)return;
-  if(!/\\.kml$/i.test(file.name)){setStatus('Choose a .kml file.','error');return}
+  if(!/\.kml$/i.test(file.name)){setStatus('Choose a .kml file.','error');return}
   if(file.size<=0||file.size>KML_MAX_BYTES){setStatus('File must be between 1 byte and 10 MB.','error');return}
   const field=liveFieldRecords.find(item=>item.id===fieldId);
   if(!field){setStatus('The selected field is no longer in the live registry.','error');return}
@@ -1131,7 +1131,7 @@ async function uploadKmlForField(fieldId,file){
   try{
     const geometry=parseKmlGeometry(await file.text());
     const fileHash=await sha256File(file);
-    const safeName=file.name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g,'_').replace(/^\\.+/,'').slice(-150)||'boundary.kml';
+    const safeName=file.name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g,'_').replace(/^\.+/,'').slice(-150)||'boundary.kml';
     const path=activeCompanyMembership.company_id+'/'+fieldId+'/'+Date.now()+'-'+crypto.randomUUID()+'-'+safeName;
     const contentType='application/vnd.google-earth.kml+xml';
     setStatus('Uploading original KML…','pending');
