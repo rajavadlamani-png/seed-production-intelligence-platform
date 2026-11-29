@@ -268,8 +268,8 @@ function s1BackscatterTableMarkup() {
     s1BackscatterEscape(row.date) + '</td><td>' + s1BackscatterEscape(row.relativeOrbit) + '</td><td>' +
     s1BackscatterEscape(row.orbitDirection) + '</td><td>' + Number(row.vvDb).toFixed(2) + '</td><td>' +
     Number(row.vhDb).toFixed(2) + '</td><td>' + Number(row.vvMinusVhDb).toFixed(2) + '</td><td>' +
-    s1BackscatterEscape(row.pixelCount) + '</td></tr>').join("");
-  return '<details class="s1-record-details"><summary>View acquisition records · ' + rows.length + ' rows</summary><div class="s1-record-scroll"><table><thead><tr><th>Field</th><th>Acquisition date</th><th>Relative orbit</th><th>Pass</th><th>VV dB</th><th>VH dB</th><th>VV−VH dB</th><th>Valid pixels</th></tr></thead><tbody>' + body + '</tbody></table></div></details>';
+    s1BackscatterEscape(row.pixelCount) + '</td><td>' + s1BackscatterEscape(row.geometryPixelCount??"Not returned") + '</td><td>' + s1BackscatterEscape(row.validCoveragePct==null?"Not returned":Number(row.validCoveragePct).toFixed(2)+"%") + '</td></tr>').join("");
+  return '<details class="s1-record-details"><summary>View acquisition records · ' + rows.length + ' rows</summary><div class="s1-record-scroll"><table><thead><tr><th>Field</th><th>Acquisition date</th><th>Relative orbit</th><th>Pass</th><th>VV dB</th><th>VH dB</th><th>VV−VH dB</th><th>Valid pixels</th><th>Geometry pixels</th><th>Coverage</th></tr></thead><tbody>' + body + '</tbody></table></div></details>';
 }
 function s1BackscatterPanelMarkup() {
   const fields = s1BackscatterFields();
@@ -313,7 +313,7 @@ function s1BackscatterExportCsv() {
     field_no: f.fieldNo, acquired_at: o.acquiredAt, relative_orbit: o.relativeOrbit,
     orbit_direction: o.orbitDirection, vv_db: o.vvDb, vh_db: o.vhDb,
     vv_minus_vh_db: o.vvMinusVhDb, pixel_count: o.pixelCount,
-    buffer_m: 0, footprint_method: "full_kml_polygon",
+    buffer_m: 0, footprint_method: "full_kml_polygon", geometry_pixel_count:o.geometryPixelCount, valid_coverage_pct:o.validCoveragePct,
     center_lat: f.center?.latitude, center_lon: f.center?.longitude,
     center_method: f.center?.method
   })));
@@ -403,7 +403,9 @@ async function s1BackscatterLoadSaved(force = false) {
           acquisitionId: row.acquisition_id, date: String(row.acquired_at).slice(0,10), acquiredAt: row.acquired_at,
           relativeOrbit: Number(row.relative_orbit), orbitDirection: row.orbit_direction,
           vvDb: Number(row.vv_db), vhDb: Number(row.vh_db), vvMinusVhDb: Number(row.vv_minus_vh_db),
-          pixelCount: Number(row.pixel_count)
+          pixelCount: Number(row.pixel_count),
+          geometryPixelCount: row.source_metadata?.geometry_pixel_count==null?null:Number(row.source_metadata.geometry_pixel_count),
+          validCoveragePct: row.source_metadata?.valid_coverage_pct==null?null:Number(row.source_metadata.valid_coverage_pct)
         }))
       });
     });
@@ -685,7 +687,8 @@ async function s1AuditorBuildGeospatialMap(record,field) {
     ["Circular buffer","Not used"],
     ["Basemap status",imageryLoaded?"Esri World Imagery tiles loaded":"Satellite tiles unavailable; coordinate grid used instead"]
   ];
-  return {image:bytes,geometry:geo,summary,imageryLoaded,observationAvailable:!!observation,centreSource,hasKml};
+  const mapGeometry=hasKml?{valid:true,usable:true,validCount:kmlPoints.length,rawCount:kmlPoints.length,areaAcres:Number.isFinite(boundaryArea)?boundaryArea/4046.8564224:null,accuracyValues:[]}:geo;
+  return {image:bytes,geometry:mapGeometry,summary,imageryLoaded,observationAvailable:!!observation,centreSource,hasKml};
 }
 
 async function s1AuditorLoadLogoPng() {
@@ -742,7 +745,7 @@ function s1AuditorEvidenceQuality(field,geoMap) {
     ["Median observed acquisition interval",medianGap===null?"Not calculable":medianGap.toFixed(1)+" days","Descriptive baseline from this selected series; not a guaranteed satellite revisit schedule"],
     ["UTC acquisition-time spread",timeSpread===null?"Not available":Math.floor(timeSpread/3600)+" h "+Math.floor((timeSpread%3600)/60)+" min "+(timeSpread%60)+" sec",acquisitionSeconds.length>1?"Observed time-of-day variation; no tolerance-based anomaly threshold applied":"Insufficient timestamps to compare"],
     ["Valid-pixel count per saved row",pixels.length?"Min "+Math.min(...pixels)+" · median "+median+" · max "+Math.max(...pixels):"Not available",pixels.length?"Pixel-count metadata available":"No valid pixel-count metadata"],
-    ["Field boundary geometry",geomStatus,geometry?.valid?"Basic geometry check passed":geometry?.usable?"Manual boundary review advised":"Boundary evidence unavailable"],
+    ["Imported KML boundary",field.boundaryGeoJSON?"Polygon/MultiPolygon geometry retained with observation provenance":"Not retained in saved observations",field.boundaryGeoJSON?"KML boundary version "+(field.boundary?.boundaryVersionId||"available"):"No authoritative KML geometry available"],
     ["Polygon reference point",field.center?.latitude!=null&&field.center?.longitude!=null?String(field.center.latitude)+", "+String(field.center.longitude):"Not available",field.boundaryGeoJSON?"KML point-on-surface · reference only":"No KML reference point"]
   ];
   return rowsOut;
@@ -780,9 +783,9 @@ async function s1AuditorBuildDocx(field,record,context) {
   push("Each candidate transition is bounded by preceding and following actual acquisition dates. The red 10-day chart highlight remains a display estimate only.");
   const coords=field.center||{};
   const metadata=[
-    ["Field number",field.fieldNo],["Crop",record?.crop||"Paddy/Rice (eligible field record)"],
+    ["Beta field record",field.fieldNo],["Registered KML field code",field.boundary?.fieldCode||"Not available"],
+    ["KML source file",field.boundary?.sourceReference||"Not available"],["Crop",record?.crop||"Paddy/Rice (eligible field record)"],
     ["Farmer / grower",record?.name||record?.farmerName||"Not available"],
-    ["Village",record?.village||"Not available"],["District",record?.district||"Not available"],["State",record?.state||"Not available"],
     ["Stored field GPS",record?.latitude??record?.gpsLat??record?.lat??"Not available"],
     ["Stored field GPS longitude",record?.longitude??record?.gpsLon??record?.lon??"Not available"],
     ["Observation centre latitude",coords.latitude??"Not available"],["Observation centre longitude",coords.longitude??"Not available"],
@@ -825,9 +828,10 @@ async function s1AuditorBuildDocx(field,record,context) {
   const rawRows=(field.rawRows||[]).map(r=>[
     r.acquisition_id,r.acquired_at,r.relative_orbit,r.orbit_direction,
     r.vv_db,r.vh_db,r.vv_minus_vh_db,r.pixel_count,
+    r.source_metadata?.geometry_pixel_count??"Not returned",r.source_metadata?.valid_coverage_pct??"Not returned",
     Array.isArray(r.source_metadata?.product_names)?r.source_metadata.product_names.join(" | "):(r.source_metadata?.product_name||"Not retained in this observation")
   ]);
-  if(rawRows.length)children.push(s1AuditorTable(["Acquisition ID","Acquired at (UTC)","Relative orbit","Pass","VV dB","VH dB","VV−VH dB","Valid pixels","Catalogue product name"],rawRows));
+  if(rawRows.length)children.push(s1AuditorTable(["Acquisition ID","Acquired at (UTC)","Relative orbit","Pass","VV dB","VH dB","VV−VH dB","Valid pixels","Geometry pixels","Coverage %","Catalogue product name"],rawRows));
   else push("No extracted observation rows are available for this field in the selected period.");
   children.push(s1AuditorHeading("6. Reference bands and classification rule"));
   children.push(s1AuditorTable(["Reference label","VV range (dB)","VH range (dB)"],s1BackscatterReferenceBands().map(b=>[b.label,b.vv[0]+" to "+b.vv[1],b.vh[0]+" to "+b.vh[1]])));
