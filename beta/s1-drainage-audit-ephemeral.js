@@ -241,6 +241,10 @@
         annotations: (s1BackscatterState.annotations || []).filter(a =>
           String(a.field_record_id) === String(pair.record.id)),
         generatedAt: new Date().toISOString(),
+        auditRunId: pair.field.auditRunId || result.auditRunId || null,
+        auditEvidenceId: pair.field.auditEvidenceId || null,
+        evidenceSha256: pair.field.evidenceSha256 || null,
+        auditRequestedAt: result.auditRequestedAt || null,
         sentinel2: (window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)]?.from === from &&
           window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)]?.to === to)
           ? window.s2DrainageAuditState.byFieldId[String(pair.field.fieldId)] : null
@@ -280,6 +284,10 @@
         annotations: (s1BackscatterState.annotations || []).filter(a =>
           String(a.field_record_id) === String(pair.record.id)),
         generatedAt: new Date().toISOString(),
+        auditRunId: pair.field.auditRunId || result.auditRunId || null,
+        auditEvidenceId: pair.field.auditEvidenceId || null,
+        evidenceSha256: pair.field.evidenceSha256 || null,
+        auditRequestedAt: result.auditRequestedAt || null,
         observationHash: await s1PdfObservationHash(pair.field),
         sentinel2: (window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)]?.from === from &&
           window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)]?.to === to)
