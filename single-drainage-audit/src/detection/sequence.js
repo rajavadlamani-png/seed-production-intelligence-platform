@@ -141,11 +141,34 @@ export function screenDrainageSequences(observations, options = {}) {
     const segment = rows.slice(i + 1, j);
     const dryRows = segment.filter(r => r.state === "dry_compatible");
     if (!dryRows.length) {
-      if (segment.some(r => ["unclassified", "ambiguous", "vegetated"].includes(r.state))) {
+      const senescenceObservation = segment.find(r =>
+        r.state === "vegetated" &&
+        (options.senescenceWindows || []).some(window =>
+          r._time >= validDate(window.from) && r._time <= validDate(window.to)
+        )
+      );
+      if (senescenceObservation) {
+        candidates.push({
+          status: "end_of_season_ambiguous",
+          reason: options.senescenceWindows.find(window =>
+            senescenceObservation._time >= validDate(window.from) &&
+            senescenceObservation._time <= validDate(window.to)
+          )?.reason || "Vegetation-dominated transition overlaps a configured senescence window; not classified as mid-season drainage.",
+          precedingWetAt: rows[i].acquiredAt,
+          firstDryCompatibleAt: null,
+          lastDryCompatibleAt: null,
+          followingWetAt: null,
+          minimumObservedDays: 0,
+          maximumPossibleDays: null,
+          dryObservationCount: 0,
+          cropStageUnknown: options.cropCalendarAvailable !== true,
+          evidenceType: "phenology_context_not_drainage_evidence"
+        });
+      } else if (segment.some(r => ["unclassified", "ambiguous", "vegetated"].includes(r.state))) {
         unclassifiedChanges.push({
           before: rows[i].acquiredAt,
           after: segment[0]?.acquiredAt ?? null,
-          label: "Unclassified change — not a drainage candidate"
+          label: "Unclassified or vegetation-dominated change — not a drainage candidate"
         });
       }
       continue;
