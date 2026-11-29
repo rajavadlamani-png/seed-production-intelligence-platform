@@ -806,6 +806,15 @@ async function s1AuditorBuildDocx(field,record,context) {
     children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,children:[new d.ImageRun({data:png,transformation:{width:900,height:532}})]}));
     push("Graph series: VV, VH and VV−VH in dB. Points represent actual Sentinel-1 acquisition dates; gaps are not interpolated. Red shading denotes a candidate 10-calendar-day screening window where the event rule is met.");
   } else push("No graph can be plotted because no valid acquisition observations were returned for this field and period.");
+  children.push(s1AuditorHeading("3A. Sentinel-2 complementary optical evidence"));
+  const s2=context.sentinel2;
+  if(s2?.observations?.length){
+    push("Sentinel-2 contextual evidence retrieved from the Seed Intelligence EO Worker. The Worker request uses the field bounding box; these values are contextual and are not represented as exact imported-KML-polygon statistics.");
+    children.push(s1AuditorTable(["Acquisition date","NDVI","NDMI","NDRE","EVI","SAVI","Cloud cover (%)","Valid pixels"],s2.observations.map(o=>[o.date,o.ndvi??"—",o.ndmi??"—",o.ndre??"—",o.evi??"—",o.savi??"—",o.cloudCoverPct??"Not supplied",o.validPixelCount??"Not supplied"])));
+    children.push(s1AuditorTable(["Sentinel-2 provenance","Value"],[["Worker",s2.worker||"seed-intelligence-eo"],["Worker version",s2.version||"Not supplied"],["Spatial scope","Bounding-box contextual evidence; not exact KML polygon statistics"],["Requested range",s2.from+" to "+s2.to],["Observation count",s2.observations.length],["Cloud filtering",s2.cloudFiltering||"Worker-reported filtering; details not supplied"]]));
+  } else {
+    push(s2?.error ? "Sentinel-2 evidence was requested but could not be included: "+s2.error : "Sentinel-2 evidence was not requested or was unavailable for this report. Sentinel-1 findings remain independently reportable.");
+  }
   children.push(s1AuditorHeading("4. Interpretation and screening findings"));
   push(s1AuditorInterpretation(field));
   const events=s1BackscatterSingleDrainageEvents(field.observations||[]);
