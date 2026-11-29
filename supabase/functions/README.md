@@ -1,6 +1,6 @@
 # SDE Copernicus Edge Functions — deployment snapshot
 
-This directory records the SDE Edge Function source retrieved from the dedicated SDE Supabase project on 2026-11-29. The files are a source-control snapshot of the deployed function versions; they do not deploy anything by themselves.
+This directory records the SDE Edge Function source retrieved from the dedicated SDE Supabase project on 2026-11-29. During repository review, the Sentinel-1 snapshot received two source-control corrections: a duplicate top-level constant was removed, and the final run update no longer rewrites immutable worker_versions metadata. Provider attribution was also corrected to describe the direct Sentinel Hub call. These repository corrections have not been deployed to Supabase; the table below records the original deployed versions and hashes. The files do not deploy anything by themselves.
 
 | Function | Supabase version | Status at capture | verify_jwt | Deployment source SHA-256 |
 |---|---:|---|---|---|
