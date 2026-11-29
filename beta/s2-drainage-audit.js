@@ -74,11 +74,11 @@
     return bbox;
   }
   function dateIsoStart(value) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value || ""))) throw new Error("The Sentinel-1 date range is unavailable or invalid.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) throw new Error("The Sentinel-1 date range is unavailable or invalid.");
     return new Date(value + "T00:00:00.000Z").toISOString();
   }
   function dateIsoEnd(value) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value || ""))) throw new Error("The Sentinel-1 date range is unavailable or invalid.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) throw new Error("The Sentinel-1 date range is unavailable or invalid.");
     return new Date(value + "T23:59:59.999Z").toISOString();
   }
   function statValue(stats, key) {
@@ -210,7 +210,7 @@
     window.s1BackscatterPanelMarkup = function () {
       let html = originalMarkup();
       const controls = '<div class="s1-s2-evidence-control"><button type="button" class="outline" id="s2Load">Run Sentinel-2 indices →</button><p id="s2DrainageStatus" class="muted" aria-live="polite">Uses the same Sentinel-2 Worker request, full imported KML polygon, date range and five-day aggregation as Field Application View.</p><div id="s2DrainageOutput"></div></div>';
-      html = html.replace(/(<button[^>]*id="s1Run"[^>]*>[\\s\\S]*?<\\/button>)/, '$1' + controls);
+      html = html.replace(/(<button[^>]*id="s1Run"[^>]*>[\s\\S]*?<\/button>)/, '$1' + controls);
       return html;
     };
   }
