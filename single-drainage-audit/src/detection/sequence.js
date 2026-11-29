@@ -71,6 +71,34 @@ export function acquisitionIntersectionProbability(acquisitionTimes, durationDay
 }
 
 /**
+ * Gap-weighted acquisition sampling opportunity under a steady-state random
+ * event-start phase assumption. At-least-two is the opportunity to obtain
+ * two acquisitions within the event, not a claim that two observations prove
+ * continuity. For irregular schedules this is an interval-weighted summary.
+ */
+export function acquisitionSamplingOpportunity(acquisitionTimes, durationDays) {
+  if (!Array.isArray(acquisitionTimes) || acquisitionTimes.length < 2) return null;
+  if (!Number.isFinite(durationDays) || durationDays <= 0) {
+    throw new RangeError("durationDays must be positive");
+  }
+  const times = [...new Set(acquisitionTimes.map(validDate))].sort((a, b) => a - b);
+  const gaps = times.slice(1).map((t, i) => (t - times[i]) / DAY_MS);
+  const totalDays = gaps.reduce((sum, gap) => sum + gap, 0);
+  if (totalDays <= 0) return null;
+  const atLeastOne = gaps.reduce((sum, gap) => sum + Math.min(durationDays, gap), 0) / totalDays;
+  const atLeastTwo = gaps.reduce((sum, gap) =>
+    sum + Math.min(Math.max(durationDays - gap, 0), gap), 0) / totalDays;
+  return {
+    assumption: "Steady-state random event-start phase; gap-weighted approximation for the supplied acquisition schedule.",
+    durationDays,
+    acquisitionGapsDays: gaps,
+    probabilityAtLeastOneObservation: Math.max(0, Math.min(1, atLeastOne)),
+    probabilityAtLeastTwoObservations: Math.max(0, Math.min(1, atLeastTwo)),
+    interpretation: "Sampling opportunity only; not classifier accuracy, event probability, or proof of continuous conditions."
+  };
+}
+
+/**
  * Detects a candidate sequence only from already-classified observations.
  *
  * Accepted states:
