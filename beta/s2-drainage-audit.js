@@ -274,6 +274,16 @@
     }
   }
 
+  function fromStoredNormalized(normalized, rawResponse, bbox, metadata={}) {
+    return {
+      ...normalized, bbox, rawResponse:rawResponse||null,
+      auditRunId:metadata.auditRunId||null,
+      auditEvidenceId:metadata.auditEvidenceId||null,
+      evidenceSha256:metadata.evidenceSha256||null,
+      requestedAt:metadata.requestedAt||null,
+      measuredAt:metadata.measuredAt||normalized?.measuredAt||null
+    };
+  }
   window.s2DrainageAuditEnsureForField = async (field,from,to) => {
     const key=String(field.fieldId);
     const cached=window.s2DrainageAuditState.byFieldId[key];
@@ -281,10 +291,20 @@
        String(cached.from)===String(from) && String(cached.to)===String(to)) return cached;
     const state=window.s1BackscatterState || (typeof s1BackscatterState !== "undefined" ? s1BackscatterState : null);
     const liveField=state?.result?.fields?.find(f=>String(f.fieldId)===key);
-    const source=liveField?.sentinel2ProviderResponse ? liveField : field;
+    const source=liveField?.sentinel2Observations ? liveField : (liveField?.sentinel2ProviderResponse ? liveField : field);
+    const sourceGeometry=source?.boundaryGeoJSON||field?.boundaryGeoJSON;
+    const bbox=sourceGeometry?bboxOf(geometryCoordinates(sourceGeometry)):null;
+    if(source?.sentinel2Observations?.observations?.length) {
+      const result=fromStoredNormalized(source.sentinel2Observations,source.sentinel2ProviderResponse,bbox,{
+        auditRunId:source.auditRunId||state?.result?.auditRunId,
+        auditEvidenceId:source.auditEvidenceId,evidenceSha256:source.evidenceSha256,
+        requestedAt:source.sentinel2RequestedAt,measuredAt:source.sentinel2MeasuredAt
+      });
+      window.s2DrainageAuditState.byFieldId[key]=result;
+      return result;
+    }
     const raw=source?.sentinel2ProviderResponse;
-    if(raw && source?.boundaryGeoJSON) {
-      const geometry=geometryCoordinates(source.boundaryGeoJSON), bbox=bboxOf(geometry);
+    if(raw && sourceGeometry) {
       const result=normalizeWorkerResponse(raw,from,to,bbox);
       result.auditRunId=source.auditRunId||state?.result?.auditRunId||null;
       result.auditEvidenceId=source.auditEvidenceId||null;
@@ -296,7 +316,7 @@
     }
     if(typeof supabaseClient!=="undefined" && supabaseClient && typeof activeCompanyId!=="undefined" && activeCompanyId) {
       let query=supabaseClient.from("drainage_audit_runs")
-        .select("id,audit_run_id,date_from,date_to,status,boundary_geojson,sentinel2_provider,sentinel2_requested_at,sentinel2_measured_at,sentinel2_response,evidence_sha256")
+        .select("id,audit_run_id,date_from,date_to,status,boundary_geojson,sentinel2_provider,sentinel2_requested_at,sentinel2_measured_at,sentinel2_response,sentinel2_observations,evidence_sha256")
         .eq("company_id",activeCompanyId).eq("field_record_id",key)
         .eq("date_from",from).eq("date_to",to).order("created_at",{ascending:false}).limit(1);
       if(source?.auditRunId) query=query.eq("audit_run_id",source.auditRunId);
@@ -304,13 +324,20 @@
       if(error) throw new Error("Could not retrieve retained Sentinel-2 audit evidence: "+error.message);
       const row=data?.[0];
       const retainedGeometry=field?.boundaryGeoJSON||row?.boundary_geojson;
+      if(row?.sentinel2_observations?.observations?.length && retainedGeometry) {
+        const retainedBbox=bboxOf(geometryCoordinates(retainedGeometry));
+        const result=fromStoredNormalized(row.sentinel2_observations,row.sentinel2_response?.response,retainedBbox,{
+          auditRunId:row.audit_run_id,auditEvidenceId:row.id,evidenceSha256:row.evidence_sha256,
+          requestedAt:row.sentinel2_requested_at,measuredAt:row.sentinel2_measured_at
+        });
+        window.s2DrainageAuditState.byFieldId[key]=result;
+        return result;
+      }
       if(row?.sentinel2_response?.response && retainedGeometry) {
-        const geometry=geometryCoordinates(retainedGeometry),bbox=bboxOf(geometry);
-        const result=normalizeWorkerResponse(row.sentinel2_response.response,from,to,bbox);
-        result.auditRunId=row.audit_run_id;
-        result.auditEvidenceId=row.id;
-        result.evidenceSha256=row.evidence_sha256;
-        result.requestedAt=row.sentinel2_requested_at;
+        const retainedBbox=bboxOf(geometryCoordinates(retainedGeometry));
+        const result=normalizeWorkerResponse(row.sentinel2_response.response,from,to,retainedBbox);
+        result.auditRunId=row.audit_run_id;result.auditEvidenceId=row.id;
+        result.evidenceSha256=row.evidence_sha256;result.requestedAt=row.sentinel2_requested_at;
         result.measuredAt=row.sentinel2_measured_at||result.measuredAt;
         window.s2DrainageAuditState.byFieldId[key]=result;
         return result;
