@@ -530,7 +530,7 @@ body.demo-authenticated .welcome-gate{display:none}
 .secure-status-row{display:flex;align-items:center;gap:8px;margin:18px 0;color:#416b49;font-size:11px;font-weight:700}
 .secure-status-dot{width:8px;height:8px;border-radius:50%;background:#4d8b55}
 body.secure-authenticated .welcome-gate,body.secure-authenticated .secure-workspace-gate{display:none!important}
-body.secure-authenticated .layout{display:flex!important}
+body.secure-authenticated .layout{display:grid!important}
 body.secure-authenticated .toast{display:block}
 @media(max-width:700px){.secure-workspace-gate{padding:16px}.secure-workspace-card{padding:24px}.secure-workspace-card h1{font-size:24px}}
 
