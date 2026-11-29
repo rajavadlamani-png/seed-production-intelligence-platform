@@ -109,7 +109,7 @@ BEGIN
 END $$;
 
 -- Fresh dual-sensor audit evidence is readable only by active tenant members.
-DO $
+DO $audit_test$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_class c
@@ -144,7 +144,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='drainage_audit_runs_append_only' AND NOT tgisinternal) THEN
     RAISE EXCEPTION 'Append-only audit evidence trigger is missing';
   END IF;
-END $;
+END $audit_test$;
 
 -- Confirm the actual Supabase Auth function resolves JWT claims in the local stack.
 BEGIN;
