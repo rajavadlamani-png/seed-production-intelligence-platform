@@ -88,7 +88,7 @@ begin
   )
   select
     point_count,
-    case when not st_isempty(geom) then st_asgeojson(geom, 9)::jsonb end
+    case when not st_isempty(geom) then st_asgeojson(geom, 15)::jsonb end
   into v_point_count, v_candidate_geojson
   from candidate;
 
@@ -125,7 +125,7 @@ begin
         (
           case when st_y(st_pointonsurface(t.geom)) < 0 then 32700 else 32600 end
           + floor((st_x(st_pointonsurface(t.geom)) + 180) / 6)::integer + 1
-        ) as metric_srid
+        )::integer as metric_srid
       from boundary_candidates bc
       cross join target t
     )
@@ -139,7 +139,7 @@ begin
         'geometry_srid', st_srid(c.boundary),
         'geometry_area_m2', st_area(c.boundary::geography),
         'geometry_vertex_count', st_npoints(c.boundary),
-        'geometry_geojson', st_asgeojson(c.boundary, 9)::jsonb,
+        'geometry_geojson', st_asgeojson(c.boundary, 15)::jsonb,
         'reference_lat', st_y(st_pointonsurface(c.boundary)),
         'reference_lon', st_x(st_pointonsurface(c.boundary))
       )
