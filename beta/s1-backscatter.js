@@ -784,11 +784,8 @@ async function s1AuditorBuildDocx(field,record,context) {
   const coords=field.center||{};
   const metadata=[
     ["Beta field record reference",field.fieldNo],["Registered KML field code",field.boundary?.fieldCode||"Not available"],
-    ["KML source file",field.boundary?.sourceReference||"Not available"],["Crop",record?.crop||"Paddy/Rice (eligible field record)"],
-    
-    ["Stored field GPS",record?.latitude??record?.gpsLat??record?.lat??"Not available"],
-    ["Stored field GPS longitude",record?.longitude??record?.gpsLon??record?.lon??"Not available"],
-    ["Observation centre latitude",coords.latitude??"Not available"],["Observation centre longitude",coords.longitude??"Not available"],
+    ["KML source file",field.boundary?.sourceReference||"Not available"],["Crop (Beta record)",record?.crop||"Not available"],
+    ["KML point-on-surface latitude",coords.latitude??"Not available"],["KML point-on-surface longitude",coords.longitude??"Not available"],
     ["Reference-point method",coords.method||"Not available"],["Extraction footprint","Complete imported KML polygon"],
     ["Selected extraction period",context.from+" to "+context.to],
     ["Relative orbit filter",context.relativeOrbit||"All saved orbits"],["Pass-direction filter",context.orbitDirection==="AUTO"?"All saved pass directions":context.orbitDirection]
