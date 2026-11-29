@@ -81,7 +81,7 @@ begin
   returning id into new_boundary_id;
 
   return query
-    select b.id, b.id, b.area_m2, b.vertex_count
+    select b.field_id, b.id, b.area_m2, b.vertex_count
     from public.audit_boundaries b
     where b.id = new_boundary_id;
 end;
