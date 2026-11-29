@@ -479,7 +479,7 @@ function escapeHtml(value) {
 function buildBoundaryMapSvg(previous, latest) {
   const sets = [previous, latest].filter(Boolean).map((boundary) => {
     const g = boundary.geometry_geojson;
-    if (g?.type === "Polygon") return g.coordinates;
+    if (g?.type === "Polygon") return [g.coordinates];
     if (g?.type === "MultiPolygon") return g.coordinates;
     return [];
   });
