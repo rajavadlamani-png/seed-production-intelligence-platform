@@ -25,5 +25,7 @@ jobs:
           node-version: "22"
       - name: Check isolated Worker syntax
         run: node --check workers/eo-connector/index.js
+      - name: Check browser application syntax
+        run: node --check app/app.js
       - name: Run screening unit tests
         run: node --test
