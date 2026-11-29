@@ -28,5 +28,5 @@ jobs:
           test -s audit/styles.css
           test -s audit/app.js
           test -s audit/config.js
-          grep -q 'src="./app.js"' audit/index.html
-          grep -q 'href="./styles.css"' audit/index.html
+          grep -q 'src="./app.js?v=' audit/index.html
+          grep -q 'href="./styles.css?v=' audit/index.html
