@@ -20,7 +20,38 @@
     const target = document.getElementById("s2DrainageOutput");
     if (!target) return;
     const fmt = value => value == null ? "—" : Number(value).toFixed(4);
-    const cards = result.observations.map((row, i) => {
+    const ordered = (result.observations || []).slice().sort((a,b) => String(a.intervalFrom || a.date).localeCompare(String(b.intervalFrom || b.date)));
+    const chartW = 1000, chartH = 520, panelW = 470, panelH = 190, gapX = 28, gapY = 24;
+    const chartColors = { ndvi:"#15803d", ndmi:"#0f766e", ndre:"#7c3aed", evi:"#2563eb", savi:"#b45309" };
+    const charts = INDEX_KEYS.map((key, index) => {
+      const col = index % 2, row = Math.floor(index / 2);
+      const x0 = 22 + col * (panelW + gapX), y0 = 12 + row * (panelH + gapY);
+      const vals = ordered.map(o => ({ date:String(o.intervalFrom || o.date || "").slice(0,10), mean:Number(o.indices?.[key]?.mean), median:Number(o.indices?.[key]?.median) }));
+      const valid = vals.filter(v => Number.isFinite(v.mean));
+      if (!valid.length) return '<g><text x="' + (x0+10) + '" y="' + (y0+24) + '" font-size="16" font-weight="700">' + INDEX_LABELS[key] + '</text><text x="' + (x0+10) + '" y="' + (y0+52) + '" font-size="12" fill="currentColor">No valid statistics</text></g>';
+      const all = vals.flatMap(v => [v.mean,v.median]).filter(Number.isFinite);
+      const min = Math.min(0,...all), max = Math.max(...all), pad = Math.max(.025,(max-min)*.16);
+      const lo = min-pad, hi = max+pad, left=x0+48, right=x0+panelW-14, top=y0+38, bottom=y0+panelH-36;
+      const xFor = i => left + (ordered.length <= 1 ? .5 : i/(ordered.length-1))*(right-left);
+      const yFor = v => bottom - ((v-lo)/(hi-lo || 1))*(bottom-top);
+      const segments = [];
+      let segment = [];
+      vals.forEach((v,i) => {
+        if (!Number.isFinite(v.mean)) { if(segment.length)segments.push(segment);segment=[];return; }
+        const prior = segment[segment.length-1];
+        const days = prior ? (Date.parse(v.date+"T00:00:00Z")-Date.parse(prior.date+"T00:00:00Z"))/86400000 : 0;
+        if (prior && days > 10) { segments.push(segment);segment=[]; }
+        segment.push({...v,index:i});
+      });
+      if(segment.length)segments.push(segment);
+      const meanLine=segments.map(seg=>seg.length>1?'<polyline points="'+seg.map(v=>xFor(v.index).toFixed(1)+','+yFor(v.mean).toFixed(1)).join(" ")+'" fill="none" stroke="'+chartColors[key]+'" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>':"").join("");
+      const medianLine=segments.map(seg=>seg.filter(v=>Number.isFinite(v.median)).length>1?'<polyline points="'+seg.filter(v=>Number.isFinite(v.median)).map(v=>xFor(v.index).toFixed(1)+','+yFor(v.median).toFixed(1)).join(" ")+'" fill="none" stroke="'+chartColors[key]+'" stroke-width="1.8" stroke-dasharray="5 4" opacity=".62"/>':"").join("");
+      const points=vals.map((v,i)=>Number.isFinite(v.mean)?'<circle cx="'+xFor(i).toFixed(1)+'" cy="'+yFor(v.mean).toFixed(1)+'" r="4.2" fill="'+chartColors[key]+'"><title>'+INDEX_LABELS[key]+' mean '+v.mean.toFixed(4)+' · '+v.date+'</title></circle>':"").join("");
+      const yGrid=[0,1,2].map(i=>{const val=hi-(hi-lo)*i/2,py=yFor(val);return '<line x1="'+left+'" y1="'+py.toFixed(1)+'" x2="'+right+'" y2="'+py.toFixed(1)+'" stroke="currentColor" opacity=".12"/><text x="'+(left-8)+'" y="'+(py+4).toFixed(1)+'" text-anchor="end" font-size="10" fill="currentColor">'+val.toFixed(2)+'</text>';}).join("");
+      const ticks=vals.map((v,i)=>v.date?'<text x="'+xFor(i).toFixed(1)+'" y="'+(bottom+18)+'" text-anchor="middle" font-size="9" fill="currentColor">'+v.date.slice(5)+'</text>':"").join("");
+      return '<g><rect x="'+x0+'" y="'+y0+'" width="'+panelW+'" height="'+panelH+'" rx="10" fill="var(--surface,#fff)" stroke="var(--line,#dce5df)"/><text x="'+(x0+12)+'" y="'+(y0+22)+'" font-size="14" font-weight="700" fill="currentColor">'+INDEX_LABELS[key]+' · interval mean / median</text>'+yGrid+meanLine+medianLine+points+ticks+'</g>';
+    }).join("");
+    const cards = ordered.map((row, i) => {
       const date = escapeHtml(row.intervalFrom || row.date) + " – " + escapeHtml(row.intervalTo || "");
       const rows = INDEX_KEYS.map(key => {
         const v = row.indices[key] || {};
@@ -30,19 +61,19 @@
       }).join("");
       const sample = Math.max(0, ...Object.values(row.indices).map(v => v.sampleCount || 0));
       const noData = Math.max(0, ...Object.values(row.indices).map(v => v.noDataCount || 0));
-      return '<section class="panel satellite-interval-card"><div class="panel-head"><div><p class="eyebrow">SENTINEL-2 OBSERVATION INTERVAL ' +
-        (i + 1) + '</p><h3>' + date + '</h3><p class="muted">' + sample +
-        ' sampled pixels · ' + noData + ' no-data pixels per index</p></div><span class="status-chip ok">5 indices</span></div>' +
-        '<div class="table-wrap"><table><thead><tr><th>Index</th><th>Mean</th><th>Median (P50)</th><th>Min</th><th>Max</th><th>Sample pixels</th><th>No-data</th></tr></thead><tbody>' +
+      return '<section class="satellite-interval-card"><div class="satellite-interval-head"><b>INTERVAL ' +
+        (i + 1) + ' · ' + date + '</b><span>' + sample +
+        ' sampled · ' + noData + ' no-data pixels per index</span></div><div class="table-wrap"><table><thead><tr><th>Index</th><th>Mean</th><th>Median</th><th>Min</th><th>Max</th><th>Sample</th><th>No-data</th></tr></thead><tbody>' +
         rows + '</tbody></table></div></section>';
     }).join("");
-    target.innerHTML = '<section class="satellite-result-summary"><div class="satellite-result-title"><div><p class="eyebrow">SENTINEL-2 · OPTICAL OBSERVATIONS</p><h3>Vegetation-index statistics</h3><p>Provider: ' +
+    target.innerHTML = '<section class="satellite-result-summary"><div class="satellite-result-title"><div><p class="eyebrow">SENTINEL-2 · OPTICAL OBSERVATIONS</p><h3>Vegetation-index trends</h3><p>Provider: ' +
       escapeHtml(result.provider || "not supplied") + ' · ' + escapeHtml(result.measuredAt || "provider measurement time not supplied") + (result.providerResponseTimestamp ? " · Worker response: " + escapeHtml(result.providerResponseTimestamp) : "") +
       '</p></div><span class="status-chip ok">Indices parsed</span></div><p class="satellite-readonly-note">Read-only provider statistics for the complete imported KML polygon. Not a crop-health diagnosis.</p>' +
       '<div class="satellite-summary-metrics"><div><small>Intervals returned</small><b>' + result.intervalCount +
       '</b></div><div><small>Indices found</small><b>' + result.indicesAvailable.length + ' / 5</b></div><div><small>Geometry pixels</small><b>' +
-      (result.geometryPixelCount ?? "—") + '</b></div></div><p class="satellite-readonly-note">Geometry pixels, sampleCount and noDataCount are separate provider-reported fields. They are displayed as supplied and are not assumed to reconcile arithmetically.</p>' + cards +
-      '<details><summary>View full Sentinel-2 provider response (JSON)</summary><pre class="satellite-json">' +
+      (result.geometryPixelCount ?? "—") + '</b></div></div><p class="satellite-readonly-note">Geometry pixels, sampleCount and noDataCount are separate provider-reported fields; they are not assumed to reconcile arithmetically.</p>' +
+      '<div class="s2-chart-wrap"><div class="s2-chart-heading"><b>Sentinel-2 index time series</b><span>Solid line: mean · dashed line: median (P50) · gaps are not interpolated</span></div><div class="s2-chart-scroll"><svg viewBox="0 0 '+chartW+' '+chartH+'" role="img" aria-label="Five Sentinel-2 vegetation index time series">'+charts+'</svg></div></div>' +
+      '<div class="s2-interval-grid">' + cards + '</div><details><summary>View full Sentinel-2 provider response (JSON)</summary><pre class="satellite-json">' +
       escapeHtml(JSON.stringify(result.rawResponse, null, 2)) + '</pre></details></section>';
   }
   function status(message, error = false) {
@@ -215,9 +246,48 @@
   }
 
   window.s2DrainageAuditEnsureForField = async (field,from,to) => {
-    const cached=window.s2DrainageAuditState.byFieldId[String(field.fieldId)];
-    if(cached && cached.auditRunId && String(cached.from)===String(from) && String(cached.to)===String(to)) return cached;
-    throw new Error("No retained unified Sentinel-1 + Sentinel-2 audit run is available for this field and date range. Run a new dual-sensor audit before generating the auditor report.");
+    const key=String(field.fieldId);
+    const cached=window.s2DrainageAuditState.byFieldId[key];
+    if(cached && cached.auditRunId && Array.isArray(cached.observations) && cached.observations.length &&
+       String(cached.from)===String(from) && String(cached.to)===String(to)) return cached;
+    const state=window.s1BackscatterState || (typeof s1BackscatterState !== "undefined" ? s1BackscatterState : null);
+    const liveField=state?.result?.fields?.find(f=>String(f.fieldId)===key);
+    const source=liveField?.sentinel2ProviderResponse ? liveField : field;
+    const raw=source?.sentinel2ProviderResponse;
+    if(raw && source?.boundaryGeoJSON) {
+      const geometry=geometryCoordinates(source.boundaryGeoJSON), bbox=bboxOf(geometry);
+      const result=normalizeWorkerResponse(raw,from,to,bbox);
+      result.auditRunId=source.auditRunId||state?.result?.auditRunId||null;
+      result.auditEvidenceId=source.auditEvidenceId||null;
+      result.evidenceSha256=source.evidenceSha256||null;
+      result.requestedAt=source.sentinel2RequestedAt||null;
+      result.measuredAt=source.sentinel2MeasuredAt||result.measuredAt;
+      window.s2DrainageAuditState.byFieldId[key]=result;
+      return result;
+    }
+    if(typeof supabaseClient!=="undefined" && supabaseClient && typeof activeCompanyId!=="undefined" && activeCompanyId) {
+      let query=supabaseClient.from("drainage_audit_runs")
+        .select("id,audit_run_id,date_from,date_to,status,sentinel2_provider,sentinel2_requested_at,sentinel2_measured_at,sentinel2_response,evidence_sha256")
+        .eq("company_id",activeCompanyId).eq("field_record_id",key)
+        .eq("date_from",from).eq("date_to",to).order("created_at",{ascending:false}).limit(1);
+      if(source?.auditRunId) query=query.eq("audit_run_id",source.auditRunId);
+      const {data,error}=await query;
+      if(error) throw new Error("Could not retrieve retained Sentinel-2 audit evidence: "+error.message);
+      const row=data?.[0];
+      if(row?.sentinel2_response?.response && field?.boundaryGeoJSON) {
+        const geometry=geometryCoordinates(field.boundaryGeoJSON),bbox=bboxOf(geometry);
+        const result=normalizeWorkerResponse(row.sentinel2_response.response,from,to,bbox);
+        result.auditRunId=row.audit_run_id;
+        result.auditEvidenceId=row.id;
+        result.evidenceSha256=row.evidence_sha256;
+        result.requestedAt=row.sentinel2_requested_at;
+        result.measuredAt=row.sentinel2_measured_at||result.measuredAt;
+        window.s2DrainageAuditState.byFieldId[key]=result;
+        return result;
+      }
+      if(row?.status==="partial") throw new Error("The retained audit run is partial and contains no usable Sentinel-2 response.");
+    }
+    throw new Error("No retained Sentinel-2 provider response could be matched to this field and date range. Run a new dual-sensor audit before generating the report.");
   };
   const originalMarkup = window.s1BackscatterPanelMarkup;
   if (typeof originalMarkup === "function") {
