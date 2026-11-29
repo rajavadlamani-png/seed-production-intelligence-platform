@@ -153,6 +153,9 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129032458_s1_full_kml_polygon_extraction.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129100000_create_drainage_audit_runs.sql
 
+      - name: Verify fresh drainage audit evidence tenant and write controls
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/drainage_audit_runs_smoke.sql
+
       - name: Run full-KML Sentinel-1 polygon extraction contract test
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/s1_kml_polygon_contract.sql
 
