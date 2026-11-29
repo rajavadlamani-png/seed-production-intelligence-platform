@@ -1,0 +1,175 @@
+{
+  "fixture_id": "WH-SYN-026-report-regression",
+  "source_report_reference": "SH-dMRV-20261129-WH-SYN-026-6CA9E8",
+  "source_report_sha256": "f640dc51ee5903ee15d4601e6c158526468a505b06676de6efeaf01effd828e5",
+  "source_notes": [
+    "Acquired-at values in the report are date-only values rendered at 00:00:00Z; true sensing time was not retained.",
+    "Product names and source catalogue identifiers were not retained in the report.",
+    "The legacy paired reference-band classification yields no dry-like observations in these 15 rows.",
+    "The fixture is a regression reproduction of a synthetic report, not ground truth or independent scientific validation."
+  ],
+  "legacy_bands": {
+    "flooded": {
+      "vv": [
+        -18,
+        -15
+      ],
+      "vh": [
+        -24,
+        -21
+      ]
+    },
+    "dry": {
+      "vv": [
+        -16,
+        -13
+      ],
+      "vh": [
+        -22,
+        -19
+      ]
+    },
+    "wet": {
+      "vv": [
+        -12,
+        -8
+      ],
+      "vh": [
+        -18,
+        -15
+      ]
+    },
+    "vegetation": {
+      "vv": [
+        -10,
+        -6
+      ],
+      "vh": [
+        -16,
+        -12
+      ]
+    }
+  },
+  "observations": [
+    {
+      "sensedAt": "2026-06-11T00:00:00Z",
+      "vvDb": -8.5003,
+      "vhDb": -18.5655,
+      "legacyState": "unclassified",
+      "state": "unclassified"
+    },
+    {
+      "sensedAt": "2026-06-23T00:00:00Z",
+      "vvDb": -12.3119,
+      "vhDb": -20.9853,
+      "legacyState": "unclassified",
+      "state": "unclassified"
+    },
+    {
+      "sensedAt": "2026-06-30T00:00:00Z",
+      "vvDb": -10.4962,
+      "vhDb": -20.0773,
+      "legacyState": "unclassified",
+      "state": "unclassified"
+    },
+    {
+      "sensedAt": "2026-07-12T00:00:00Z",
+      "vvDb": -9.3688,
+      "vhDb": -17.1156,
+      "legacyState": "wet_compatible",
+      "state": "wet_compatible"
+    },
+    {
+      "sensedAt": "2026-07-24T00:00:00Z",
+      "vvDb": -12.8852,
+      "vhDb": -24.692,
+      "legacyState": "unclassified",
+      "state": "unclassified"
+    },
+    {
+      "sensedAt": "2026-08-05T00:00:00Z",
+      "vvDb": -6.906,
+      "vhDb": -14.6654,
+      "legacyState": "vegetation_dominated",
+      "state": "vegetation_dominated"
+    },
+    {
+      "sensedAt": "2026-08-17T00:00:00Z",
+      "vvDb": -8.4617,
+      "vhDb": -15.1569,
+      "legacyState": "ambiguous",
+      "state": "ambiguous"
+    },
+    {
+      "sensedAt": "2026-08-29T00:00:00Z",
+      "vvDb": -8.5869,
+      "vhDb": -16.1444,
+      "legacyState": "wet_compatible",
+      "state": "wet_compatible"
+    },
+    {
+      "sensedAt": "2026-09-10T00:00:00Z",
+      "vvDb": -11.1601,
+      "vhDb": -16.3581,
+      "legacyState": "wet_compatible",
+      "state": "wet_compatible"
+    },
+    {
+      "sensedAt": "2026-09-22T00:00:00Z",
+      "vvDb": -9.1482,
+      "vhDb": -14.5784,
+      "legacyState": "vegetation_dominated",
+      "state": "vegetation_dominated"
+    },
+    {
+      "sensedAt": "2026-10-04T00:00:00Z",
+      "vvDb": -12.5559,
+      "vhDb": -15.6761,
+      "legacyState": "unclassified",
+      "state": "unclassified"
+    },
+    {
+      "sensedAt": "2026-10-16T00:00:00Z",
+      "vvDb": -11.2813,
+      "vhDb": -17.6747,
+      "legacyState": "wet_compatible",
+      "state": "wet_compatible"
+    },
+    {
+      "sensedAt": "2026-10-28T00:00:00Z",
+      "vvDb": -11.4652,
+      "vhDb": -16.195,
+      "legacyState": "wet_compatible",
+      "state": "wet_compatible"
+    },
+    {
+      "sensedAt": "2026-11-09T00:00:00Z",
+      "vvDb": -10.3801,
+      "vhDb": -13.6357,
+      "legacyState": "unclassified",
+      "state": "unclassified"
+    },
+    {
+      "sensedAt": "2026-11-21T00:00:00Z",
+      "vvDb": -6.9029,
+      "vhDb": -12.7453,
+      "legacyState": "vegetation_dominated",
+      "state": "vegetation_dominated"
+    }
+  ],
+  "sentinel2_context": {
+    "interval_early": "2026-09-30/2026-10-05",
+    "ndvi_p50_early": 0.7532671093940735,
+    "ndmi_mean_early": 0.31205456579724944,
+    "interval_late": "2026-11-09/2026-11-14",
+    "ndvi_p50_late": 0.33777037262916565,
+    "ndmi_mean_late": 0.014595187838292785,
+    "interpretation": "Strong vegetation/index decline is a possible senescence/harvest confounder; no planting or harvest annotation exists in the report."
+  },
+  "expected": {
+    "dry_compatible_observation_count": 0,
+    "candidate_count": 0,
+    "signature_1": "UNCLASSIFIED_CHANGE_NOT_DRAINAGE",
+    "signature_3": "END_OF_SEASON_CONTEXT_AMBIGUOUS"
+  }
+}
