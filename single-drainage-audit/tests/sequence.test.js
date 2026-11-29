@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { acquisitionIntersectionProbability, screenDrainageSequences } from "../src/detection/sequence.js";
+import { acquisitionIntersectionProbability, acquisitionSamplingOpportunity, screenDrainageSequences } from "../src/detection/sequence.js";
 
 const obs = states => states.map(([day, state]) => ({
   acquiredAt: `2026-06-${String(day).padStart(2, "0")}T05:30:00Z`,
@@ -44,4 +44,25 @@ test("acquisition-intersection probability for regular 12-day revisit and 7-day 
 test("uncertain observation interrupts a dry-compatible run", () => {
   const result = screenDrainageSequences(obs([[1,"wet"],[7,"dry_compatible"],[10,"unclassified"],[14,"dry_compatible"],[20,"wet"]]));
   assert.equal(result.candidates[0].status, "interrupted_by_uncertain_observation");
+});
+
+test("sampling opportunity distinguishes one acquisition from two", () => {
+  const times = [1,13,25,7].sort((a,b)=>a-b).map(day => `2026-06-${String(day).padStart(2,"0")}T00:00:00Z`);
+  const seven = acquisitionSamplingOpportunity(times, 7);
+  const fourteen = acquisitionSamplingOpportunity(times, 14);
+  assert.ok(Math.abs(seven.probabilityAtLeastOneObservation - 7/12) < 1e-9);
+  assert.equal(seven.probabilityAtLeastTwoObservations, 0);
+  assert.equal(fourteen.probabilityAtLeastOneObservation, 1);
+  assert.ok(Math.abs(fourteen.probabilityAtLeastTwoObservations - 2/12) < 1e-9);
+});
+
+test("6-day revisit yields higher opportunity for a 7-day event than 12-day revisit", () => {
+  const sixDay = ["2026-06-01","2026-06-07","2026-06-13","2026-06-19"].map(d => d+"T00:00:00Z");
+  const twelveDay = ["2026-06-01","2026-06-13","2026-06-25","2026-07-07"].map(d => d+"T00:00:00Z");
+  const p6 = acquisitionSamplingOpportunity(sixDay,7);
+  const p12 = acquisitionSamplingOpportunity(twelveDay,7);
+  assert.equal(p6.probabilityAtLeastOneObservation,1);
+  assert.ok(Math.abs(p6.probabilityAtLeastTwoObservations - 1/6) < 1e-9);
+  assert.ok(Math.abs(p12.probabilityAtLeastOneObservation - 7/12) < 1e-9);
+  assert.equal(p12.probabilityAtLeastTwoObservations,0);
 });
