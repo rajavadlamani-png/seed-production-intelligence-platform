@@ -42,6 +42,7 @@ create index if not exists drainage_audit_runs_audit_run_idx
 
 alter table public.drainage_audit_runs enable row level security;
 revoke insert, update, delete, truncate, references, trigger on public.drainage_audit_runs from anon, authenticated;
+revoke update, delete, truncate, references, trigger on public.drainage_audit_runs from service_role;
 grant select on public.drainage_audit_runs to authenticated;
 grant select, insert on public.drainage_audit_runs to service_role;
 
