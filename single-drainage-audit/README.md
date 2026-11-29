@@ -33,3 +33,27 @@ This system is an evidence-screening and audit-support tool. It does not certify
 ## Deployment boundary
 
 No provider credentials, service-role keys, or personal secrets belong in this repository. Cloudflare secrets must be configured by the account owner. Production deployment is blocked until provider extraction provenance, security, test fixtures, and VVB-facing limitations are reviewed.
+
+## Browser intake
+
+Open `app/index.html` from a static web host. The app uses the Supabase Auth and REST endpoints directly with the project's publishable key; no service-role key is present in browser code. The authenticated user is checked against the configured administrator UID, and database/storage RLS independently enforces the same identity.
+
+The intake release:
+- accepts original `.kml` files up to 25 MB;
+- calculates SHA-256 in the browser;
+- parses Polygon/MultiPolygon rings and shows a preview;
+- uploads the original file unchanged to the private `audit-evidence` bucket;
+- creates an immutable boundary version;
+- uses the PostGIS trigger to validate topology and recompute area, bbox and vertex count;
+- labels administrative location as `UNABLE_TO_VERIFY` until an approved boundary source is configured.
+
+The browser-computed area is only a preview. The database's PostGIS geography area is authoritative for the stored geometry record.
+
+## Current owner actions
+
+Before using the intake app:
+1. Enable Supabase leaked-password protection.
+2. Confirm public sign-ups and anonymous sign-ins are disabled; email/password sign-in and email confirmation remain enabled.
+3. Deploy the static app to a known HTTPS origin and set that exact origin in the new Cloudflare Worker allowlist.
+4. Enter Copernicus credentials and the Supabase publishable key as Cloudflare Worker secrets.
+5. Do not upload operational KML until the user has confirmed that the field identifiers and administrative labels are genuine and not synthetic.
