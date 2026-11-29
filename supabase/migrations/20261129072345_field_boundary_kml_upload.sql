@@ -1,6 +1,60 @@
 -- Field-specific KML boundary upload, immutable version history, and tenant-scoped storage.
 -- Applied to the live Supabase project as migration version 20261129072345.
 
+-- Retain an imported KML polygon boundary as immutable, field-linked versions.
+-- This fills the live database's separate boundary-version model; the original
+-- baseline has public.field_boundaries but no public.field_boundary_versions table.
+create table if not exists public.field_boundary_versions (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete restrict,
+  field_id uuid not null,
+  version_no integer not null check (version_no > 0),
+  boundary extensions.geometry(Geometry, 4326),
+  gps_track extensions.geometry(Geometry, 4326),
+  measured_area numeric,
+  area_unit text not null check (area_unit in ('acre','hectare','square_meter')),
+  measurement_method text not null check (measurement_method in ('gps_walk','gps_points','satellite','manual_map','imported')),
+  gps_accuracy_m numeric,
+  measured_by uuid references auth.users(id) on delete set null,
+  measured_at timestamptz,
+  source_reference text,
+  created_at timestamptz not null default now(),
+  constraint field_boundary_versions_company_field_fkey
+    foreign key (company_id, field_id)
+    references public.fields(company_id, id) on delete restrict,
+  constraint field_boundary_versions_company_id_id_key unique (company_id, id),
+  constraint field_boundary_versions_company_id_field_id_version_no_key
+    unique (company_id, field_id, version_no)
+);
+
+create index if not exists field_boundary_versions_company_field_idx
+  on public.field_boundary_versions(company_id, field_id, version_no desc);
+
+alter table public.field_boundary_versions enable row level security;
+revoke all on public.field_boundary_versions from anon, authenticated;
+grant select, insert on public.field_boundary_versions to authenticated;
+
+drop policy if exists field_boundary_versions_select_member on public.field_boundary_versions;
+create policy field_boundary_versions_select_member
+on public.field_boundary_versions for select to authenticated
+using (exists (
+  select 1 from public.company_memberships m
+  where m.company_id = field_boundary_versions.company_id
+    and m.user_id = (select auth.uid())
+    and m.status = 'active'
+));
+
+drop policy if exists field_boundary_versions_insert_manager on public.field_boundary_versions;
+create policy field_boundary_versions_insert_manager
+on public.field_boundary_versions for insert to authenticated
+with check (
+  measured_by = (select auth.uid())
+  and private.has_company_role(
+    company_id,
+    array['company_admin','seed_production_manager','state_head','district_manager']
+  )
+);
+
 alter table public.field_boundary_versions
   add column if not exists source_file_path text,
   add column if not exists source_file_sha256 text,
