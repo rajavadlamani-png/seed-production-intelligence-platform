@@ -356,7 +356,7 @@ async function s1BackscatterLoadSaved(force = false) {
   const requestId = ++s1BackscatterState.loadRequestId;
   try {
     let query = supabaseClient.from("s1_backscatter_observations")
-      .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method")
+      .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method,source_metadata")
       .eq("company_id", activeCompanyId).in("field_record_id", ids)
       .gte("acquired_at", s1BackscatterState.from + "T00:00:00.000Z")
       .lte("acquired_at", s1BackscatterState.to + "T23:59:59.999Z")
@@ -793,10 +793,10 @@ async function s1AuditorBuildDocx(field,record,context) {
   push("The following rows reproduce the field-level records returned from the platform's s1_backscatter_observations table for the selected date range and filters. They are field-level median backscatter statistics, not the original full-resolution Sentinel-1 GRD raster pixels.");
   const rawRows=(field.rawRows||[]).map(r=>[
     r.acquisition_id,r.acquired_at,r.relative_orbit,r.orbit_direction,
-    r.vv_db,r.vh_db,r.vv_minus_vh_db,r.pixel_count,r.buffer_m,
-    String(r.center_lat??"")+" / "+String(r.center_lon??""),r.center_method
+    r.vv_db,r.vh_db,r.vv_minus_vh_db,r.pixel_count,
+    Array.isArray(r.source_metadata?.product_names)?r.source_metadata.product_names.join(" | "):(r.source_metadata?.product_name||"Not retained in this observation")
   ]);
-  if(rawRows.length)children.push(s1AuditorTable(["Acquisition ID","Acquired at (UTC)","Relative orbit","Pass","VV dB","VH dB","VV−VH dB","Valid pixels","Buffer m","Centre lat / lon","Centre method"],rawRows));
+  if(rawRows.length)children.push(s1AuditorTable(["Acquisition ID","Acquired at (UTC)","Relative orbit","Pass","VV dB","VH dB","VV−VH dB","Valid pixels","Catalogue product name"],rawRows));
   else push("No extracted observation rows are available for this field in the selected period.");
   children.push(s1AuditorHeading("6. Reference bands and classification rule"));
   children.push(s1AuditorTable(["Reference label","VV range (dB)","VH range (dB)"],s1BackscatterReferenceBands().map(b=>[b.label,b.vv[0]+" to "+b.vv[1],b.vh[0]+" to "+b.vh[1]])));
@@ -812,7 +812,7 @@ async function s1AuditorBuildDocx(field,record,context) {
     ["Satellite source","Copernicus Sentinel-1 GRD, IW, dual-polarisation VV/VH"],
     ["Configured processing chain","GAMMA0 terrain-corrected; orthorectified using Copernicus DEM 30 m"],
     ["Field statistic","Median of valid pixels within the configured circular buffer"],
-    ["Configured processing version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-DB-1.0"],
+    ["Configured processing version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-DB-1.0"],["Observation-data SHA-256",context.observationHash||"Not available"],
     ["Database source","public.s1_backscatter_observations (company-scoped query; authenticated workspace)"],
     ["Buffer radius",field.bufferM+" m"],
     ["Acquisition date range",context.from+" to "+context.to],
@@ -889,7 +889,7 @@ async function s1BackscatterGenerateSingleAuditorReport() {
   setStatus("Retrieving saved Sentinel-1 observations for "+record.fieldNo+"…");
   try{
     let q=supabaseClient.from("s1_backscatter_observations")
-      .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method")
+      .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method,source_metadata")
       .eq("company_id",activeCompanyId).eq("field_record_id",id)
       .gte("acquired_at",from+"T00:00:00.000Z").lte("acquired_at",to+"T23:59:59.999Z")
       .eq("buffer_m",bufferM).order("acquired_at",{ascending:true});
@@ -914,6 +914,7 @@ async function s1BackscatterGenerateSingleAuditorReport() {
     const meta=chosen?.[1]?.[0]||rawRows[0]||{};
     const field={fieldId:String(record.id),fieldNo:record.fieldNo,bufferM,center:{latitude:meta.center_lat===null||meta.center_lat===undefined?null:Number(meta.center_lat),longitude:meta.center_lon===null||meta.center_lon===undefined?null:Number(meta.center_lon),method:meta.center_method||"No saved observation centre"},observations,rawRows};
     const context={from,to,bufferM,relativeOrbit:orbitText,orbitDirection:direction,annotations:annotationRows||[],generatedAt:new Date().toISOString()};
+    context.observationHash=await s1PdfObservationHash(field);
     setStatus("Preparing Word report for "+record.fieldNo+"…");
     const blob=await s1AuditorBuildDocx(field,record,context);
     s1BackscatterDownload("SageHarvest_dMRV_Sentinel1_"+s1AuditorFieldLabel(record)+"_"+from+"_to_"+to+".docx",blob);
@@ -947,7 +948,7 @@ async function s1BackscatterGenerateAuditorReports() {
       let offset=0;
       while(true){
         let q=supabaseClient.from("s1_backscatter_observations")
-          .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method")
+          .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method,source_metadata")
           .eq("company_id",activeCompanyId).in("field_record_id",batch)
           .gte("acquired_at",from+"T00:00:00.000Z").lte("acquired_at",to+"T23:59:59.999Z")
           .eq("buffer_m",bufferM).order("acquired_at",{ascending:true}).range(offset,offset+999);
