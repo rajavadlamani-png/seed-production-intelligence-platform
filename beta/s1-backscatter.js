@@ -313,7 +313,7 @@ function s1BackscatterExportCsv() {
     field_no: f.fieldNo, acquired_at: o.acquiredAt, relative_orbit: o.relativeOrbit,
     orbit_direction: o.orbitDirection, vv_db: o.vvDb, vh_db: o.vhDb,
     vv_minus_vh_db: o.vvMinusVhDb, pixel_count: o.pixelCount,
-    buffer_m: s1BackscatterState.result.bufferM,
+    buffer_m: 0, footprint_method: "full_kml_polygon",
     center_lat: f.center?.latitude, center_lon: f.center?.longitude,
     center_method: f.center?.method
   })));
@@ -383,10 +383,22 @@ async function s1BackscatterLoadSaved(force = false) {
       });
       const pair = [...pairs.values()].sort((a,b)=>b.rows.length-a.rows.length || a.orbit-b.orbit)[0];
       if (!pair) return;
+      const sourceMeta = pair.rows[0].source_metadata || {};
       fields.push({
         fieldId, fieldNo: pair.rows[0].field_no, orbit: pair.orbit, orbitDirection: pair.direction,
         center: { latitude: Number(pair.rows[0].center_lat), longitude: Number(pair.rows[0].center_lon), method: pair.rows[0].center_method },
-        bufferM: Number(pair.rows[0].buffer_m),
+        bufferM: 0,
+        boundaryGeoJSON: sourceMeta.boundary_geojson || null,
+        boundary: {
+          boundaryVersionId: sourceMeta.boundary_version_id,
+          fieldCode: sourceMeta.field_code,
+          sourceReference: sourceMeta.source_reference,
+          geometryType: sourceMeta.geometry_type,
+          geometrySrid: sourceMeta.geometry_srid,
+          areaM2: sourceMeta.geometry_area_m2,
+          vertexCount: sourceMeta.geometry_vertex_count
+        },
+        rawRows: pair.rows,
         observations: pair.rows.map(row => ({
           acquisitionId: row.acquisition_id, date: String(row.acquired_at).slice(0,10), acquiredAt: row.acquired_at,
           relativeOrbit: Number(row.relative_orbit), orbitDirection: row.orbit_direction,
@@ -931,7 +943,8 @@ async function s1BackscatterGenerateSingleAuditorReport() {
     rawRows.forEach(r=>{const k=r.relative_orbit+"|"+r.orbit_direction,a=pairs.get(k)||[];a.push(r);pairs.set(k,a);});
     const chosen=[...pairs.entries()].sort((a,b)=>b[1].length-a[1].length)[0];
     const meta=chosen?.[1]?.[0]||rawRows[0]||{};
-    const field={fieldId:String(record.id),fieldNo:record.fieldNo,bufferM,center:{latitude:meta.center_lat===null||meta.center_lat===undefined?null:Number(meta.center_lat),longitude:meta.center_lon===null||meta.center_lon===undefined?null:Number(meta.center_lon),method:meta.center_method||"No saved observation centre"},observations,rawRows};
+    const sourceMeta=meta.source_metadata||{};
+    const field={fieldId:String(record.id),fieldNo:record.fieldNo,bufferM:0,center:{latitude:meta.center_lat===null||meta.center_lat===undefined?null:Number(meta.center_lat),longitude:meta.center_lon===null||meta.center_lon===undefined?null:Number(meta.center_lon),method:meta.center_method||"No saved observation reference"},boundaryGeoJSON:sourceMeta.boundary_geojson||null,boundary:{boundaryVersionId:sourceMeta.boundary_version_id,fieldCode:sourceMeta.field_code,sourceReference:sourceMeta.source_reference,geometryType:sourceMeta.geometry_type,geometrySrid:sourceMeta.geometry_srid,areaM2:sourceMeta.geometry_area_m2,vertexCount:sourceMeta.geometry_vertex_count},observations,rawRows};
     const context={from,to,bufferM,relativeOrbit:orbitText,orbitDirection:direction,annotations:annotationRows||[],generatedAt:new Date().toISOString()};
     context.observationHash=await s1PdfObservationHash(field);
     setStatus("Preparing Word report for "+record.fieldNo+"…");
@@ -1007,9 +1020,12 @@ async function s1BackscatterGenerateAuditorReports() {
       rawRows.forEach(r=>{const k=r.relative_orbit+"|"+r.orbit_direction,a=pairs.get(k)||[];a.push(r);pairs.set(k,a);});
       const chosen=[...pairs.entries()].sort((a,b)=>b[1].length-a[1].length)[0];
       const meta=chosen?.[1]?.[0]||rawRows[0]||{};
+      const sourceMeta=meta.source_metadata||{};
       const field={
-        fieldId:String(record.id),fieldNo:record.fieldNo,bufferM,
-        center:{latitude:meta.center_lat===null?null:Number(meta.center_lat),longitude:meta.center_lon===null?null:Number(meta.center_lon),method:meta.center_method||"No saved observation centre"},
+        fieldId:String(record.id),fieldNo:record.fieldNo,bufferM:0,
+        center:{latitude:meta.center_lat===null?null:Number(meta.center_lat),longitude:meta.center_lon===null?null:Number(meta.center_lon),method:meta.center_method||"No saved observation reference"},
+        boundaryGeoJSON:sourceMeta.boundary_geojson||null,
+        boundary:{boundaryVersionId:sourceMeta.boundary_version_id,fieldCode:sourceMeta.field_code,sourceReference:sourceMeta.source_reference,geometryType:sourceMeta.geometry_type,geometrySrid:sourceMeta.geometry_srid,areaM2:sourceMeta.geometry_area_m2,vertexCount:sourceMeta.geometry_vertex_count},
         observations,rawRows
       };
       setStatus("Building Word report "+(completed+1)+" of "+fields.length+" · "+record.fieldNo+"…");
