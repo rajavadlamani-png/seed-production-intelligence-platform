@@ -280,6 +280,43 @@ async function saveBetaRecord(record){
   record.id=data.id;record.seasonKey=data.season_key;record.fieldNo=data.field_no;
   return record;
 }
+async function syncLiveGrowerMasterFromBetaRecord(record){
+  if(!supabaseClient||!activeCompanyId)throw new Error('Sign in to the company workspace before syncing the Live Grower Master.');
+  const fieldNo=String(record?.fieldNo||'').trim();
+  if(!fieldNo)return {synced:false,reason:'The seasonal field number is missing.'};
+  const {data:field,error:fieldLookupError}=await supabaseClient
+    .from('fields')
+    .select('id,grower_id')
+    .eq('company_id',activeCompanyId)
+    .eq('field_code',fieldNo)
+    .maybeSingle();
+  if(fieldLookupError)throw fieldLookupError;
+  if(!field)return {synced:false,reason:'No linked Live Grower Master field was found for '+fieldNo+'.'};
+  const growerName=String(record.name||'').trim();
+  if(!growerName)throw new Error('Grower name cannot be blank.');
+  const now=new Date().toISOString();
+  const {data:grower,error:growerError}=await supabaseClient
+    .from('growers')
+    .update({display_name:growerName,updated_at:now})
+    .eq('company_id',activeCompanyId)
+    .eq('id',field.grower_id)
+    .select('id')
+    .single();
+  if(growerError)throw growerError;
+  if(!grower)throw new Error('The linked grower name was not updated in the Live Grower Master.');
+  const assignedArea=record.assignedAcres==null||String(record.assignedAcres).trim()===''?null:Number(record.assignedAcres);
+  if(assignedArea!==null&&(!Number.isFinite(assignedArea)||assignedArea<0))throw new Error('Assigned area must be zero or a positive number.');
+  const {data:updatedField,error:fieldUpdateError}=await supabaseClient
+    .from('fields')
+    .update({declared_area:assignedArea,declared_area_unit:'acre',updated_at:now})
+    .eq('company_id',activeCompanyId)
+    .eq('id',field.id)
+    .select('id')
+    .single();
+  if(fieldUpdateError)throw fieldUpdateError;
+  if(!updatedField)throw new Error('The linked field area was not updated in the Live Grower Master.');
+  return {synced:true};
+}
 async function saveBetaRecords(batch){
   if(!supabaseClient||!activeUser||!activeCompanyId)throw new Error('Sign in to a company account before saving.');
   const rows=batch.map(record=>({company_id:activeCompanyId,season_key:String(record.seasonKey||'Kharif 2026'),field_no:String(record.fieldNo||'').trim(),record_data:betaRecordData(record),updated_by:activeUser.id,updated_at:new Date().toISOString()}));
@@ -422,8 +459,21 @@ function editMasterRecord(id){
       button.disabled=true;button.textContent='Saving…';status.textContent='Saving changes to the company database…';
       try{
         await saveBetaRecord(liveRecord);
+        let liveMasterSyncMessage='';
+        try{
+          const syncResult=await syncLiveGrowerMasterFromBetaRecord(liveRecord);
+          if(syncResult.synced){
+            await loadLiveFieldRegistry();
+          }else{
+            liveMasterSyncMessage=' Seasonal record saved, but Live Grower Master was not linked: '+syncResult.reason;
+          }
+        }catch(syncError){
+          console.error('Live Grower Master sync failed after seasonal record save.',syncError);
+          liveMasterSyncMessage=' Seasonal record saved, but Live Grower Master sync needs attention: '+(syncError?.message||'Unknown sync error');
+        }
         await loadBetaRecords();
-        dialog.close();render();notify('Grower and field details saved to Supabase.');
+        dialog.close();render();
+        notify(liveMasterSyncMessage?'Beta record saved.'+liveMasterSyncMessage:'Grower details saved to Beta and synchronized to the Live Grower Master.');
       }catch(error){
         Object.assign(liveRecord,original);
         status.textContent='Save failed. No success was recorded: '+(error?.message||'Unknown database error');
@@ -514,7 +564,7 @@ function productionManagerOverview(list){
 function identityWelcomeMarkup(){if(!activeProfile||role==='officer')return '';return `<section class="panel identity-welcome"><p class="eyebrow">SEEDWORKS · PERSONAL WORKSPACE</p><h1>Welcome, ${escape(activeProfile.name)}</h1><p>${escape(activeProfile.title)} · ${activeProfile.role==='territory'?escape(activeProfile.territory)+' territory':'Production planning'}</p></section>`}
 function overview(list){if(role==='territory')return identityWelcomeMarkup()+territoryManagerOverview(list);if(role==='officer')return fieldOfficerOverview(list);if(role==='manager')return identityWelcomeMarkup()+productionManagerOverview(list);return `${identityWelcomeMarkup()}<div class="page-heading"><div><p class="eyebrow">KHARIF 2026 · AGGREGATOR SCOPE</p><h1>Aggregator overview</h1><p class="muted">Explore assigned farmer records and handoff status.</p></div><button class="primary" data-go="fields">Explore farmer roster →</button></div>${metrics(list)}<div class="demo-columns"><article class="panel"><div class="panel-head"><div><h2>Field activity</h2><p class="muted">Records visible in this workflow view</p></div><button class="text-button" data-go="fields">Open roster →</button></div>${table(list.slice(0,5))}</article><article class="panel"><h2>Try the workflows</h2><p class="muted">Updates are saved to the shared company database.</p><div class="try-list"><button data-go="fields"><b>1</b><span><strong>Review farmer assignments</strong><small>Filter the shared records by workflow assignment.</small></span>→</button><button data-go="inspections"><b>2</b><span><strong>Update an inspection</strong><small>Choose crop stage, status and an observation.</small></span>→</button><button data-go="production"><b>3</b><span><strong>Review SAP lot status</strong><small>SAP connection is not enabled for this beta.</small></span>→</button></div></article></div>${cropHealthDashboard(list)}<footer>Company beta · shared records</footer>`}
 function masterUploadPanel(){return `<section class="panel master-upload-panel"><div class="panel-head"><div><p class="eyebrow">BETA WORKFLOW · SEASONAL ONBOARDING</p><h2>Import seasonal workflow records</h2><p class="muted">Import and allocate records used by the Beta inspection and production workflow. This does not create or update production Grower Master fields.</p></div><span class="status-chip planned">COMPANY BETA</span></div><div class="master-upload-warning"><b>Separate from the production Grower Master.</b><span>Confirmed rows are written to the Beta workflow table (beta_field_records), not public.fields. Use the live Grower Master integration above for authoritative field records. Bank-account columns are ignored and never stored.</span></div><div class="master-upload-actions"><a class="outline" href="#" id="downloadMasterTemplate">Download Excel template (.csv)</a><label class="outline master-file-picker">Choose Excel or CSV file<input id="masterFile" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"></label></div><div class="master-default-assignments"><label>Default Territory Manager<select id="defaultTerritory"><option>TM-01</option><option>TM-02</option></select></label><label>Default Field Officer<select id="defaultFieldOfficer"><option>FA-01</option><option>FA-02</option></select></label></div><p class="master-template-hint">Columns include farmer/mobile/location, crop/hybrid, seasonal field number, assigned acres, Territory Manager, Field Officer, aggregator, and optional M-1/M-2/M-3/female parent seed IDs and lot numbers. A bank-account column may be present but is ignored. Assignment columns take priority over the defaults.</p><div id="masterImportStatus" class="master-import-status" role="status" aria-live="polite">Select a workbook to validate before saving rows to the shared company database.</div></section>`}
-function roster(list){return `<div class="page-heading"><div><p class="eyebrow">ONBOARDING & ASSIGNMENTS</p><h1>Farmer & field roster</h1><p class="muted">The live Grower Master above is the authoritative field register. Beta workflow records below support seasonal inspections and production tracking.</p></div><button class="primary" id="reloadSamples">↻ Refresh records</button></div><div id="liveFieldRegistryMount">${renderLiveFieldRegistry()}</div>${role==='manager'?masterUploadPanel():''}<div class="beta-workflow-records-heading"><p class="eyebrow">BETA WORKFLOW DATA · SEPARATE FROM GROWER MASTER</p><h2>Seasonal workflow records</h2><p class="muted">These records support the Beta inspection and production workflow. KML boundaries are registered only against the live Grower Master fields above.</p></div>${metrics(list)}<article class="panel"><div class="panel-head"><div><h2>${list.length} Beta workflow records in this role view</h2><p class="muted">Each row shows the Field Officer and Territory Manager assignment.</p></div><span class="status-chip planned">COMPANY BETA</span></div>${table(list)}</article><footer>Role filters are workflow views only. Active company members share access to all beta records.</footer>`}
+function roster(list){return `<div class="page-heading"><div><p class="eyebrow">ONBOARDING & ASSIGNMENTS</p><h1>Farmer & field roster</h1><p class="muted">The live Grower Master above is the authoritative field register. Beta workflow records below support seasonal inspections and production tracking.</p></div><button class="primary" id="reloadSamples">↻ Refresh records</button></div><div id="liveFieldRegistryMount">${renderLiveFieldRegistry()}</div>${role==='manager'?masterUploadPanel():''}<div class="beta-workflow-records-heading"><p class="eyebrow">BETA WORKFLOW DATA · SEPARATE FROM GROWER MASTER</p><h2>Seasonal workflow records</h2><p class="muted">These records support the Beta inspection and production workflow. Use Edit master to update the linked grower name and declared area in the Live Grower Master. KML boundaries are registered only against the live Grower Master fields above.</p></div>${metrics(list)}<article class="panel"><div class="panel-head"><div><h2>${list.length} Beta workflow records in this role view</h2><p class="muted">Each row shows the Field Officer and Territory Manager assignment.</p></div><span class="status-chip planned">COMPANY BETA</span></div>${table(list)}</article><footer>Role filters are workflow views only. Active company members share access to all beta records.</footer>`}
 function normalizedHeader(value){return String(value||'').trim().toLowerCase().replace(/[^a-z0-9]/g,'')}
 function pickCell(row,...names){const wanted=new Set(names.map(normalizedHeader));for(const [key,value] of Object.entries(row))if(wanted.has(normalizedHeader(key)))return String(value??'').trim();return ''}
 function validateMasterRows(rows){const existing=new Set(records.map(r=>String(r.fieldNo).toLowerCase())),seen=new Set(),valid=[],errors=[];const defaultTm=document.getElementById('defaultTerritory')?.value||'TM-01',defaultFo=document.getElementById('defaultFieldOfficer')?.value||'FA-01';
