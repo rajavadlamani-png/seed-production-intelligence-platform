@@ -43,7 +43,21 @@ create index if not exists drainage_audit_runs_audit_run_idx
 alter table public.drainage_audit_runs enable row level security;
 revoke insert, update, delete, truncate, references, trigger on public.drainage_audit_runs from anon, authenticated;
 grant select on public.drainage_audit_runs to authenticated;
-grant all on public.drainage_audit_runs to service_role;
+grant select, insert on public.drainage_audit_runs to service_role;
+
+create or replace function public.reject_drainage_audit_run_mutation()
+returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $
+begin
+  raise exception 'drainage_audit_runs evidence snapshots are append-only';
+end;
+$;
+revoke all on function public.reject_drainage_audit_run_mutation() from public, anon, authenticated;
+create trigger drainage_audit_runs_append_only
+before update or delete on public.drainage_audit_runs
+for each row execute function public.reject_drainage_audit_run_mutation();
 
 drop policy if exists drainage_audit_runs_member_select on public.drainage_audit_runs;
 create policy drainage_audit_runs_member_select
