@@ -114,7 +114,7 @@
     const sentinel2Rows = [["Field No","Acquisition date","NDVI mean","NDVI P50","NDMI mean","NDMI P50","NDRE mean","NDRE P50","EVI mean","EVI P50","SAVI mean","SAVI P50","Sample pixels","No-data pixels","Spatial scope"]];
     const metadata = [
       ["Item", "Value"],
-      ["Report type", "Drainage Audit — Sentinel-1 and Sentinel-2 contextual screening evidence"],
+      ["Report type", "Drainage Audit — Sentinel-1 and Sentinel-2 full-KML polygon screening evidence"],
       ["Extraction mode", "Fresh request; results held in browser memory for this session"],
       ["Persistence", "Observation rows are not written to the application database by this workflow"],
       ["Date range", String(from) + " to " + String(to)],
