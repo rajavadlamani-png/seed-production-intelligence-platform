@@ -136,6 +136,14 @@ BEGIN
   IF NOT has_table_privilege('service_role','public.drainage_audit_runs','INSERT') THEN
     RAISE EXCEPTION 'The trusted audit Edge Function must be able to retain evidence snapshots';
   END IF;
+  IF has_table_privilege('service_role','public.drainage_audit_runs','UPDATE')
+     OR has_table_privilege('service_role','public.drainage_audit_runs','DELETE')
+     OR has_table_privilege('service_role','public.drainage_audit_runs','TRUNCATE') THEN
+    RAISE EXCEPTION 'The audit service role must not update, delete or truncate evidence snapshots';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='drainage_audit_runs_append_only' AND NOT tgisinternal) THEN
+    RAISE EXCEPTION 'Append-only audit evidence trigger is missing';
+  END IF;
 END $;
 
 -- Confirm the actual Supabase Auth function resolves JWT claims in the local stack.
