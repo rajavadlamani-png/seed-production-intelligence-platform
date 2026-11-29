@@ -55,15 +55,16 @@ export function acquisitionIntersectionProbability(acquisitionTimes, durationDay
 
   const times = [...new Set(acquisitionTimes.map(validDate))].sort((a, b) => a - b);
   if (times.length < 2) return null;
-  const start = times[0];
-  const end = times[times.length - 1];
-  const latestStart = end - durationDays * DAY_MS;
-  const denominator = latestStart - start;
+  const first = times[0];
+  const last = times[times.length - 1];
+  const start = first - durationDays * DAY_MS;
+  const end = last - durationDays * DAY_MS;
+  const denominator = end - start;
   if (denominator <= 0) return null;
 
   const windows = mergeIntervals(times.map(t => [
     Math.max(start, t - durationDays * DAY_MS),
-    Math.min(latestStart, t)
+    Math.min(end, t)
   ]));
   const covered = windows.reduce((sum, [a, b]) => sum + (b - a), 0);
   return Math.max(0, Math.min(1, covered / denominator));
@@ -127,6 +128,9 @@ export function screenDrainageSequences(observations, options = {}) {
     const minimumObservedDays = Math.max(0, daysBetween(firstDry.acquiredAt, lastDry.acquiredAt));
     const nextWet = rows[j] ?? null;
     const endOfCycle = !nextWet && options.cropCycleEnd === true;
+    if (endOfCycle && !options.cropCycleEndAt) {
+      throw new Error("cropCycleEndAt is required when cropCycleEnd is true");
+    }
     const maximumPossibleDays = nextWet
       ? Math.max(0, daysBetween(rows[i].acquiredAt, nextWet.acquiredAt))
       : endOfCycle
