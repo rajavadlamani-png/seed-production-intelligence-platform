@@ -106,7 +106,7 @@ function renderLiveFieldRegistry(){
     '<p class="live-kml-footnote">KML uploads are limited to 10 MB. Existing boundary versions are preserved; a new upload creates the next version.</p></section>';
 }
 function parseKmlRing(coordinatesNode){
-  if(!coordinatesNode)throw new Error('A polygon ring has no coordinates.');
+  if(!coordinatesNode)throw new Error('A KML polygon ring is missing its coordinates.');
   const tuples=String(coordinatesNode.textContent||'').trim().split(/\s+/).filter(Boolean);
   const ring=tuples.map(tuple=>{
     const values=tuple.split(',');
@@ -118,15 +118,31 @@ function parseKmlRing(coordinatesNode){
   if(ring.length<3)throw new Error('Each KML polygon ring must contain at least three vertices.');
   const first=ring[0],last=ring[ring.length-1];
   if(first[0]!==last[0]||first[1]!==last[1])ring.push([...first]);
+  const distinctVertices=new Set(ring.slice(0,-1).map(point=>point.join(',')));
+  if(distinctVertices.size<3)throw new Error('Each KML polygon ring must contain at least three distinct vertices.');
   if(ring.length<4)throw new Error('Each KML polygon ring must be closed and contain at least four coordinate pairs.');
   return ring;
 }
 function parseKmlGeometry(xmlText){
   const documentXml=new DOMParser().parseFromString(xmlText,'application/xml');
   if(documentXml.getElementsByTagName('parsererror').length)throw new Error('The selected file is not valid XML/KML.');
-  const polygonNodes=[...documentXml.getElementsByTagNameNS('*','Polygon')];
-  if(!polygonNodes.length)throw new Error('No KML Polygon boundary was found in this file.');
-  const polygons=polygonNodes.map(polygon=>{
+
+  // A KML file may contain several Placemarks. Only polygons within one
+  // Placemark are treated as parts of a single field boundary. Separate
+  // polygon Placemarks are ambiguous and must be uploaded field-by-field.
+  const placemarks=[...documentXml.getElementsByTagNameNS('*','Placemark')];
+  const polygonFeatures=placemarks
+    .map(placemark=>[...placemark.getElementsByTagNameNS('*','Polygon')])
+    .filter(polygons=>polygons.length>0);
+  if(!polygonFeatures.length){
+    if(documentXml.getElementsByTagNameNS('*','Polygon').length)
+      throw new Error('KML polygons must be contained in a Placemark. Export the field boundary as a KML Placemark and try again.');
+    throw new Error('No KML Polygon boundary was found in this file.');
+  }
+  if(polygonFeatures.length>1)
+    throw new Error('This KML contains multiple separate polygon features. Upload one field boundary per field, or combine the parts of one field into a single KML MultiGeometry.');
+
+  const polygons=polygonFeatures[0].map(polygon=>{
     const outer=polygon.getElementsByTagNameNS('*','outerBoundaryIs')[0];
     if(!outer)throw new Error('A KML polygon is missing its outer boundary.');
     const outerRing=parseKmlRing(outer.getElementsByTagNameNS('*','coordinates')[0]);
@@ -135,9 +151,10 @@ function parseKmlGeometry(xmlText){
     for(const inner of innerNodes)rings.push(parseKmlRing(inner.getElementsByTagNameNS('*','coordinates')[0]));
     return rings;
   });
-  return polygons.length===1
-    ? {type:'Polygon',coordinates:polygons[0]}
-    : {type:'MultiPolygon',coordinates:polygons};
+
+  // The database boundary column is MultiPolygon. Always emit that GeoJSON
+  // type, including when the source KML contains exactly one Polygon.
+  return {type:'MultiPolygon',coordinates:polygons};
 }
 async function sha256File(file){
   const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
