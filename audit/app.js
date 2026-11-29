@@ -646,6 +646,7 @@ function initializeAuditWorkflow() {
 }
 
 async function loadWorkspaceData() {
+  initializeAuditWorkflow();
   await Promise.all([loadProjects(), loadRegisteredFields(), loadAuditFieldOptions()]);
 }
 
