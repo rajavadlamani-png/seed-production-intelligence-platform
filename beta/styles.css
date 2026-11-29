@@ -1068,3 +1068,6 @@ body.seedworks-field-app [data-company-choice="sageharvest"]{display:none!import
 .live-kml-status.error,.live-kml-error{color:#a33c32}
 .live-kml-footnote{margin:12px 0 0;color:var(--muted);font-size:10px;line-height:1.5}
 @media(max-width:760px){.live-field-panel{padding:14px}.live-kml-actions{align-items:flex-start;flex-direction:column}}
+
+
+.beta-workflow-records-heading{margin:24px 0 12px;padding:15px 17px;border-left:3px solid #b68b35;background:#f8f8f2;border-radius:0 10px 10px 0}.beta-workflow-records-heading .eyebrow{margin:0 0 5px;color:#80652e;font-size:9px;font-weight:800;letter-spacing:.08em}.beta-workflow-records-heading h2{margin:0;color:var(--ink);font-size:17px}.beta-workflow-records-heading p:last-child{margin:6px 0 0;font-size:11px;line-height:1.5}
