@@ -27,7 +27,7 @@ The project reported 18 pre-existing migrations. One additional migration was th
 - 20261129102933 enforce_model_validation_status_for_audit_runs
 - 20261129102956 extend_exports_for_vvb_evidence_packages
 - 20261129103123 index_model_and_project_methodology_foreign_keys
-- 20261129170000 create_audit_field_boundary_ingestion_rpc
+- 20261129105717 create_audit_field_boundary_ingestion_rpc
 
 Note: the tool reported 18 entries in its migration history; the list above contains the observed names and versions. Re-check the list before any migration operation.
 
