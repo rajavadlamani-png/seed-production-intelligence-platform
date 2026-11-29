@@ -52,10 +52,16 @@ P5D is a five-day aggregation interval, not a sensing timestamp. If the provider
 
 CHIRPS v3 Final is the proposed primary historical gridded rainfall context source:
 - 0.05-degree grid over land
-- final product produced monthly, typically in the third week of the following month
-- CC BY 4.0; attribution required
+- CHIRPS is fundamentally a pentad and monthly product; those are the preferred time supports for the audit.
+- CHIRPS v3 Final is produced monthly, typically in the third week of the following month.
+- CC BY 4.0; attribution required.
 
-CHIRPS v3 Preliminary is available sooner after each pentad but must be identified as preliminary. GPM IMERG Final may be used as a comparison source; its grid is approximately 0.1 degree and its final research product has latency.
+**Important temporal qualification:** the CHC describes daily CHIRPS v3 files as derived from pentad totals. The `rnl` daily series partitions pentadal totals using ERA5 daily precipitation ratios; the `sat` series uses NASA IMERG Late V07 ratios. CHC cautions that daily date labels do not represent a uniform local-day observation window across all contributing station datasets. Therefore:
+- use pentad totals as the primary rainfall context for 7–14-day screening;
+- if daily CHIRPS is displayed, label the product type (`rnl` or `sat`), the disaggregation source and its derived status;
+- never count daily CHIRPS rnl/sat values as independent station observations or independent corroboration.
+
+CHIRPS v3 Preliminary is available two days after each pentad end and must be identified as preliminary; Final is preferable for retrospective audit work. GPM IMERG Final may be used as a comparison source; its grid is approximately 0.1 degree and its final research product has latency.
 
 Neither gridded rainfall product is field-gauge evidence. Rainfall is contextual and cannot prove inundation or drainage.
 
