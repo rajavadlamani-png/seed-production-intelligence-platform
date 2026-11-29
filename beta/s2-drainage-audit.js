@@ -132,10 +132,10 @@
     if (window.s2DrainageAuditState.loading) return;
     // s1BackscatterState is declared with top-level `let` in beta/s1-backscatter.js;
     // it is a global lexical binding, not a property on window.
-    const state = typeof s1BackscatterState !== "undefined" ? s1BackscatterState : null;
+    const state = window.s1BackscatterState || (typeof s1BackscatterState !== "undefined" ? s1BackscatterState : null);
     const selectedId = state?.selectedIds?.[0];
     const field = state?.result?.fields?.find(f => String(f.fieldId) === String(selectedId));
-    if (!field) { status("Run Sentinel-1 extraction and select a field before requesting Sentinel-2 indices.", true); return; }
+    if (!field) { status("Sentinel-1 results for the selected field are not ready yet. Run Sentinel-1 once; Sentinel-2 will then load automatically.", true); return; }
     let geometry, bbox;
     try {
       geometry = geometryCoordinates(field.boundaryGeoJSON);
@@ -211,11 +211,15 @@
   if (typeof originalMarkup === "function") {
     window.s1BackscatterPanelMarkup = function () {
       let html = originalMarkup();
-      const controls = '<div class="s1-s2-evidence-control"><button type="button" class="outline" id="s2Load">Run Sentinel-2 indices →</button><p id="s2DrainageStatus" class="muted" aria-live="polite">Uses the same Sentinel-2 Worker request, full imported KML polygon, date range and five-day aggregation as Field Application View.</p><div id="s2DrainageOutput"></div></div>';
+      const controls = '<div class="s1-s2-evidence-control"><button type="button" class="outline" id="s2Load">Refresh Sentinel-2 indices</button><p id="s2DrainageStatus" class="muted" aria-live="polite">Sentinel-2 will run automatically after Sentinel-1 completes for the selected field. Both evidence sets use the selected date range and the authoritative imported KML polygon.</p><div id="s2DrainageOutput"></div></div>';
       html = html.replace(/(<button[^>]*id="s1Run"[^>]*>[\s\S]*?<\/button>)/, '$1' + controls);
       return html;
     };
   }
+  window.addEventListener("s1-backscatter-result-ready", () => {
+    const state = window.s1BackscatterState || (typeof s1BackscatterState !== "undefined" ? s1BackscatterState : null);
+    if (state?.selectedIds?.[0] && state?.result?.fields?.some(f => String(f.fieldId) === String(state.selectedIds[0]))) load();
+  });
   document.addEventListener("click", event => {
     if (event.target?.closest?.("#s2Load")) load();
   });
