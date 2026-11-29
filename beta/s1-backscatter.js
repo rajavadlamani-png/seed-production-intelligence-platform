@@ -46,7 +46,7 @@ function s1BackscatterEnsureDefaults(fields) {
 function s1BackscatterFieldMarkup(fields) {
   return fields.map(field => {
     const id = String(field.id), checked = s1BackscatterState.selectedIds.includes(id);
-    return '<label class="s1-field-choice"><input type="checkbox" data-s1-field="' + s1BackscatterEscape(id) + '" ' + (checked ? "checked" : "") + '><span><b>' + s1BackscatterEscape(field.fieldNo) + '</b><small>' + "Imported KML boundary required" + '</small></span></label>';
+    return '<label class="s1-field-choice"><input type="checkbox" data-s1-field="' + s1BackscatterEscape(id) + '" ' + (checked ? "checked" : "") + '><span><b>' + s1BackscatterEscape(field.fieldNo) + '</b><small>' + "GPS boundary saved · KML validation occurs during extraction" + '</small></span></label>';
   }).join("");
 }
 function s1BackscatterReferenceBands() {
@@ -1103,7 +1103,18 @@ function bindS1BackscatterPanel() {
       s1BackscatterState.savedKey = s1BackscatterCurrentKey();
       await s1BackscatterLoadAnnotations();
     } catch (error) {
-      s1BackscatterState.error = error?.message || "Could not generate the Sentinel-1 backscatter trend.";
+      let detail = "";
+      const response = error?.context;
+      if (response && typeof response.clone === "function") {
+        try {
+          const payload = await response.clone().json();
+          const fieldErrors = Array.isArray(payload?.details)
+            ? payload.details.map(item => [item.fieldNo, item.error].filter(Boolean).join(": ")).join(" | ")
+            : "";
+          detail = fieldErrors || payload?.error || "";
+        } catch (_) { /* retain the original client error if the response is not JSON */ }
+      }
+      s1BackscatterState.error = detail || error?.message || "Could not generate the Sentinel-1 backscatter trend.";
     } finally {
       s1BackscatterState.loading = false;
       renderManager();

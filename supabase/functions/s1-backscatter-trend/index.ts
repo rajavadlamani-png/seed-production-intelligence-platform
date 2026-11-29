@@ -489,7 +489,9 @@ Deno.serve(async (req: Request) => {
     try {
       results.push(await processField(admin, field, from, to, requestedOrbit, requestedDirection));
     } catch (error) {
-      errors.push({ fieldNo: field.field_no, error: String((error as Error)?.message || error).slice(0, 500) });
+      const message = String((error as Error)?.message || error).slice(0, 500);
+      console.error("Sentinel-1 field extraction failed", { fieldNo: field.field_no, fieldId: field.id, error: message });
+      errors.push({ fieldNo: field.field_no, error: message });
     }
   }
   if (!results.length) return json({ error: "Backscatter analysis could not be completed for the selected fields.", details: errors }, 502);
