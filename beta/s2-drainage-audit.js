@@ -1,5 +1,6 @@
-/* Sentinel-2 companion extraction for the non-persistent Drainage Audit.
-   This intentionally mirrors beta/app.js runCropMonitorSentinel2():
+/* Sentinel-2 companion display for the unified Drainage Audit.
+   Provider evidence is retained by drainage-audit-run; this module caches the normalized
+   response only for current-page rendering. This intentionally mirrors beta/app.js runCropMonitorSentinel2():
    same Worker endpoint, full Polygon/MultiPolygon geometry + bbox, date window,
    P5D aggregation, cloud filter, resolution, percentiles and response schema.
    Sentinel-2 observations remain in browser memory only. */
