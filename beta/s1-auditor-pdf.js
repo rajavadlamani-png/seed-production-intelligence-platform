@@ -81,8 +81,8 @@ async function s1PdfBuildReport(field,record,context) {
   if(dry.length)t(["Interval","First acquisition","Last acquisition","Acquisition count"],dry.map((r,i)=>["Period "+(i+1),r[0].date,r[r.length-1].date,r.length]));
   h("5. Complete extracted observation records");
   p("These are field-level median backscatter statistics, not original full-resolution Sentinel-1 GRD raster pixels.");
-  const obs=(field.rawRows||[]).map(r=>[r.acquisition_id,r.acquired_at,r.relative_orbit,r.orbit_direction,r.vv_db,r.vh_db,r.vv_minus_vh_db,r.pixel_count,r.source_metadata?.geometry_pixel_count??"Not returned",r.source_metadata?.valid_coverage_pct??"Not returned",Array.isArray(r.source_metadata?.product_names)?r.source_metadata.product_names.join(" | "):(r.source_metadata?.product_name||"Not retained in this observation")]);
-  if(obs.length)t(["Acquisition ID","Acquired at (UTC)","Orbit","Pass","VV dB","VH dB","VV−VH dB","Valid pixels","Geometry pixels","Coverage %","Catalogue product"],obs,5.3);
+  const obs=(field.rawRows||[]).map(r=>[r.acquisition_id,r.acquired_at,r.source_metadata?.statistics_time_range?(r.source_metadata.statistics_time_range.from+" to "+r.source_metadata.statistics_time_range.to):"Not retained",r.relative_orbit,r.orbit_direction,r.vv_db,r.vh_db,r.vv_minus_vh_db,r.pixel_count,r.source_metadata?.geometry_pixel_count??"Not returned",r.source_metadata?.valid_coverage_pct??"Not returned",Array.isArray(r.source_metadata?.product_names)?r.source_metadata.product_names.join(" | "):(r.source_metadata?.product_name||"Not retained in this observation")]);
+  if(obs.length)t(["Acquisition ID","Acquired at (UTC)","Statistics time range (UTC)","Orbit","Pass","VV dB","VH dB","VV−VH dB","Valid pixels","Geometry pixels","Coverage %","Catalogue product"],obs,5.3);
   else p("No extracted observation rows are available for this field.");
   h("6. Reference bands and classification rule");
   t(["Reference label","VV range (dB)","VH range (dB)"],s1BackscatterReferenceBands().map(b=>[b.label,b.vv[0]+" to "+b.vv[1],b.vh[0]+" to "+b.vh[1]]));
