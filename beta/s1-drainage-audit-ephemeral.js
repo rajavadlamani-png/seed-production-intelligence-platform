@@ -221,7 +221,8 @@
         orbitDirection: pair.field.orbitDirection || "AUTO",
         annotations: (s1BackscatterState.annotations || []).filter(a =>
           String(a.field_record_id) === String(pair.record.id)),
-        generatedAt: new Date().toISOString()
+        generatedAt: new Date().toISOString(),
+        sentinel2: window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)] || null
       };
       context.observationHash = await s1PdfObservationHash(pair.field);
       setStatus("Building PDF " + (count + 1) + " of " + pairs.length + " · " + pair.record.fieldNo + "…");
@@ -258,7 +259,8 @@
         annotations: (s1BackscatterState.annotations || []).filter(a =>
           String(a.field_record_id) === String(pair.record.id)),
         generatedAt: new Date().toISOString(),
-        observationHash: await s1PdfObservationHash(pair.field)
+        observationHash: await s1PdfObservationHash(pair.field),
+        sentinel2: window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)] || null
       };
       setStatus("Building Word report " + (i + 1) + " of " + pairs.length + " · " + pair.record.fieldNo + "…");
       const blob = await s1AuditorBuildDocx(pair.field, pair.record, context);
