@@ -307,7 +307,7 @@ $("upload-form").addEventListener("submit", async (event) => {
     if (duplicate?.length) throw new Error("This exact KML file has already been registered for this field.");
 
     const versions = await restRequest(
-      `audit_boundaries?field_id=eq.${field.id}&select=version_no&order=version_no.desc&limit=1`,
+      `audit_boundaries?field_id=eq.${field.id}&select=id,version_no&order=version_no.desc&limit=1`,
       { method: "GET" }
     );
     const versionNo = (versions?.[0]?.version_no || 0) + 1;
@@ -332,6 +332,7 @@ $("upload-form").addEventListener("submit", async (event) => {
       body: JSON.stringify([{
         field_id: field.id,
         version_no: versionNo,
+        supersedes_boundary_id: versions?.[0]?.id || null,
         original_filename: state.file.name,
         storage_path: storagePath,
         source_sha256: fileHash,
