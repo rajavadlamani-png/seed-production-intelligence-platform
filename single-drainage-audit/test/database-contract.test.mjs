@@ -23,9 +23,12 @@ test("KML ingestion RPC requires source hash and polygon geometry", () => {
 });
 
 test("draft config does not silently freeze unvalidated sensor thresholds", () => {
-  assert.equal(config.classification.minimum_state_probability, null);
-  assert.equal(config.classification.minimum_top_two_probability_margin, null);
-  assert.equal(config.sentinel2.water_index_thresholds, null);
-  assert.equal(config.geometry.valid_pixel_percentage_minimum, null);
-  assert.equal(config.classification.grade_cap, "Possible");
+  assert.equal(config.sensor_state_model.thresholds, null);
+  assert.equal(config.sensor_state_model.calibration_status, "not_calibrated");
+  assert.equal(config.rainfall.role, "context_only");
+  assert.equal(config.rainfall.daily_products.independent_evidence, false);
+  assert.equal(config.spatial.minimum_valid_pixel_fraction, null);
+  assert.deepEqual(config.duration_window_days, {
+    minimum: 7, maximum: 14, status: "engineering_proposal_not_methodology_prescribed"
+  });
 });
