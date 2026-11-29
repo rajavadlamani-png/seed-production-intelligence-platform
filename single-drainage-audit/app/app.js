@@ -1,0 +1,369 @@
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, APP_VERSION } from "./config.js";
+
+const $ = (id) => document.getElementById(id);
+const state = { accessToken: null, refreshToken: null, user: null, parsed: null, file: null };
+const authHeaders = () => ({
+  apikey: SUPABASE_PUBLISHABLE_KEY,
+  Authorization: `Bearer ${state.accessToken}`,
+});
+
+function showMessage(id, message, error = false) {
+  const node = $(id);
+  node.textContent = message;
+  node.classList.toggle("error", error);
+}
+
+function setSignedIn(user) {
+  state.user = user;
+  $("login-panel").classList.add("hidden");
+  $("workspace").classList.remove("hidden");
+  $("signout").classList.remove("hidden");
+  $("session-label").textContent = user.email || "Administrator";
+}
+
+async function authRequest(path, body) {
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/${path}`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.msg || data.message || data.error_description || "Authentication failed.");
+  return data;
+}
+
+async function getCurrentUser() {
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: authHeaders() });
+  if (!response.ok) throw new Error("Session expired. Please sign in again.");
+  return response.json();
+}
+
+async function refreshSession() {
+  if (!state.refreshToken) throw new Error("Please sign in again.");
+  const data = await authRequest("token?grant_type=refresh_token", { refresh_token: state.refreshToken });
+  state.accessToken = data.access_token;
+  state.refreshToken = data.refresh_token;
+  sessionStorage.setItem("sda_session", JSON.stringify({
+    access_token: state.accessToken,
+    refresh_token: state.refreshToken,
+  }));
+  return data;
+}
+
+async function apiFetch(url, options = {}) {
+  let response = await fetch(url, {
+    ...options,
+    headers: { ...authHeaders(), ...(options.headers || {}) },
+  });
+  if (response.status === 401 && state.refreshToken) {
+    await refreshSession();
+    response = await fetch(url, {
+      ...options,
+      headers: { ...authHeaders(), ...(options.headers || {}) },
+    });
+  }
+  return response;
+}
+
+function parseCoordinates(text) {
+  const points = text.trim().split(/\s+/).map((token) => {
+    const parts = token.split(",").map(Number);
+    if (parts.length < 2 || !Number.isFinite(parts[0]) || !Number.isFinite(parts[1])) {
+      throw new Error("KML contains an invalid coordinate.");
+    }
+    const [lon, lat] = parts;
+    if (lon < -180 || lon > 180 || lat < -90 || lat > 90) throw new Error("KML coordinate is outside longitude/latitude limits.");
+    return [lon, lat];
+  });
+  if (points.length < 4) throw new Error("A polygon ring must contain at least four coordinates.");
+  const first = points[0], last = points[points.length - 1];
+  if (first[0] !== last[0] || first[1] !== last[1]) throw new Error("KML polygon ring is not closed.");
+  return points;
+}
+
+function ringAreaM2(ring) {
+  const radius = 6371008.8;
+  let sum = 0;
+  for (let i = 0; i < ring.length - 1; i++) {
+    const [lon1, lat1] = ring[i], [lon2, lat2] = ring[i + 1];
+    sum += (lon2 - lon1) * Math.PI / 180 *
+      (2 + Math.sin(lat1 * Math.PI / 180) + Math.sin(lat2 * Math.PI / 180));
+  }
+  return Math.abs(sum * radius * radius / 2);
+}
+
+function parseKml(text) {
+  const xml = new DOMParser().parseFromString(text, "application/xml");
+  if (xml.querySelector("parsererror")) throw new Error("The selected file is not valid XML/KML.");
+  const polygons = [...xml.getElementsByTagNameNS("*", "Polygon")];
+  if (!polygons.length) throw new Error("No Polygon geometry was found in the KML.");
+  const coordinates = [];
+  let vertexCount = 0, areaM2 = 0;
+
+  for (const polygon of polygons) {
+    const boundaries = [...polygon.getElementsByTagNameNS("*", "LinearRing")];
+    if (!boundaries.length) throw new Error("A KML polygon has no LinearRing.");
+    const rings = boundaries.map((ring) => {
+      const node = ring.getElementsByTagNameNS("*", "coordinates")[0];
+      if (!node?.textContent) throw new Error("A KML LinearRing has no coordinates.");
+      const coords = parseCoordinates(node.textContent);
+      vertexCount += coords.length;
+      return coords;
+    });
+    coordinates.push(rings);
+    areaM2 += ringAreaM2(rings[0]);
+    for (let i = 1; i < rings.length; i++) areaM2 -= ringAreaM2(rings[i]);
+  }
+
+  if (vertexCount > 20000) throw new Error("KML exceeds the 20,000-vertex intake limit.");
+  const all = coordinates.flat(2);
+  const lons = all.map((p) => p[0]), lats = all.map((p) => p[1]);
+  const bbox = [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+  if (!(bbox[0] < bbox[2] && bbox[1] < bbox[3])) throw new Error("KML geometry has a degenerate bounding box.");
+
+  return {
+    type: polygons.length === 1 ? "Polygon" : "MultiPolygon",
+    coordinates: polygons.length === 1 ? coordinates[0] : coordinates,
+    bbox,
+    vertexCount,
+    areaM2: Math.max(0, areaM2),
+    polygonCount: polygons.length,
+  };
+}
+
+async function sha256(file) {
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return [...new Uint8Array(digest)].map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+
+function safeName(value) {
+  return value.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 100) || "boundary.kml";
+}
+
+function showPreview(parsed, hash) {
+  $("preview-empty").classList.add("hidden");
+  $("geometry-preview").classList.remove("hidden");
+  $("preview-type").textContent = parsed.type;
+  $("preview-polygons").textContent = String(parsed.polygonCount);
+  $("preview-vertices").textContent = parsed.vertexCount.toLocaleString("en-IN");
+  $("preview-area").textContent = `${parsed.areaM2.toLocaleString("en-IN", { maximumFractionDigits: 1 })} m² (approx.)`;
+  $("preview-bbox").textContent = parsed.bbox.map((n) => n.toFixed(6)).join(", ");
+  $("preview-hash").textContent = hash;
+}
+
+$("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  showMessage("login-message", "Signing in…");
+  try {
+    const data = await authRequest("token?grant_type=password", {
+      email: $("email").value.trim(),
+      password: $("password").value,
+    });
+    state.accessToken = data.access_token;
+    state.refreshToken = data.refresh_token;
+    sessionStorage.setItem("sda_session", JSON.stringify({
+      access_token: state.accessToken,
+      refresh_token: state.refreshToken,
+    }));
+    const user = await getCurrentUser();
+    setSignedIn(user);
+    showMessage("login-message", "");
+  } catch (error) {
+    showMessage("login-message", error.message, true);
+  }
+});
+
+$("signout").addEventListener("click", async () => {
+  try {
+    if (state.accessToken) {
+      await fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+        method: "POST",
+        headers: authHeaders(),
+      });
+    }
+  } catch {}
+  state.accessToken = null;
+  state.refreshToken = null;
+  state.user = null;
+  sessionStorage.removeItem("sda_session");
+  $("workspace").classList.add("hidden");
+  $("login-panel").classList.remove("hidden");
+  $("signout").classList.add("hidden");
+  $("session-label").textContent = "Not signed in";
+});
+
+$("kml-file").addEventListener("change", async () => {
+  const file = $("kml-file").files?.[0];
+  state.file = file || null;
+  state.parsed = null;
+  if (!file) return;
+  try {
+    if (!file.name.toLowerCase().endsWith(".kml")) throw new Error("Only .kml files are accepted in this intake release.");
+    if (file.size > 100 * 1024 * 1024) throw new Error("File exceeds the 100 MB upload limit.");
+    const text = await file.text();
+    const parsed = parseKml(text);
+    const hash = await sha256(file);
+    state.parsed = parsed;
+    showPreview(parsed, hash);
+    showMessage("upload-message", "KML geometry parsed. Original file is unchanged and ready for upload.");
+  } catch (error) {
+    showMessage("upload-message", error.message, true);
+    $("preview-empty").classList.remove("hidden");
+    $("geometry-preview").classList.add("hidden");
+  }
+});
+
+async function restRequest(path, options = {}) {
+  const response = await apiFetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+    },
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(text || `Database request failed (${response.status}).`);
+  return text ? JSON.parse(text) : null;
+}
+
+$("upload-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!state.file || !state.parsed || !state.accessToken) {
+    showMessage("upload-message", "Sign in and select a valid KML file first.", true);
+    return;
+  }
+  const fieldCode = $("field-code").value.trim();
+  if (!fieldCode) {
+    showMessage("upload-message", "Field code is required.", true);
+    return;
+  }
+
+  const button = $("upload-button");
+  button.disabled = true;
+  button.textContent = "Preserving evidence…";
+  showMessage("upload-message", "Calculating source hash and checking field identity…");
+
+  try {
+    const fileHash = await sha256(state.file);
+    const existing = await restRequest(
+      `audit_fields?field_code=eq.${encodeURIComponent(fieldCode)}&select=id,field_code&limit=1`,
+      { method: "GET" }
+    );
+    let field;
+    if (existing?.length) {
+      field = existing[0];
+    } else {
+      const created = await restRequest("audit_fields", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify([{
+          field_code: fieldCode,
+          crop: $("crop").value.trim() || "Paddy",
+          village: $("village").value.trim() || null,
+          district: $("district").value.trim() || null,
+          state: $("state").value.trim() || null,
+          country: "India",
+          location_verified_status: "UNABLE_TO_VERIFY",
+          is_synthetic: $("synthetic").checked,
+        }]),
+      });
+      field = created[0];
+    }
+
+    const duplicate = await restRequest(
+      `audit_boundaries?field_id=eq.${field.id}&source_sha256=eq.${fileHash}&select=id&limit=1`,
+      { method: "GET" }
+    );
+    if (duplicate?.length) throw new Error("This exact KML file has already been registered for this field.");
+
+    const versions = await restRequest(
+      `audit_boundaries?field_id=eq.${field.id}&select=version_no&order=version_no.desc&limit=1`,
+      { method: "GET" }
+    );
+    const versionNo = (versions?.[0]?.version_no || 0) + 1;
+    const storagePath = `${field.id}/boundary-v${versionNo}-${Date.now()}-${safeName(state.file.name)}`;
+
+    const uploadResponse = await apiFetch(
+      `${SUPABASE_URL}/storage/v1/object/audit-evidence/${storagePath.split("/").map(encodeURIComponent).join("/")}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": state.file.type || "application/vnd.google-earth.kml+xml",
+          "x-upsert": "false",
+        },
+        body: state.file,
+      }
+    );
+    if (!uploadResponse.ok) throw new Error(await uploadResponse.text() || "Private evidence upload failed.");
+
+    const boundary = await restRequest("audit_boundaries", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify([{
+        field_id: field.id,
+        version_no: versionNo,
+        original_filename: state.file.name,
+        storage_path: storagePath,
+        source_sha256: fileHash,
+        geometry_geojson: { type: state.parsed.type, coordinates: state.parsed.coordinates },
+        geometry_bbox: state.parsed.bbox,
+        area_m2: state.parsed.areaM2,
+        vertex_count: state.parsed.vertexCount,
+        geometry_validation: {
+          parser: "browser-domparser-kml-intake-0.1",
+          ring_closed: true,
+          geometry_validity: "structural_checks_only_not_topological_validation",
+          location_status: "UNABLE_TO_VERIFY",
+          area_method: "spherical_ring_area_approximation",
+        },
+      }]),
+    });
+
+    await restRequest("audit_event_log", {
+      method: "POST",
+      body: JSON.stringify([{
+        event_type: "KML_BOUNDARY_REGISTERED",
+        entity_type: "audit_boundary",
+        entity_id: boundary[0].id,
+        details: {
+          field_code: fieldCode,
+          boundary_version: versionNo,
+          source_sha256: fileHash,
+          original_filename: state.file.name,
+          app_version: APP_VERSION,
+        },
+      }]),
+    });
+
+    showMessage("upload-message", `Successfully preserved original KML and registered boundary version ${versionNo}. Location remains UNABLE TO VERIFY.`);
+    $("upload-form").reset();
+    $("field-code").value = fieldCode;
+    $("crop").value = "Paddy";
+    state.file = null;
+    state.parsed = null;
+    $("preview-empty").classList.remove("hidden");
+    $("geometry-preview").classList.add("hidden");
+  } catch (error) {
+    showMessage("upload-message", error.message, true);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Preserve and register KML";
+  }
+});
+
+async function restoreSession() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("sda_session") || "null");
+    if (!saved?.access_token || !saved?.refresh_token) return;
+    state.accessToken = saved.access_token;
+    state.refreshToken = saved.refresh_token;
+    const user = await getCurrentUser();
+    setSignedIn(user);
+  } catch {
+    sessionStorage.removeItem("sda_session");
+    state.accessToken = null;
+    state.refreshToken = null;
+  }
+}
+
+restoreSession();
