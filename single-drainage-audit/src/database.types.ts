@@ -1197,7 +1197,28 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      create_audit_field_with_boundary: {
+        Args: {
+          p_country: string
+          p_crop: string
+          p_district: string
+          p_field_code: string
+          p_geometry_geojson: Json
+          p_is_synthetic: boolean
+          p_notes: string
+          p_original_filename: string
+          p_source_sha256: string
+          p_state: string
+          p_storage_path: string
+          p_village: string
+        }
+        Returns: {
+          area_m2: number
+          boundary_id: string
+          field_id: string
+          vertex_count: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
