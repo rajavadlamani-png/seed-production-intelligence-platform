@@ -1093,7 +1093,7 @@ function bindS1BackscatterPanel() {
     s1BackscatterState.loading = true; s1BackscatterState.error = ""; s1BackscatterState.result = null;
     renderManager();
     try {
-      const { data, error } = await supabaseClient.functions.invoke("s1-backscatter-trend", {
+      const { data, error } = await supabaseClient.functions.invoke("s1-backscatter-audit", {
         body: { fieldIds, from, to, bufferM, relativeOrbit: orbitText ? Number(orbitText) : null,
           orbitDirection: orbitDirection === "AUTO" ? null : orbitDirection }
       });
