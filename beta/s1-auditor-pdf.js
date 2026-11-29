@@ -112,7 +112,7 @@ async function s1PdfBuildReport(field,record,context) {
   p("These annotations are user-entered records. They are not satellite-detected events.");
   h("8. Processing and evidence provenance");
   t(["Parameter","Value"],[
-    ["Report reference",ref],["Satellite source","Copernicus Sentinel-1 GRD, IW, dual-polarisation VV/VH"],
+    ["Report reference",ref],["Audit run ID",context.auditRunId||"Not available"],["Audit evidence record ID",context.auditEvidenceId||"Not available"],["Audit evidence SHA-256",context.evidenceSha256||"Not available"],["Audit requested at (UTC)",context.auditRequestedAt||"Not available"],["Sentinel-1 provider request timestamp (UTC)",field.sentinel1RequestedAt||"Not supplied"],["Sentinel-1 provider measurement timestamp (UTC)",field.sentinel1MeasuredAt||field.worker?.measuredAt||"Not supplied"],["Satellite source","Copernicus Sentinel-1 GRD, IW, dual-polarisation VV/VH"],
     ["Processing chain","Gamma0 terrain-corrected; orthorectified using Copernicus DEM 30 m"],
     ["Field statistic","Median of valid pixels within the complete imported KML polygon"],
     ["Processing version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-KML-POLYGON-1.0"],["Observation-data SHA-256",context.observationHash],
