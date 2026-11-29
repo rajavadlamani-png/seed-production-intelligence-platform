@@ -151,6 +151,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261119030656_vm0051_correction_linkage.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261125062819_sentinel1_backscatter_trend.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129032458_s1_full_kml_polygon_extraction.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129100000_create_drainage_audit_runs.sql
 
       - name: Run full-KML Sentinel-1 polygon extraction contract test
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/s1_kml_polygon_contract.sql
@@ -176,6 +177,7 @@ jobs:
               'beta_field_records','beta_production_plans','vm0051_drainage_evidence_runs',
               'vm0051_drainage_events','vm0051_drainage_event_evidence','vm0051_drainage_event_audit',
               's1_backscatter_observations','s1_backscatter_annotations',
+              'drainage_audit_runs',
               'field_assignments','field_boundaries','form_definitions','form_versions',
               'form_sections','field_definitions','field_options','form_role_rules',
               'workflow_definitions','form_submissions','documents','audit_events'
