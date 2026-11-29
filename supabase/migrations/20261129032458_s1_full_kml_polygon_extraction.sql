@@ -11,8 +11,7 @@ alter table public.s1_backscatter_observations
 
 -- Resolve the authoritative imported KML boundary by exact topological equality
 -- with the saved Beta GPS boundary, within the same tenant. No centroid/circle
--- fallback is permitted. The source tables are managed by the field-boundary
--- module and are present in the connected application database.
+-- fallback is permitted. The field-boundary module owns the source tables.
 create or replace function public.resolve_s1_kml_boundary_for_beta_field(
   p_field_record_id uuid
 )
@@ -24,10 +23,9 @@ as $$
 declare
   v_company_id uuid;
   v_points jsonb;
-  v_line extensions.geometry;
-  v_candidate extensions.geometry;
-  v_matches jsonb;
   v_point_count integer;
+  v_candidate_geojson jsonb;
+  v_matches jsonb;
 begin
   select f.company_id, f.record_data -> 'boundaryPoints'
     into v_company_id, v_points
@@ -61,65 +59,73 @@ begin
       case when accuracy_text ~ '^-?([0-9]+(\.[0-9]*)?|\.[0-9]+)$'
         then accuracy_text::double precision end as accuracy
     from point_text
+  ),
+  line_data as (
+    select
+      st_makeline(
+        st_setsrid(st_makepoint(lon, lat), 4326)
+        order by ordinality
+      ) as line,
+      count(*)::integer as point_count
+    from parsed_points
+    where lat between -90 and 90
+      and lon between -180 and 180
+      and (accuracy is null or accuracy <= 30)
+  ),
+  closed_line as (
+    select
+      case when st_isclosed(line) then line
+        else st_addpoint(line, st_startpoint(line)) end as line,
+      point_count
+    from line_data
+  ),
+  candidate as (
+    select
+      st_multi(st_collectionextract(st_makevalid(st_makepolygon(line)), 3)) as geom,
+      point_count
+    from closed_line
+    where line is not null and point_count >= 3
   )
   select
-    st_makeline(
-      st_setsrid(st_makepoint(lon, lat), 4326)
-      order by ordinality
-    ),
-    count(*)::integer
-  into v_line, v_point_count
-  from parsed_points
-  where lat between -90 and 90
-    and lon between -180 and 180
-    and (accuracy is null or accuracy <= 30);
+    point_count,
+    case when not st_isempty(geom) then st_asgeojson(geom, 9)::jsonb end
+  into v_point_count, v_candidate_geojson
+  from candidate;
 
-  if v_point_count < 3 or v_line is null then
-    raise exception 'At least three valid saved GPS boundary points are required to resolve the imported KML polygon.';
-  end if;
-
-  if not st_isclosed(v_line) then
-    v_line := st_addpoint(v_line, st_startpoint(v_line));
-  end if;
-
-  v_candidate := st_multi(
-    st_collectionextract(
-      st_makevalid(st_makepolygon(v_line)),
-      3
-    )
-  );
-
-  if v_candidate is null or st_isempty(v_candidate) then
+  if coalesce(v_point_count, 0) < 3 or v_candidate_geojson is null then
     raise exception 'Saved GPS boundary points could not be converted to a valid polygon.';
   end if;
 
-  select jsonb_agg(
-    jsonb_build_object(
-      'boundary_version_id', b.id,
-      'field_id', f.id,
-      'field_code', f.field_code,
-      'source_reference', b.source_reference,
-      'geometry_type', st_geometrytype(b.boundary),
-      'geometry_srid', st_srid(b.boundary),
-      'geometry_area_m2', st_area(b.boundary::geography),
-      'geometry_vertex_count', st_npoints(b.boundary),
-      'geometry_geojson', st_asgeojson(b.boundary, 9)::jsonb,
-      'reference_lat', st_y(st_pointonsurface(b.boundary)),
-      'reference_lon', st_x(st_pointonsurface(b.boundary))
+  execute '
+    select jsonb_agg(
+      jsonb_build_object(
+        ''boundary_version_id'', b.id,
+        ''field_id'', f.id,
+        ''field_code'', f.field_code,
+        ''source_reference'', b.source_reference,
+        ''geometry_type'', st_geometrytype(b.boundary),
+        ''geometry_srid'', st_srid(b.boundary),
+        ''geometry_area_m2'', st_area(b.boundary::geography),
+        ''geometry_vertex_count'', st_npoints(b.boundary),
+        ''geometry_geojson'', st_asgeojson(b.boundary, 9)::jsonb,
+        ''reference_lat'', st_y(st_pointonsurface(b.boundary)),
+        ''reference_lon'', st_x(st_pointonsurface(b.boundary))
+      )
     )
-  )
+    from public.field_boundary_versions b
+    join public.fields f on f.id = b.field_id
+    where b.company_id = $2
+      and f.company_id = $2
+      and b.boundary is not null
+      and st_srid(b.boundary) = 4326
+      and st_isvalid(b.boundary)
+      and st_equals(
+        st_multi(st_collectionextract(st_makevalid(b.boundary), 3)),
+        st_multi(st_collectionextract(st_makevalid(st_geomfromgeojson($1)), 3))
+      )
+  '
   into v_matches
-  from public.field_boundary_versions b
-  join public.fields f on f.id = b.field_id
-  where b.company_id = v_company_id
-    and f.company_id = v_company_id
-    and b.boundary is not null
-    and st_srid(b.boundary) = 4326
-    and st_isvalid(b.boundary)
-    and st_equals(
-      st_multi(st_collectionextract(st_makevalid(b.boundary), 3)),
-      v_candidate
-    );
+  using v_candidate_geojson::text, v_company_id;
 
   if coalesce(jsonb_array_length(v_matches), 0) <> 1 then
     raise exception
