@@ -120,8 +120,9 @@ async function catalogItems(geometry: any, from: string, to: string) {
     " and ContentDate/Start le " + to + "T23:59:59.999Z";
   const params = new URLSearchParams({
     "$filter": filter,
+    // Do not combine $expand=Attributes with a restrictive $select here.
+    // The orbit parser requires the expanded product Attributes collection.
     "$expand": "Attributes",
-    "$select": "Id,Name,ContentDate",
     "$orderby": "ContentDate/Start asc",
     "$top": "1000"
   });
