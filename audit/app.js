@@ -142,8 +142,50 @@ function safeName(value) {
   return value.normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 100) || "boundary.kml";
 }
 
+function renderPreviewMap(parsed) {
+  const polygons = parsed.type === "Polygon" ? [parsed.coordinates] : parsed.coordinates;
+  const points = polygons.flatMap((polygon) => polygon.flatMap((ring) => ring))
+    .filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]));
+  if (!points.length) throw new Error("No plottable polygon coordinates were found.");
+
+  const xs = points.map((point) => point[0]);
+  const ys = points.map((point) => point[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minY = Math.min(...ys), maxY = Math.max(...ys);
+  if (!(maxX > minX && maxY > minY)) throw new Error("The KML boundary has no plottable extent.");
+
+  const width = 720, height = 420, padding = 34;
+  const scale = Math.min(
+    (width - 2 * padding) / (maxX - minX),
+    (height - 2 * padding) / (maxY - minY)
+  );
+  const offsetX = (width - (maxX - minX) * scale) / 2;
+  const offsetY = (height - (maxY - minY) * scale) / 2;
+  const project = (point) => [
+    offsetX + (point[0] - minX) * scale,
+    height - offsetY - (point[1] - minY) * scale
+  ];
+
+  const paths = polygons.map((polygon) => {
+    const rings = polygon.map((ring) => ring.map((point, index) => {
+      const [x, y] = project(point);
+      return (index ? "L" : "M") + x.toFixed(2) + "," + y.toFixed(2);
+    }).join(" ") + " Z").join(" ");
+    return '<path d="' + rings + '" />';
+  }).join("");
+
+  return '<svg class="preview-map-svg" viewBox="0 0 ' + width + " " + height +
+    '" role="img" aria-label="KML polygon boundary preview" preserveAspectRatio="xMidYMid meet">' +
+    '<g class="preview-map-grid"><path d="M ' + padding + ' ' + (height / 2) + ' H ' + (width - padding) +
+    ' M ' + (width / 2) + ' ' + padding + ' V ' + (height - padding) + '"/></g>' +
+    '<g class="preview-map-polygons">' + paths + '</g>' +
+    '<text x="18" y="24" class="preview-map-north">N ↑</text></svg>';
+}
+
 function showPreview(parsed, hash) {
   $("preview-empty").classList.add("hidden");
+  $("preview-map").classList.remove("hidden");
+  $("preview-map").innerHTML = renderPreviewMap(parsed);
   $("geometry-preview").classList.remove("hidden");
   $("preview-type").textContent = parsed.type;
   $("preview-polygons").textContent = String(parsed.polygonCount);
@@ -202,6 +244,10 @@ $("kml-file").addEventListener("change", async () => {
   const file = $("kml-file").files?.[0];
   state.file = file || null;
   state.parsed = null;
+  $("preview-map").classList.add("hidden");
+  $("preview-map").replaceChildren();
+  $("geometry-preview").classList.add("hidden");
+  $("preview-empty").classList.remove("hidden");
   if (!file) return;
   try {
     if (!file.name.toLowerCase().endsWith(".kml")) throw new Error("Only .kml files are accepted in this intake release.");
@@ -215,6 +261,8 @@ $("kml-file").addEventListener("change", async () => {
   } catch (error) {
     showMessage("upload-message", error.message, true);
     $("preview-empty").classList.remove("hidden");
+    $("preview-map").classList.add("hidden");
+    $("preview-map").replaceChildren();
     $("geometry-preview").classList.add("hidden");
   }
 });
@@ -374,6 +422,8 @@ $("upload-form").addEventListener("submit", async (event) => {
     state.file = null;
     state.parsed = null;
     $("preview-empty").classList.remove("hidden");
+    $("preview-map").classList.add("hidden");
+    $("preview-map").replaceChildren();
     $("geometry-preview").classList.add("hidden");
   } catch (error) {
     showMessage("upload-message", error.message, true);

@@ -30,3 +30,11 @@ footer{max-width:1180px;margin:24px auto 35px;padding:0 22px;color:#7a867e;font-
 
 .registry-panel{margin-top:20px}.registry-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}.table-wrap{overflow-x:auto;margin-top:8px}
 table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid #edf1ed;font-size:12px}th{color:#68756d;font-size:10px;letter-spacing:.08em;text-transform:uppercase}td{color:#26382d}td strong{font-weight:700}
+
+/* KML ingestion geometry preview */
+.preview-map{margin:14px 0 8px;border:1px solid #dce5de;border-radius:12px;overflow:hidden;background:#f8fbf8}
+.preview-map-svg{display:block;width:100%;height:auto;max-height:440px}
+.preview-map-grid path{fill:none;stroke:#e4ece5;stroke-width:1;stroke-dasharray:4 7}
+.preview-map-polygons path{fill:#78a985;fill-opacity:.28;stroke:#245b3b;stroke-width:3;stroke-linejoin:round;fill-rule:evenodd;vector-effect:non-scaling-stroke}
+.preview-map-north{font:700 13px ui-sans-serif,system-ui,sans-serif;fill:#52675a}
+@media(max-width:760px){.preview-map-svg{max-height:320px}}
