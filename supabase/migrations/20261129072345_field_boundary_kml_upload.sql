@@ -50,6 +50,12 @@ with check (
     company_id,
     array['company_admin','seed_production_manager','state_head','district_manager']
   )
+  and exists (
+    select 1
+    from public.fields f
+    where f.id = field_boundary_versions.field_id
+      and f.company_id = field_boundary_versions.company_id
+  )
 );
 
 alter table public.field_boundary_versions
