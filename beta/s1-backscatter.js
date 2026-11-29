@@ -356,11 +356,11 @@ async function s1BackscatterLoadSaved(force = false) {
   const requestId = ++s1BackscatterState.loadRequestId;
   try {
     let query = supabaseClient.from("s1_backscatter_observations")
-      .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method,source_metadata")
+      .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method,processing_version,source_metadata")
       .eq("company_id", activeCompanyId).in("field_record_id", ids)
       .gte("acquired_at", s1BackscatterState.from + "T00:00:00.000Z")
       .lte("acquired_at", s1BackscatterState.to + "T23:59:59.999Z")
-      .eq("buffer_m", Number(s1BackscatterState.bufferM || 50))
+      .eq("buffer_m", 0).eq("processing_version", "S1-GRD-GAMMA0-TERRAIN-MEDIAN-KML-POLYGON-1.0")
       .order("acquired_at", { ascending: true });
     if (s1BackscatterState.relativeOrbit) query = query.eq("relative_orbit", Number(s1BackscatterState.relativeOrbit));
     if (s1BackscatterState.orbitDirection !== "AUTO") query = query.eq("orbit_direction", s1BackscatterState.orbitDirection);
@@ -397,7 +397,7 @@ async function s1BackscatterLoadSaved(force = false) {
     });
     s1BackscatterState.result = {
       ok: true, from: s1BackscatterState.from, to: s1BackscatterState.to,
-      bufferM: Number(s1BackscatterState.bufferM || 50), processingVersion: "Saved observations",
+      bufferM: 0, processingVersion: "S1-GRD-GAMMA0-TERRAIN-MEDIAN-KML-POLYGON-1.0",
       fields, errors: []
     };
     s1BackscatterState.savedKey = key;
@@ -731,7 +731,7 @@ function s1AuditorEvidenceQuality(field,geoMap) {
     ["UTC acquisition-time spread",timeSpread===null?"Not available":Math.floor(timeSpread/3600)+" h "+Math.floor((timeSpread%3600)/60)+" min "+(timeSpread%60)+" sec",acquisitionSeconds.length>1?"Observed time-of-day variation; no tolerance-based anomaly threshold applied":"Insufficient timestamps to compare"],
     ["Valid-pixel count per saved row",pixels.length?"Min "+Math.min(...pixels)+" · median "+median+" · max "+Math.max(...pixels):"Not available",pixels.length?"Pixel-count metadata available":"No valid pixel-count metadata"],
     ["Field boundary geometry",geomStatus,geometry?.valid?"Basic geometry check passed":geometry?.usable?"Manual boundary review advised":"Boundary evidence unavailable"],
-    ["Observation centre / buffer",field.center?.latitude!=null&&field.center?.longitude!=null?String(field.center.latitude)+", "+String(field.center.longitude)+" · "+field.bufferM+" m":"Not available",field.center?.latitude!=null?"Saved observation centre available":"No saved observation centre"]
+    ["Polygon reference point",field.center?.latitude!=null&&field.center?.longitude!=null?String(field.center.latitude)+", "+String(field.center.longitude):"Not available",field.boundaryGeoJSON?"KML point-on-surface · reference only":"No KML reference point"]
   ];
   return rowsOut;
 }
@@ -759,7 +759,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   const summaryConfidence=summaryEvents.some(e=>String(e.signalBasis||"").includes("Open-water"))?"Moderate screening signal":summaryEvents.length?"Low screening signal":"No candidate event flagged";
   const summaryFlags=[];
   if(!(field.observations||[]).length)summaryFlags.push("No saved acquisition observations");
-  if(!Array.isArray(record?.boundaryPoints)||record.boundaryPoints.length<3)summaryFlags.push("No complete saved GPS polygon");
+  if(!field.boundaryGeoJSON)summaryFlags.push("No imported KML polygon in saved observation provenance");
   if((field.observations||[]).some((r,i,a)=>i>0&&(Date.parse(r.date+"T00:00:00Z")-Date.parse(a[i-1].date+"T00:00:00Z"))/86400000>18))summaryFlags.push("Acquisition gap exceeds 18 days");
   push("Finding: "+(summaryEvents.length?summaryEvents.length+" candidate single drainage transition(s) identified":"No candidate single drainage transition identified"),{bold:true,size:21,color:"B45309"});
   push("Screening confidence: "+summaryConfidence);
@@ -774,7 +774,7 @@ async function s1AuditorBuildDocx(field,record,context) {
     ["Stored field GPS",record?.latitude??record?.gpsLat??record?.lat??"Not available"],
     ["Stored field GPS longitude",record?.longitude??record?.gpsLon??record?.lon??"Not available"],
     ["Observation centre latitude",coords.latitude??"Not available"],["Observation centre longitude",coords.longitude??"Not available"],
-    ["Centre derivation",coords.method||"Not available"],["Buffer radius",field.bufferM+" m"],
+    ["Reference-point method",coords.method||"Not available"],["Extraction footprint","Complete imported KML polygon"],
     ["Selected extraction period",context.from+" to "+context.to],
     ["Relative orbit filter",context.relativeOrbit||"All saved orbits"],["Pass-direction filter",context.orbitDirection==="AUTO"?"All saved pass directions":context.orbitDirection]
   ];
@@ -783,10 +783,10 @@ async function s1AuditorBuildDocx(field,record,context) {
   const geoMap=await s1AuditorBuildGeospatialMap(record,field);
   if(geoMap.image){
     children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:120},children:[new d.ImageRun({data:geoMap.image,transformation:{width:900,height:564}})]}));
-    push("Map overlay: a validated saved GPS polygon is shaded in gold; a boundary requiring geometry review is shown as an orange dashed trace. "+(geoMap.observationAvailable?"The red dashed circle is the configured Sentinel-1 extraction buffer around the stored observation centre.":"No saved Sentinel-1 observation centre is available; the red dashed circle is a reference-radius illustration only, not a confirmed extraction footprint.")+" The map distinguishes registered field geometry from the circular sampling footprint.");
+    push("Map overlay: the complete imported KML polygon is shaded in gold, including all polygon parts and interior rings. The red point marks the polygon point-on-surface for map reference only; no circular extraction buffer is used.");
   } else push("No geospatial map could be rendered because neither a usable field boundary nor a valid stored GPS / observation coordinate was available.");
   children.push(s1AuditorTable(["Geospatial evidence","Recorded value"],geoMap.summary));
-  push("Geometry and area notes: polygon area is reported only where at least three distinct valid vertices are available and the ring passes basic self-intersection checks. Area is an approximate calculation from the stored GPS coordinates, not a cadastral survey. Buffer relationship is a geometric screening check, not a measured satellite-pixel overlap percentage.");
+  push("Geometry and area notes: the extraction geometry is the imported KML Polygon or MultiPolygon stored with the observation provenance. Its recorded area and vertex count refer to that imported boundary, not a cadastral survey. The reference point is not used to define the extraction footprint.");
   children.push(s1AuditorHeading("3. Satellite observation graphs"));
   const svg=s1AuditorBuildChartSvg(field);
   if(svg){
@@ -830,10 +830,10 @@ async function s1AuditorBuildDocx(field,record,context) {
     ["Report reference",reportReference],
     ["Satellite source","Copernicus Sentinel-1 GRD, IW, dual-polarisation VV/VH"],
     ["Configured processing chain","GAMMA0 terrain-corrected; orthorectified using Copernicus DEM 30 m"],
-    ["Field statistic","Median of valid pixels within the configured circular buffer"],
-    ["Configured processing version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-DB-1.0"],["Observation-data SHA-256",context.observationHash||"Not available"],
+    ["Field statistic","Median of valid pixels within the complete imported KML polygon"],
+    ["Configured processing version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-KML-POLYGON-1.0"],["Observation-data SHA-256",context.observationHash||"Not available"],
     ["Database source","public.s1_backscatter_observations (company-scoped query; authenticated workspace)"],
-    ["Buffer radius",field.bufferM+" m"],
+    ["Extraction footprint","Complete imported KML polygon"],
     ["Acquisition date range",context.from+" to "+context.to],
     ["Export generation timestamp",s1AuditorDate(context.generatedAt)]
   ];
@@ -841,7 +841,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   children.push(s1AuditorHeading("9. Limitations and auditor notes"));
   [
     "This report contains extracted field-level summary observations. It does not embed or replace the original Sentinel-1 GRD source scenes or per-pixel raster measurements.",
-    "The observation footprint is a circular buffer around the stored reference centre. It may include adjacent land where the centre or buffer does not coincide with the field interior.",
+    "The observation footprint is the complete imported KML polygon. The stored point-on-surface coordinate is only a map reference and is not used for extraction.",
     "Reference bands are indicative screening ranges and have not been locally calibrated for this field, crop stage, soil type or incidence geometry.",
     "Backscatter changes can be influenced by crop phenology, surface roughness, incidence geometry, mixed pixels and water conditions. A radar signature is not direct proof of a farmer's drainage operation.",
     "No daily values are interpolated. Acquisition gaps are genuine gaps between satellite observations. Drainage events shorter than the actual gap between acquisitions may be missed or only partially bounded.",
@@ -898,20 +898,20 @@ async function s1BackscatterGenerateSingleAuditorReport() {
   if(!id||!record){setStatus("Select one eligible paddy/rice field first.");return;}
   const from=document.getElementById("s1From")?.value||s1BackscatterState.from;
   const to=document.getElementById("s1To")?.value||s1BackscatterState.to;
-  const bufferM=Number(document.getElementById("s1Buffer")?.value||s1BackscatterState.bufferM||50);
+  const bufferM=0;
   const orbitText=document.getElementById("s1Orbit")?.value||s1BackscatterState.relativeOrbit||"";
   const direction=document.getElementById("s1Direction")?.value||s1BackscatterState.orbitDirection||"AUTO";
   if(!from||!to||from>to){setStatus("Choose a valid acquisition start and end date before generating the report.");return;}
   if((Date.parse(to+"T00:00:00Z")-Date.parse(from+"T00:00:00Z"))/86400000>365){setStatus("The report date range cannot exceed 365 days.");return;}
-  if(!Number.isFinite(bufferM)||bufferM<10||bufferM>500){setStatus("Buffer radius must be between 10 and 500 metres.");return;}
+  if(bufferM!==0){setStatus("This report uses the complete imported KML polygon.");return;}
   if(button)button.disabled=true;
   setStatus("Retrieving saved Sentinel-1 observations for "+record.fieldNo+"…");
   try{
     let q=supabaseClient.from("s1_backscatter_observations")
-      .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method,source_metadata")
+      .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method,processing_version,source_metadata")
       .eq("company_id",activeCompanyId).eq("field_record_id",id)
       .gte("acquired_at",from+"T00:00:00.000Z").lte("acquired_at",to+"T23:59:59.999Z")
-      .eq("buffer_m",bufferM).order("acquired_at",{ascending:true});
+      .eq("buffer_m",0).eq("processing_version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-KML-POLYGON-1.0").order("acquired_at",{ascending:true});
     if(orbitText)q=q.eq("relative_orbit",Number(orbitText));
     if(direction!=="AUTO")q=q.eq("orbit_direction",direction);
     const {data,error}=await q;
@@ -951,12 +951,12 @@ async function s1BackscatterGenerateAuditorReports() {
   if(!fields.length){setStatus("No eligible mapped paddy/rice fields are available.");return;}
   const from=document.getElementById("s1From")?.value||s1BackscatterState.from;
   const to=document.getElementById("s1To")?.value||s1BackscatterState.to;
-  const bufferM=Number(document.getElementById("s1Buffer")?.value||s1BackscatterState.bufferM||50);
+  const bufferM=0;
   const orbitText=document.getElementById("s1Orbit")?.value||s1BackscatterState.relativeOrbit||"";
   const direction=document.getElementById("s1Direction")?.value||s1BackscatterState.orbitDirection||"AUTO";
   if(!from||!to||from>to){setStatus("Choose a valid acquisition start and end date before generating reports.");return;}
   if((Date.parse(to+"T00:00:00Z")-Date.parse(from+"T00:00:00Z"))/86400000>365){setStatus("The report date range cannot exceed 365 days.");return;}
-  if(!Number.isFinite(bufferM)||bufferM<10||bufferM>500){setStatus("Buffer radius must be between 10 and 500 metres.");return;}
+  if(bufferM!==0){setStatus("This report uses the complete imported KML polygon.");return;}
   if(button)button.disabled=true;
   setStatus("Retrieving saved observations for "+fields.length+" eligible fields…");
   try{
@@ -967,10 +967,10 @@ async function s1BackscatterGenerateAuditorReports() {
       let offset=0;
       while(true){
         let q=supabaseClient.from("s1_backscatter_observations")
-          .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method,source_metadata")
+          .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method,processing_version,source_metadata")
           .eq("company_id",activeCompanyId).in("field_record_id",batch)
           .gte("acquired_at",from+"T00:00:00.000Z").lte("acquired_at",to+"T23:59:59.999Z")
-          .eq("buffer_m",bufferM).order("acquired_at",{ascending:true}).range(offset,offset+999);
+          .eq("buffer_m",0).eq("processing_version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-KML-POLYGON-1.0").order("acquired_at",{ascending:true}).range(offset,offset+999);
         if(orbitText)q=q.eq("relative_orbit",Number(orbitText));
         if(direction!=="AUTO")q=q.eq("orbit_direction",direction);
         const {data,error}=await q;
@@ -1062,7 +1062,7 @@ function bindS1BackscatterPanel() {
     const fieldIds = s1BackscatterState.selectedIds.slice();
     const from = document.getElementById("s1From")?.value || "";
     const to = document.getElementById("s1To")?.value || "";
-    const bufferM = Number(document.getElementById("s1Buffer")?.value || 50);
+    const bufferM = 0;
     const orbitText = document.getElementById("s1Orbit")?.value || "";
     const orbitDirection = document.getElementById("s1Direction")?.value || "AUTO";
     if (!fieldIds.length) { s1BackscatterState.error = "Select one mapped paddy field."; renderManager(); return; }
@@ -1105,7 +1105,7 @@ function bindS1BackscatterPanel() {
     document.getElementById(id)?.addEventListener("change", event => {
       if (id === "s1From") s1BackscatterState.from = event.target.value;
       if (id === "s1To") s1BackscatterState.to = event.target.value;
-      if (id === "s1Buffer") s1BackscatterState.bufferM = Number(event.target.value || 50);
+      if (id === "s1Buffer") s1BackscatterState.bufferM = 0;
       if (id === "s1Orbit") s1BackscatterState.relativeOrbit = event.target.value;
       if (id === "s1Direction") s1BackscatterState.orbitDirection = event.target.value;
       s1BackscatterState.savedKey = "";
