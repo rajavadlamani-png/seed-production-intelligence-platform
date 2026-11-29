@@ -2,6 +2,8 @@ name: Supabase local-stack migration and contract test
 
 on:
   push:
+    branches:
+      - main
     paths:
       - "supabase/**"
       - ".github/workflows/supabase-local-stack.yml"
@@ -12,8 +14,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.repository }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
