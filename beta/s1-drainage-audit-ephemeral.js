@@ -111,9 +111,10 @@
       "VV − VH (dB)", "Valid Pixel Count", "Geometry Pixel Count",
       "Valid Coverage (%)", "KML Boundary Version", "Processing Version"
     ]];
+    const sentinel2Rows = [["Field No","Acquisition date","NDVI mean","NDVI P50","NDMI mean","NDMI P50","NDRE mean","NDRE P50","EVI mean","EVI P50","SAVI mean","SAVI P50","Sample pixels","No-data pixels","Spatial scope"]];
     const metadata = [
       ["Item", "Value"],
-      ["Report type", "Drainage Audit — Sentinel-1 screening observations"],
+      ["Report type", "Drainage Audit — Sentinel-1 and Sentinel-2 full-KML polygon screening evidence"],
       ["Extraction mode", "Fresh request; results held in browser memory for this session"],
       ["Persistence", "Observation rows are not written to the application database by this workflow"],
       ["Date range", String(from) + " to " + String(to)],
@@ -149,6 +150,23 @@
           b.boundaryVersionId || "", result.processingVersion || ""
         ]);
       }
+      const s2 = window.s2DrainageAuditState?.byFieldId?.[String(f.fieldId)];
+      if (s2?.from === from && s2?.to === to && Array.isArray(s2.observations)) {
+        for (const o of s2.observations) {
+          const v = o.indices || {}, n = key => v[key] || {};
+          sentinel2Rows.push([
+            f.fieldNo, o.date,
+            n("ndvi").mean ?? "", n("ndvi").median ?? "",
+            n("ndmi").mean ?? "", n("ndmi").median ?? "",
+            n("ndre").mean ?? "", n("ndre").median ?? "",
+            n("evi").mean ?? "", n("evi").median ?? "",
+            n("savi").mean ?? "", n("savi").median ?? "",
+            Math.max(0, ...Object.values(v).map(x => x.sampleCount || 0)),
+            Math.max(0, ...Object.values(v).map(x => x.noDataCount || 0)),
+            "Full imported KML polygon + bbox"
+          ]);
+        }
+      }
     }
     const zip = new window.JSZip();
     zip.file("[Content_Types].xml",
@@ -159,7 +177,7 @@
       '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
       '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
       '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
-      '<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
       '</Types>');
     zip.file("_rels/.rels",
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -172,17 +190,18 @@
       'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
       '<sheets><sheet name="Field Summary" sheetId="1" r:id="rId1"/>' +
       '<sheet name="Observations" sheetId="2" r:id="rId2"/>' +
-      '<sheet name="Methodology" sheetId="3" r:id="rId3"/></sheets></workbook>');
+      '<sheet name="Methodology" sheetId="3" r:id="rId3"/><sheet name="Sentinel-2" sheetId="4" r:id="rId4"/></sheets></workbook>');
     zip.file("xl/_rels/workbook.xml.rels",
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
       '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' +
-      '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>' +
+      '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/>' +
       '</Relationships>');
     zip.file("xl/worksheets/sheet1.xml", worksheetXml(summary));
     zip.file("xl/worksheets/sheet2.xml", worksheetXml(observations));
     zip.file("xl/worksheets/sheet3.xml", worksheetXml(metadata));
+    zip.file("xl/worksheets/sheet4.xml", worksheetXml(sentinel2Rows));
     return zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       compression: "DEFLATE", compressionOptions: { level: 6 } });
   }
@@ -221,7 +240,10 @@
         orbitDirection: pair.field.orbitDirection || "AUTO",
         annotations: (s1BackscatterState.annotations || []).filter(a =>
           String(a.field_record_id) === String(pair.record.id)),
-        generatedAt: new Date().toISOString()
+        generatedAt: new Date().toISOString(),
+        sentinel2: (window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)]?.from === from &&
+          window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)]?.to === to)
+          ? window.s2DrainageAuditState.byFieldId[String(pair.field.fieldId)] : null
       };
       context.observationHash = await s1PdfObservationHash(pair.field);
       setStatus("Building PDF " + (count + 1) + " of " + pairs.length + " · " + pair.record.fieldNo + "…");
@@ -258,7 +280,10 @@
         annotations: (s1BackscatterState.annotations || []).filter(a =>
           String(a.field_record_id) === String(pair.record.id)),
         generatedAt: new Date().toISOString(),
-        observationHash: await s1PdfObservationHash(pair.field)
+        observationHash: await s1PdfObservationHash(pair.field),
+        sentinel2: (window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)]?.from === from &&
+          window.s2DrainageAuditState?.byFieldId?.[String(pair.field.fieldId)]?.to === to)
+          ? window.s2DrainageAuditState.byFieldId[String(pair.field.fieldId)] : null
       };
       setStatus("Building Word report " + (i + 1) + " of " + pairs.length + " · " + pair.record.fieldNo + "…");
       const blob = await s1AuditorBuildDocx(pair.field, pair.record, context);

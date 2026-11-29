@@ -760,7 +760,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   if(logoPng) children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:90},children:[new d.ImageRun({data:logoPng,transformation:{width:250,height:91}})]}));
   else children.push(s1AuditorHeading("SAGE HARVEST AGRO",1));
   children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:100},children:[new d.TextRun({text:"SEED PRODUCTION INTELLIGENCE",bold:true,size:24,color:"1F5135"})]}));
-  children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:240},children:[new d.TextRun({text:"dMRV – Satellite-Based Evidence for Single Drainage Event Screening",bold:true,size:22,color:"344054"})]}));
+  children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:240},children:[new d.TextRun({text:"dMRV – Multi-sensor Satellite Evidence for Drainage Event Screening",bold:true,size:22,color:"344054"})]}));
   const reportReference=s1AuditorReportReference(field,context.generatedAt);
   push("FIELD AUDIT EVIDENCE REPORT · "+field.fieldNo,{bold:true,size:26});
   push("dMRV CONCEPT & FRAMEWORK ORIGINATOR: RAJA VADLAMANI",{bold:true,size:16,color:"1F5135"});
@@ -806,6 +806,15 @@ async function s1AuditorBuildDocx(field,record,context) {
     children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,children:[new d.ImageRun({data:png,transformation:{width:900,height:532}})]}));
     push("Graph series: VV, VH and VV−VH in dB. Points represent actual Sentinel-1 acquisition dates; gaps are not interpolated. Red shading denotes a candidate 10-calendar-day screening window where the event rule is met.");
   } else push("No graph can be plotted because no valid acquisition observations were returned for this field and period.");
+  children.push(s1AuditorHeading("3A. Sentinel-2 complementary optical evidence"));
+  const s2=context.sentinel2;
+  if(s2?.observations?.length){
+    push("Sentinel-2 optical statistics retrieved using the same Seed Intelligence EO Worker request contract as Field Application View. The full imported KML Polygon/MultiPolygon is supplied together with its bounding box; provider statistics are reported for the supplied field geometry.");
+    children.push(s1AuditorTable(["Acquisition date","NDVI mean","NDVI P50","NDMI mean","NDMI P50","NDRE mean","NDRE P50","EVI mean","EVI P50","SAVI mean","SAVI P50","Sample pixels","No-data pixels"],s2.observations.map(o=>{const v=o.indices||{};const n=k=>v[k]||{};return [o.date,n("ndvi").mean??"—",n("ndvi").median??"—",n("ndmi").mean??"—",n("ndmi").median??"—",n("ndre").mean??"—",n("ndre").median??"—",n("evi").mean??"—",n("evi").median??"—",n("savi").mean??"—",n("savi").median??"—",Math.max(0,...Object.values(v).map(x=>x.sampleCount||0)),Math.max(0,...Object.values(v).map(x=>x.noDataCount||0))]})));
+    children.push(s1AuditorTable(["Sentinel-2 provenance","Value"],[["Worker",s2.worker||"seed-intelligence-eo"],["Worker status",s2.status||"Not supplied"],["Provider measurement time",s2.measuredAt||"Not supplied"],["Request contract",s2.requestContract||"Not supplied"],["Spatial scope","Full imported KML Polygon/MultiPolygon plus bbox; provider geometryPixelCount="+(s2.geometryPixelCount??"not supplied")],["Requested range",s2.from+" to "+s2.to],["Observation count",s2.observations.length],["Cloud filter","maxCloudCoverage: 20%; mosaickingOrder: leastCC"]]));
+  } else {
+    push(s2?.error ? "Sentinel-2 evidence was requested but could not be included: "+s2.error : "Sentinel-2 evidence was not requested or was unavailable for this report. Sentinel-1 findings remain independently reportable.");
+  }
   children.push(s1AuditorHeading("4. Interpretation and screening findings"));
   push(s1AuditorInterpretation(field));
   const events=s1BackscatterSingleDrainageEvents(field.observations||[]);
@@ -860,7 +869,8 @@ async function s1AuditorBuildDocx(field,record,context) {
     "No daily values are interpolated. Acquisition gaps are genuine gaps between satellite observations. Drainage events shorter than the actual gap between acquisitions may be missed or only partially bounded.",
      "The preceding and following acquisitions bracket an observed transition; the red 10-day interval is a visual estimate, not continuous observation.",
     "A missing signature is not proof of wetness or dryness. Raw observations are reported independently of signature detection.",
-    "User-entered activity annotations are shown separately from algorithmic satellite screening findings."
+    "User-entered activity annotations are shown separately from algorithmic satellite screening findings.",
+    "Sentinel-2 values in this release use the Worker bounding-box request contract and are contextual only; they are not exact imported-KML-polygon statistics. Optical observations can also be affected by cloud, cloud shadow, haze and mixed pixels."
   ].forEach(t=>push("• "+t));
   children.push(s1AuditorHeading("10. Data completeness and evidence quality review"));
   push("This is a transparent completeness checklist, not an accuracy score or certification. Indicators describe the records available to this report and should be reviewed in context.");
@@ -878,7 +888,7 @@ async function s1AuditorBuildDocx(field,record,context) {
     ["Field / farmer identity checked","☐ Yes  ☐ No  ☐ Not checked"],
     ["GPS boundary / coordinates checked","☐ Yes  ☐ No  ☐ Not checked"],
     ["Ground records reviewed","☐ Water-management log  ☐ Field register  ☐ Geotagged photos  ☐ Farmer statement  ☐ Other: __________"],
-    ["Satellite evidence reviewed","☐ Acquisition dates  ☐ VV/VH graphs  ☐ Candidate transition  ☐ Extraction footprint"],
+    ["Satellite evidence reviewed","☐ Sentinel-1 dates / VV / VH  ☐ Candidate transition  ☐ Sentinel-2 imagery / indices  ☐ Extraction footprint"],
     ["Material discrepancy identified","☐ No  ☐ Yes · details below"],
     ["Auditor assessment","☐ Consistent with records reviewed  ☐ Partially consistent  ☐ Not supported  ☐ Unable to conclude"],
     ["Evidence / document references","____________________________________________________________\n____________________________________________________________"],

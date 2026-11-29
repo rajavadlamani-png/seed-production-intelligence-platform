@@ -34,7 +34,7 @@ async function s1PdfBuildReport(field,record,context) {
   if(logo)body.push({image:logo,width:150,alignment:"center",margin:[0,0,0,5]});
   else body.push({text:"SAGE HARVEST AGRO",style:"brand",alignment:"center"});
   body.push({text:"SEED PRODUCTION INTELLIGENCE",style:"brand",alignment:"center"});
-  body.push({text:"dMRV – Satellite-Based Evidence for Single Drainage Event Screening",style:"subtitle",alignment:"center",margin:[0,0,0,10]});
+  body.push({text:"dMRV – Multi-sensor Satellite Evidence for Drainage Event Screening",style:"subtitle",alignment:"center",margin:[0,0,0,10]});
   body.push({text:"FIELD AUDIT EVIDENCE REPORT · "+field.fieldNo,style:"title"});
   p("dMRV CONCEPT & FRAMEWORK ORIGINATOR: RAJA VADLAMANI","brand");
   p("Intellectual property attribution: Original dMRV concept, framework, analytical methodology and report architecture attributed to Raja Vadlamani. See the Intellectual Property and Attribution Notice at the end of this report.");
@@ -73,6 +73,15 @@ async function s1PdfBuildReport(field,record,context) {
   if(svg){const png=await s1AuditorSvgToPng(svg);body.push({image:s1PdfImageData(png),fit:[760,430],alignment:"center",margin:[0,2,0,4]});}
   else p("No graph can be plotted because no valid acquisition observations were returned.");
   p("VV, VH and VV−VH are plotted at actual acquisition dates. Gaps are not interpolated. Red shading is the candidate 10-calendar-day display estimate.");
+  h("3A. Sentinel-2 complementary optical evidence");
+  const s2=context.sentinel2;
+  if(s2?.observations?.length){
+    p("Sentinel-2 optical statistics retrieved using the same Seed Intelligence EO Worker request contract as Field Application View. The full imported KML Polygon/MultiPolygon is supplied together with its bounding box; provider statistics are reported for the supplied field geometry.");
+    t(["Acquisition date","NDVI mean","NDVI P50","NDMI mean","NDMI P50","NDRE mean","NDRE P50","EVI mean","EVI P50","SAVI mean","SAVI P50","Sample pixels","No-data pixels"],s2.observations.map(o=>{const v=o.indices||{};const n=k=>v[k]||{};return [o.date,n("ndvi").mean??"Not supplied",n("ndvi").median??"Not supplied",n("ndmi").mean??"Not supplied",n("ndmi").median??"Not supplied",n("ndre").mean??"Not supplied",n("ndre").median??"Not supplied",n("evi").mean??"Not supplied",n("evi").median??"Not supplied",n("savi").mean??"Not supplied",n("savi").median??"Not supplied",Math.max(0,...Object.values(v).map(x=>x.sampleCount||0)),Math.max(0,...Object.values(v).map(x=>x.noDataCount||0))]}),5.8);
+    t(["Sentinel-2 provenance","Value"],[["Worker",s2.worker||"seed-intelligence-eo"],["Worker status",s2.status||"Not supplied"],["Provider measurement time",s2.measuredAt||"Not supplied"],["Request contract",s2.requestContract||"Not supplied"],["Spatial scope","Full imported KML Polygon/MultiPolygon plus bbox; provider geometryPixelCount="+(s2.geometryPixelCount??"not supplied")],["Requested range",s2.from+" to "+s2.to],["Observation count",s2.observations.length],["Cloud filter","maxCloudCoverage: 20%; mosaickingOrder: leastCC"]]);
+  } else {
+    p(s2?.error ? "Sentinel-2 evidence was requested but could not be included: "+s2.error : "Sentinel-2 evidence was not requested or was unavailable for this report. Sentinel-1 findings remain independently reportable.");
+  }
   h("4. Interpretation and screening findings");
   p(s1AuditorInterpretation(field));
   if(events.length)t(["Event","Previous acquisition","Following acquisition","Signal basis","Confidence","10-day display estimate","Gap (days)"],events.map((e,i)=>["Event "+(i+1),e.before.date,e.after.date,e.signalBasis,e.confidence,e.start+" to "+e.end,e.gapDays.toFixed(0)]),6.2);
@@ -110,7 +119,8 @@ async function s1PdfBuildReport(field,record,context) {
     "Backscatter changes can be influenced by phenology, surface roughness, incidence geometry, mixed pixels and water conditions; a radar signature is not direct proof of a farmer's drainage operation.",
     "No daily values are interpolated. Drainage events shorter than the actual acquisition gap may be missed or only partially bounded.",
     "A missing signature is not proof of wetness or dryness. Raw observations are reported independently of signature detection.",
-    "User-entered activity annotations are separate from satellite screening findings."
+    "User-entered activity annotations are separate from satellite screening findings.",
+    "Sentinel-2 values in this release use the Worker bounding-box request contract and are contextual only; they are not exact imported-KML-polygon statistics. Optical observations can also be affected by cloud, cloud shadow, haze and mixed pixels."
   ].forEach(x=>p("• "+x));
   h("10. Data completeness and evidence quality review");
   p("This is a completeness checklist, not an accuracy score or certification.");
@@ -122,7 +132,7 @@ async function s1PdfBuildReport(field,record,context) {
     ["Review date","____________________________________________"],["Field visit date","____________________________________________"],
     ["Field / farmer identity checked","☐ Yes  ☐ No  ☐ Not checked"],["GPS boundary / coordinates checked","☐ Yes  ☐ No  ☐ Not checked"],
     ["Ground records reviewed","☐ Water-management log  ☐ Field register  ☐ Geotagged photos  ☐ Farmer statement"],
-    ["Satellite evidence reviewed","☐ Acquisition dates  ☐ VV/VH graphs  ☐ Candidate transition  ☐ Extraction footprint"],
+    ["Satellite evidence reviewed","☐ Sentinel-1 dates / VV / VH  ☐ Candidate transition  ☐ Sentinel-2 imagery / indices  ☐ Extraction footprint"],
     ["Material discrepancy identified","☐ No  ☐ Yes"],["Auditor assessment","☐ Consistent  ☐ Partially consistent  ☐ Not supported  ☐ Unable to conclude"],
     ["Evidence / document references","____________________________________________\n____________________________________________"],
     ["Auditor observations and limitations","____________________________________________\n____________________________________________\n____________________________________________"],
