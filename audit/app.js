@@ -552,7 +552,7 @@ async function generateAuditEvidenceReport(run,field,boundary){
   const reportWindow=window.open("","_blank");
   if(!reportWindow){showMessage("audit-run-message","Report window blocked. Allow pop-ups and try again.",true);return;}
   try{
-    const observations=await restRequest("audit_observations?run_id=eq."+encodeURIComponent(run.id)+"&select=sensor,acquisition_key,product_name,provider,acquired_at,aggregation_start,aggregation_end,platform,relative_orbit,orbit_direction,vv_median_db,vh_median_db,vv_iqr_db,vh_iqr_db,indices,valid_pixel_count,no_data_pixel_count,valid_pixel_fraction,quality_flags,raw_response_path,raw_response_sha256,provider_metadata,processing_version&order=acquired_at.asc&limit=2000");
+    const observations=await restRequest("audit_observations?run_id=eq."+encodeURIComponent(run.id)+"&select=sensor,acquisition_key,product_name,provider,acquired_at,aggregation_start,aggregation_end,platform,relative_orbit,orbit_direction,vv_median_db,vh_median_db,vv_iqr_db,vh_iqr_db,indices,valid_pixel_count,no_data_pixel_count,valid_pixel_fraction,quality_flags,raw_response_path,raw_response_sha256,provider_metadata,processing_version&order=acquired_at.asc&limit=2000");observations.sort((a,b)=>String(a.acquired_at||a.aggregation_start||"").localeCompare(String(b.acquired_at||b.aggregation_start||"")));
     const s1=observations.filter(x=>x.sensor==="S1"),s2=observations.filter(x=>x.sensor==="S2");
     const esc=escapeHtml;
     const rows=observations.map(o=>{
@@ -647,7 +647,7 @@ async function loadAuditFieldEvidence(fieldId) {
       const observations = await restRequest("audit_observations?run_id=eq." + encodeURIComponent(run.id) + "&select=sensor,acquisition_key,product_name,provider,acquired_at,aggregation_start,aggregation_end,relative_orbit,orbit_direction,vv_median_db,vh_median_db,indices,valid_pixel_count,no_data_pixel_count,valid_pixel_fraction,quality_flags&order=acquired_at.asc&limit=1000");
       for (const observation of observations || []) allObs.push(observation);
     }
-    allObs.sort((a,b)=>String(a.acquired_at||"").localeCompare(String(b.acquired_at||"")));
+    allObs.sort((a,b)=>String(a.acquired_at||a.aggregation_start||"").localeCompare(String(b.acquired_at||b.aggregation_start||"")));
     if (!allObs.length) {
       const tr=document.createElement("tr"),td=document.createElement("td");
       td.colSpan=5;td.textContent="No satellite observations have been saved for this field. A completed extraction is required before interpretation.";
