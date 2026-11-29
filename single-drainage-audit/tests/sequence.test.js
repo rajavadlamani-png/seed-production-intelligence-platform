@@ -40,3 +40,8 @@ test("acquisition-intersection probability for regular 12-day revisit and 7-day 
   ], 7);
   assert.ok(p > 0.57 && p < 0.60);
 });
+
+test("uncertain observation interrupts a dry-compatible run", () => {
+  const result = screenDrainageSequences(obs([[1,"wet"],[7,"dry_compatible"],[10,"unclassified"],[14,"dry_compatible"],[20,"wet"]]));
+  assert.equal(result.candidates[0].status, "interrupted_by_uncertain_observation");
+});
