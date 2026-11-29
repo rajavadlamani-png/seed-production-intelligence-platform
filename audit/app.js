@@ -546,8 +546,107 @@ $("project-form").addEventListener("submit", async (event) => {
   }
 });
 
+
+async function loadAuditFieldOptions() {
+  const select = $("audit-field-select");
+  if (!select) return;
+  select.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Select a registered SDE field";
+  select.append(placeholder);
+  try {
+    const fields = await restRequest("audit_fields?select=id,field_code,crop,village,district,state,is_synthetic,location_verified_status&order=created_at.desc&limit=200");
+    for (const field of fields || []) {
+      const option = document.createElement("option");
+      option.value = field.id;
+      option.textContent = [field.field_code, field.crop, field.village, field.district, field.state, field.is_synthetic ? "DEMO" : ""].filter(Boolean).join(" · ");
+      select.append(option);
+    }
+    if (!fields?.length) placeholder.textContent = "No registered SDE fields";
+  } catch (error) {
+    placeholder.textContent = "Could not load SDE fields";
+    showMessage("audit-run-message", error.message, true);
+  }
+}
+async function loadAuditFieldEvidence(fieldId) {
+  const summary = $("audit-field-summary");
+  const rows = $("audit-observation-rows");
+  rows.replaceChildren();
+  if (!fieldId) {
+    summary.textContent = "Select a field to view its latest registered boundary and verification status.";
+    const tr = document.createElement("tr"), td = document.createElement("td");
+    td.colSpan = 5; td.textContent = "No satellite observations loaded."; tr.append(td); rows.append(tr);
+    return;
+  }
+  summary.textContent = "Loading field boundary and audit history…";
+  try {
+    const [fields, boundaries, runs] = await Promise.all([
+      restRequest("audit_fields?id=eq." + encodeURIComponent(fieldId) + "&select=id,field_code,crop,village,district,state,location_verified_status,is_synthetic&limit=1"),
+      restRequest("audit_boundaries?field_id=eq." + encodeURIComponent(fieldId) + "&select=id,version_no,original_filename,area_m2,vertex_count,source_sha256,uploaded_at&order=version_no.desc&limit=1"),
+      restRequest("audit_runs?field_id=eq." + encodeURIComponent(fieldId) + "&select=id,monitoring_start,monitoring_end,status,finding,summary,requested_at,completed_at&order=requested_at.desc&limit=10")
+    ]);
+    const field = fields?.[0], boundary = boundaries?.[0];
+    if (!field) throw new Error("The selected field is no longer available in the SDE register.");
+    summary.textContent = [
+      "Field: " + field.field_code,
+      "Latest boundary: " + (boundary ? "v" + boundary.version_no : "Not registered"),
+      "Stored area: " + (boundary?.area_m2 ? Number(boundary.area_m2).toLocaleString("en-IN",{maximumFractionDigits:2}) + " m² (PostGIS)" : "Not available"),
+      "Vertices: " + (boundary?.vertex_count ?? "Not recorded"),
+      "Location verification: " + (field.location_verified_status || "UNABLE_TO_VERIFY"),
+      "Record: " + (field.is_synthetic ? "SYNTHETIC DEMO" : "Field record"),
+      "Latest audit runs: " + (runs?.length || 0)
+    ].join(" · ");
+    const allObs = [];
+    for (const run of runs || []) {
+      if (run.status !== "completed") continue;
+      const observations = await restRequest("audit_observations?run_id=eq." + encodeURIComponent(run.id) + "&select=sensor,acquisition_key,product_name,provider,acquired_at,relative_orbit,orbit_direction,vv_median_db,vh_median_db,indices,valid_pixel_fraction,quality_flags&order=acquired_at.asc&limit=1000");
+      for (const observation of observations || []) allObs.push(observation);
+    }
+    allObs.sort((a,b)=>String(a.acquired_at||"").localeCompare(String(b.acquired_at||"")));
+    if (!allObs.length) {
+      const tr=document.createElement("tr"),td=document.createElement("td");
+      td.colSpan=5;td.textContent="No satellite observations have been saved for this field. A completed extraction is required before interpretation.";
+      tr.append(td);rows.append(tr);
+    } else {
+      for (const observation of allObs) {
+        const tr=document.createElement("tr");
+        const product=observation.product_name || observation.acquisition_key || "—";
+        const values=observation.sensor==="S1"
+          ? "VV " + (observation.vv_median_db ?? "—") + " dB · VH " + (observation.vh_median_db ?? "—") + " dB"
+          : Object.entries(observation.indices||{}).map(([k,v])=>k+" "+v).join(" · ") || "Indices unavailable";
+        const quality=Array.isArray(observation.quality_flags)&&observation.quality_flags.length?observation.quality_flags.join(", "):
+          observation.valid_pixel_fraction===null||observation.valid_pixel_fraction===undefined?"Not reported":(Number(observation.valid_pixel_fraction)*100).toFixed(1)+"% valid pixels";
+        for (const value of [
+          observation.acquired_at ? new Date(observation.acquired_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}) : "Date unavailable",
+          observation.sensor || "—",
+          [product,observation.relative_orbit?"R"+observation.relative_orbit:"",observation.orbit_direction||""].filter(Boolean).join(" · "),
+          values,quality
+        ]) { const td=document.createElement("td");td.textContent=String(value);tr.append(td); }
+        rows.append(tr);
+      }
+    }
+  } catch(error) {
+    summary.textContent="Could not load field evidence: "+error.message;
+  }
+}
+function initializeAuditWorkflow() {
+  const start=$("audit-start"),end=$("audit-end");
+  if(!start||!end)return;
+  const today=new Date();
+  const iso=(d)=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  end.value=iso(today);
+  const from=new Date(today);from.setDate(from.getDate()-180);start.value=iso(from);
+  $("audit-field-select").addEventListener("change",()=>loadAuditFieldEvidence($("audit-field-select").value));
+  $("audit-run-form").addEventListener("submit",(event)=>{
+    event.preventDefault();
+    showMessage("audit-run-message","Satellite extraction is not yet deployed to the independent SDE backend. No run was started and no data was changed.",true);
+  });
+  loadAuditFieldOptions();
+}
+
 async function loadWorkspaceData() {
-  await Promise.all([loadProjects(), loadRegisteredFields()]);
+  await Promise.all([loadProjects(), loadRegisteredFields(), loadAuditFieldOptions()]);
 }
 
 async function loadProjects() {
