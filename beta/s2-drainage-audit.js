@@ -229,6 +229,25 @@
   }
   window.addEventListener("s1-backscatter-result-ready", () => {
     const state = window.s1BackscatterState || (typeof s1BackscatterState !== "undefined" ? s1BackscatterState : null);
-    if (state?.selectedIds?.[0] && state?.result?.fields?.some(f => String(f.fieldId) === String(state.selectedIds[0]))) load();
+    const field = state?.result?.fields?.find(f => String(f.fieldId) === String(state?.selectedIds?.[0]));
+    if (!field) return;
+    if (field.sentinel2ProviderResponse) {
+      try {
+        const geometry = geometryCoordinates(field.boundaryGeoJSON);
+        const bbox = bboxOf(geometry);
+        const result = normalizeWorkerResponse(field.sentinel2ProviderResponse, state.result.from, state.result.to, bbox);
+        result.requestedAt = field.sentinel2RequestedAt || null;
+        result.auditRunId = field.auditRunId || state.result.auditRunId || null;
+        result.auditEvidenceId = field.auditEvidenceId || null;
+        result.evidenceSha256 = field.evidenceSha256 || null;
+        window.s2DrainageAuditState.byFieldId[String(field.fieldId)] = result;
+        renderObservations(result);
+        status("Unified audit run " + (result.auditRunId || "created") + " · fresh Sentinel-1 and Sentinel-2 requests retained · SHA-256 evidence recorded.");
+      } catch (error) {
+        status("Sentinel-2 evidence was retained by the audit service but could not be displayed: " + (error?.message || "Invalid response"), true);
+      }
+      return;
+    }
+    load();
   });
 })();
