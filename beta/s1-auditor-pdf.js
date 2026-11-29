@@ -52,7 +52,7 @@ async function s1PdfBuildReport(field,record,context) {
   p("Screening confidence: "+confidence);
   p("Boundary linkage: the Beta field record is matched to one imported KML boundary in the same company workspace using strict spatial tolerances (maximum boundary deviation 0.01 m; symmetric-difference area 0.01 m²). Administrative location labels are not independently verified.");
   p("Data-quality flags: "+(flags.length?flags.join("; "):"No Release 1 screening flags identified; this is not a certification of evidence quality."));
-  p("Candidate transition timing is bounded by the preceding and following actual acquisition dates. The red 10-day chart highlight remains a display estimate only.");
+  p("Candidate transition timing is reported as the interval between the preceding wet/saturated or open-water-like acquisition and the following acquisition outside both water-related reference bands. This interval bounds when the radar transition was detected; it does not establish the actual date or occurrence of field drainage, which requires field validation.");
   const c=field.center||{};
   t(["Field","Value"],[
     ["Beta field record reference",field.fieldNo],["Registered KML field code",field.boundary?.fieldCode||"Not available"],["KML source file",field.boundary?.sourceReference||"Not available"],["Crop (Beta record)",record?.crop||"Not available"],
@@ -72,7 +72,7 @@ async function s1PdfBuildReport(field,record,context) {
   const svg=s1AuditorBuildChartSvg(field);
   if(svg){const png=await s1AuditorSvgToPng(svg);body.push({image:s1PdfImageData(png),fit:[760,430],alignment:"center",margin:[0,2,0,4]});}
   else p("No graph can be plotted because no valid acquisition observations were returned.");
-  p("VV, VH and VV−VH are plotted at actual acquisition dates. Gaps are not interpolated. Red shading is the candidate 10-calendar-day display estimate.");
+  p("VV, VH and VV−VH are plotted at actual acquisition dates. Gaps are not interpolated. Red shading marks the candidate detection interval between the two actual acquisitions; it is not a fixed-duration window or a confirmed drainage date.");
   h("3A. Sentinel-2 complementary optical evidence");
   const s2=context.sentinel2;
   if(s2?.observations?.length){
@@ -99,8 +99,8 @@ async function s1PdfBuildReport(field,record,context) {
   p(s1AuditorIntegratedConclusion(s2,events));
   h("5. Interpretation and screening findings");
   p(s1AuditorInterpretation(field));
-  if(events.length)t(["Event","Previous acquisition","Following acquisition","Signal basis","Confidence","10-day display estimate","Gap (days)"],events.map((e,i)=>["Event "+(i+1),e.before.date,e.after.date,e.signalBasis,e.confidence,e.start+" to "+e.end,e.gapDays.toFixed(0)]),6.2);
-  if(events.length)p("The evidence interval is bracketed by the previous and following actual acquisitions. The 10-day window is a display convention, not evidence of continuous conditions for ten days.");
+  if(events.length)t(["Candidate signature","Last wet / water-related observation","First subsequent observation outside water-related bands","Detection interval (actual acquisition dates)","Signal basis","Confidence","Gap (days)"],events.map((e,i)=>["Signature "+(i+1),e.before.date,e.after.date,e.before.date+" to "+e.after.date,e.signalBasis,e.confidence,e.gapDays.toFixed(0)]),5.8);
+  if(events.length)p("The detection interval is bounded by the last actual acquisition matching a water-related reference band and the next actual acquisition outside both water-related bands. The actual date and occurrence of drainage activity are not established by satellite observations alone and require independent field validation.");
   const dry=s1BackscatterDryIntervals(field.observations||[]);
   if(dry.length)t(["Interval","First acquisition","Last acquisition","Acquisition count"],dry.map((r,i)=>["Period "+(i+1),r[0].date,r[r.length-1].date,r.length]));
   h("5. Complete extracted observation records");
