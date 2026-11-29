@@ -38,3 +38,14 @@ table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;
 .preview-map-polygons path{fill:#78a985;fill-opacity:.28;stroke:#245b3b;stroke-width:3;stroke-linejoin:round;fill-rule:evenodd;vector-effect:non-scaling-stroke}
 .preview-map-north{font:700 13px ui-sans-serif,system-ui,sans-serif;fill:#52675a}
 @media(max-width:760px){.preview-map-svg{max-height:320px}}
+
+/* Explicit source metadata extracted from the uploaded KML */
+.source-metadata{margin:4px 0 2px;padding:13px;border:1px solid #dce5de;border-radius:10px;background:#f8fbf8}
+.metadata-heading{font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:750;color:#2c6245;margin-bottom:8px}
+.metadata-rows{display:grid;gap:0}
+.metadata-row{display:grid;grid-template-columns:minmax(115px,.8fr) minmax(0,1.2fr);gap:12px;padding:7px 0;border-bottom:1px solid #e7eee8;font-size:12px}
+.metadata-row:last-child{border-bottom:0}
+.metadata-row span{color:#66736b}
+.metadata-row strong{font-weight:650;overflow-wrap:anywhere}
+.metadata-empty{font-size:12px;color:#66736b;padding:6px 0}
+@media(max-width:760px){.metadata-row{grid-template-columns:1fr;gap:3px}}
