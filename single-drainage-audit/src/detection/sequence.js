@@ -165,10 +165,25 @@ export function screenDrainageSequences(observations, options = {}) {
           evidenceType: "phenology_context_not_drainage_evidence"
         });
       } else if (segment.some(r => ["unclassified", "ambiguous", "vegetated"].includes(r.state))) {
+        const next = segment[0] ?? null;
+        const vvDeltaDb = Number.isFinite(rows[i].vv) && Number.isFinite(next?.vv)
+          ? next.vv - rows[i].vv : null;
+        const vhDeltaDb = Number.isFinite(rows[i].vh) && Number.isFinite(next?.vh)
+          ? next.vh - rows[i].vh : null;
+        const bothChannelsDecreased = vvDeltaDb !== null && vhDeltaDb !== null &&
+          vvDeltaDb < 0 && vhDeltaDb < 0;
         unclassifiedChanges.push({
           before: rows[i].acquiredAt,
-          after: segment[0]?.acquiredAt ?? null,
-          label: "Unclassified or vegetation-dominated change — not a drainage candidate"
+          after: next?.acquiredAt ?? null,
+          label: "Unclassified or vegetation-dominated change — not a drainage candidate",
+          vvDeltaDb,
+          vhDeltaDb,
+          qualityFlags: bothChannelsDecreased
+            ? ["POSSIBLE_FLOODING_DIRECTION_OR_NOISE_FLOOR_EFFECT"]
+            : [],
+          interpretation: bothChannelsDecreased
+            ? "VV and VH both decreased. This is not a dry-compatible observation; a flooding-direction change or possible noise-floor effect is an alternative explanation, not a drainage finding."
+            : "The next observation is not dry-compatible; this transition is not a drainage finding."
         });
       }
       continue;
