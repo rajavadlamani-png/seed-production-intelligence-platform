@@ -470,25 +470,102 @@ async function loadProjects() {
   }
 }
 
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
+
+function printBoundaryIntakeReport(field, boundaries) {
+  const reportWindow = window.open("", "_blank");
+  if (!reportWindow) {
+    showMessage("upload-message", "The report window was blocked. Allow pop-ups for this site and try again.", true);
+    return;
+  }
+  const ordered = [...boundaries].sort((a, b) => a.version_no - b.version_no);
+  const rows = ordered.map((boundary) => {
+    const predecessor = ordered.find((item) => item.id === boundary.supersedes_boundary_id);
+    const area = Number(boundary.area_m2);
+    return `<tr>
+      <td>v${escapeHtml(boundary.version_no)}</td>
+      <td>${escapeHtml(boundary.original_filename)}</td>
+      <td>${Number.isFinite(area) ? area.toLocaleString("en-IN", { maximumFractionDigits: 2 }) + " m²" : "Not recorded"}</td>
+      <td>${escapeHtml(boundary.vertex_count ?? "Not recorded")}</td>
+      <td class="hash">${escapeHtml(boundary.source_sha256)}</td>
+      <td>${predecessor ? "v" + escapeHtml(predecessor.version_no) : boundary.version_no === 1 ? "Initial version" : "Not linked"}</td>
+      <td>${escapeHtml(boundary.uploaded_at ? new Date(boundary.uploaded_at).toLocaleString("en-IN") : "Not recorded")}</td>
+    </tr>`;
+  }).join("");
+  const generatedAt = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>KML Boundary Intake Report — ${escapeHtml(field.field_code)}</title>
+    <style>
+      body{font:13px/1.5 Arial,sans-serif;color:#17221b;margin:32px auto;max-width:1100px;padding:0 24px}
+      h1{font:600 25px Georgia,serif;color:#173d2c;margin:5px 0}h2{font:600 17px Georgia,serif;color:#173d2c;margin:24px 0 8px}
+      .eyebrow{font-size:10px;letter-spacing:2px;color:#52745e;font-weight:bold}.sub{color:#68756d}
+      .flag{border:1px solid #d9c99e;background:#fbf7ee;padding:12px 14px;border-radius:8px;margin:18px 0}
+      .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+      .item{border:1px solid #dce5de;border-radius:8px;padding:10px}.label{font-size:10px;color:#68756d;text-transform:uppercase;letter-spacing:1px}.value{font-weight:bold;margin-top:4px;overflow-wrap:anywhere}
+      table{width:100%;border-collapse:collapse;margin-top:10px}th,td{text-align:left;vertical-align:top;border:1px solid #dce5de;padding:8px;font-size:10px}th{background:#f1f5f1;color:#405448}
+      .hash{font-family:monospace;word-break:break-all}.disclaimer{border-top:1px solid #dce5de;margin-top:22px;padding-top:12px;color:#56645b}
+      .footer{margin-top:24px;font-size:10px;color:#7b867f}
+      @media print{body{margin:12mm auto;padding:0}.no-print{display:none}}
+    </style></head><body>
+    <div class="eyebrow">SAGE HARVEST · SINGLE DRAINAGE AUDIT WORKBENCH</div>
+    <h1>KML Boundary Intake Evidence Report</h1>
+    <div class="sub">Field boundary registration and provenance summary · Generated ${escapeHtml(generatedAt)} IST</div>
+    <div class="grid">
+      <div class="item"><div class="label">Field code</div><div class="value">${escapeHtml(field.field_code)}</div></div>
+      <div class="item"><div class="label">Crop</div><div class="value">${escapeHtml(field.crop)}</div></div>
+      <div class="item"><div class="label">Record type</div><div class="value">${field.is_synthetic ? "SYNTHETIC / DEMO" : "FIELD RECORD"}</div></div>
+      <div class="item"><div class="label">Village</div><div class="value">${escapeHtml(field.village)}</div></div>
+      <div class="item"><div class="label">District</div><div class="value">${escapeHtml(field.district)}</div></div>
+      <div class="item"><div class="label">State / Country</div><div class="value">${escapeHtml(field.state)} / India</div></div>
+      <div class="item"><div class="label">Location verification</div><div class="value">${escapeHtml(field.location_verified_status || "UNABLE_TO_VERIFY")}</div></div>
+      <div class="item"><div class="label">Boundary versions</div><div class="value">${ordered.length}</div></div>
+      <div class="item"><div class="label">Latest version</div><div class="value">v${ordered.length ? escapeHtml(Math.max(...ordered.map((x) => x.version_no))) : "—"}</div></div>
+    </div>
+    <h2>Boundary version history and file provenance</h2>
+    <table><thead><tr><th>Version</th><th>Original filename</th><th>PostGIS area</th><th>Vertices</th><th>SHA-256</th><th>Supersedes</th><th>Uploaded</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="flag"><strong>Location status:</strong> The field location is ${escapeHtml(field.location_verified_status || "UNABLE_TO_VERIFY")}. The intake system has not independently matched this boundary to an approved administrative-boundary dataset.</div>
+    <h2>Scope and limitations</h2>
+    <div class="disclaimer">
+      This document is an intake and boundary-provenance report only. It confirms the metadata and KML file records registered in the evidence system. It is <strong>not a Single Drainage Event audit conclusion</strong>.
+      <ul>
+        <li>No Sentinel-1 or Sentinel-2 acquisition-level analysis is included.</li>
+        <li>No rainfall, calibrated VWC, or soil-moisture observations are included.</li>
+        <li>No drainage event, dry-period duration, or 15% VWC threshold result is inferred.</li>
+        <li>No methodology applicability, verification, or carbon-credit eligibility is assessed.</li>
+        <li>Area values are the database's PostGIS area values and are not cadastral survey certification.</li>
+      </ul>
+    </div>
+    <div class="footer">Application version ${escapeHtml(APP_VERSION)} · Original KML files are retained in private evidence storage. This report is generated from the current registered field and boundary records.</div>
+    <p class="no-print sub">Use your browser's Print dialog and choose “Save as PDF” to create a PDF copy.</p>
+    <script>window.addEventListener("load", () => window.print());</script>
+    </body></html>`;
+  reportWindow.document.open();
+  reportWindow.document.write(html);
+  reportWindow.document.close();
+}
+
 async function loadRegisteredFields() {
   const tbody = $("registry-rows");
   tbody.replaceChildren();
   const loading = document.createElement("tr");
   const loadingCell = document.createElement("td");
-  loadingCell.colSpan = 5;
+  loadingCell.colSpan = 6;
   loadingCell.textContent = "Loading registered fields…";
   loading.append(loadingCell);
   tbody.append(loading);
   try {
     const [fields, boundaries] = await Promise.all([
       restRequest("audit_fields?select=id,field_code,crop,village,district,state,is_synthetic,location_verified_status,created_at&order=created_at.desc&limit=200"),
-      restRequest("audit_boundaries?select=id,field_id,version_no,original_filename,uploaded_at&order=uploaded_at.desc&limit=500")
+      restRequest("audit_boundaries?select=id,field_id,version_no,original_filename,uploaded_at,source_sha256,area_m2,vertex_count,supersedes_boundary_id&order=uploaded_at.desc&limit=500")
     ]);
     tbody.replaceChildren();
     if (!fields?.length) {
       const row = document.createElement("tr");
       const cell = document.createElement("td");
-      cell.colSpan = 5;
+      cell.colSpan = 6;
       cell.textContent = "No fields registered yet. Upload an original KML to begin.";
       row.append(cell);
       tbody.append(row);
@@ -515,7 +592,15 @@ async function loadRegisteredFields() {
       status.textContent = field.location_verified_status || "UNABLE_TO_VERIFY";
       const type = document.createElement("td");
       type.textContent = field.is_synthetic ? "DEMO" : "Unverified";
-      row.append(code, location, versions, status, type);
+      const action = document.createElement("td");
+      const reportButton = document.createElement("button");
+      reportButton.type = "button";
+      reportButton.className = "button secondary";
+      reportButton.textContent = "Generate intake report";
+      reportButton.disabled = list.length === 0;
+      reportButton.addEventListener("click", () => printBoundaryIntakeReport(field, list));
+      action.append(reportButton);
+      row.append(code, location, versions, status, type, action);
       tbody.append(row);
     }
   } catch (error) {
