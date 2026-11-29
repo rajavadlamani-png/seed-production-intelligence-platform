@@ -75,24 +75,24 @@ values (
 )
 on conflict do nothing;
 
-create table public.field_boundary_versions (
-  id uuid primary key,
-  company_id uuid not null references public.companies(id),
-  field_id uuid not null references public.fields(id),
-  source_reference text not null,
-  boundary geometry(MultiPolygon, 4326) not null
-);
-
-insert into public.field_boundary_versions(id, company_id, field_id, source_reference, boundary)
+-- Use the production-shaped table created by the migrations above.
+-- The contract fixture adds only synthetic rows inside this rollback-only transaction.
+insert into public.field_boundary_versions(
+  id, company_id, field_id, version_no, source_reference,
+  boundary, area_unit, measurement_method
+)
 values (
   '30000000-0000-0000-0000-000000000015',
   '30000000-0000-0000-0000-000000000010',
   '30000000-0000-0000-0000-000000000013',
+  1,
   'KML_CONTRACT_TEST.kml',
   st_geomfromtext(
     'MULTIPOLYGON(((80 20,80.0001 20,80.0001 20.0001,80 20.0001,80 20)))',
     4326
-  )
+  ),
+  'hectare',
+  'imported'
 );
 
 do $$
@@ -135,16 +135,22 @@ begin
   );
 
   -- A duplicate matching boundary must fail closed rather than choosing one.
-  insert into public.field_boundary_versions(id, company_id, field_id, source_reference, boundary)
+  insert into public.field_boundary_versions(
+    id, company_id, field_id, version_no, source_reference,
+    boundary, area_unit, measurement_method
+  )
   values (
     '30000000-0000-0000-0000-000000000016',
     '30000000-0000-0000-0000-000000000010',
     '30000000-0000-0000-0000-000000000013',
+    2,
     'KML_CONTRACT_DUPLICATE.kml',
     st_geomfromtext(
       'MULTIPOLYGON(((80 20,80.0001 20,80.0001 20.0001,80 20.0001,80 20)))',
       4326
-    )
+    ),
+    'hectare',
+    'imported'
   );
 
   begin
