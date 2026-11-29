@@ -115,8 +115,8 @@
     const metadata = [
       ["Item", "Value"],
       ["Report type", "Drainage Audit — Sentinel-1 and Sentinel-2 full-KML polygon screening evidence"],
-      ["Extraction mode", "Fresh request; results held in browser memory for this session"],
-      ["Persistence", "Observation rows are not written to the application database by this workflow"],
+      ["Extraction mode", "Fresh Sentinel-1 and Sentinel-2 provider requests; evidence snapshots retained in public.drainage_audit_runs"],
+      ["Persistence", "Fresh evidence snapshots are retained per audit run; routine operational observation tables are not modified"],
       ["Date range", String(from) + " to " + String(to)],
       ["Footprint", "Complete authoritative imported KML Polygon/MultiPolygon"],
       ["Catalogue discovery", "Bounding envelope used only for candidate-scene discovery; not for pixel statistics"],
@@ -216,7 +216,7 @@
       const blob = await buildWorkbook();
       s1BackscatterDownload("Drainage_Audit_Sentinel1_" + (result.from || "from") + "_to_" +
         (result.to || "to") + ".xlsx", blob);
-      setStatus("Excel workbook generated from the current extraction. No observation rows were saved to the application database.");
+      setStatus("Excel workbook generated from the current extraction. The audit evidence snapshot is retained; routine operational observation tables are unchanged.");
     } catch (error) {
       setStatus("Excel export failed: " + (error?.message || "Unknown error"));
     } finally {
@@ -264,7 +264,7 @@
       const archive = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
       s1BackscatterDownload("Drainage_Audit_PDF_Reports_" + from + "_to_" + to + ".zip", archive);
     }
-    setStatus("PDF report" + (count === 1 ? "" : "s") + " generated from current browser-session observations. No observation rows were saved to the application database.");
+    setStatus("PDF report" + (count === 1 ? "" : "s") + " generated from current browser-session observations. The audit evidence snapshot is retained; routine operational observation tables are unchanged.");
   }
 
   async function wordForFields() {
@@ -304,7 +304,7 @@
       const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
       s1BackscatterDownload("Drainage_Audit_Word_Reports_" + from + "_to_" + to + ".zip", blob);
     }
-    setStatus("Word report(s) generated from the current browser-session extraction. No observation rows were saved to the application database.");
+    setStatus("Word report(s) generated from the current browser-session extraction. The audit evidence snapshot is retained; routine operational observation tables are unchanged.");
   }
 
   window.s1BackscatterGenerateSingleAuditorReport = async function () {
