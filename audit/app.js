@@ -644,7 +644,6 @@ async function loadAuditFieldEvidence(fieldId) {
     }
     const allObs = [];
     for (const run of runs || []) {
-      if (run.status !== "completed") continue;
       const observations = await restRequest("audit_observations?run_id=eq." + encodeURIComponent(run.id) + "&select=sensor,acquisition_key,product_name,provider,acquired_at,relative_orbit,orbit_direction,vv_median_db,vh_median_db,indices,valid_pixel_fraction,quality_flags&order=acquired_at.asc&limit=1000");
       for (const observation of observations || []) allObs.push(observation);
     }
