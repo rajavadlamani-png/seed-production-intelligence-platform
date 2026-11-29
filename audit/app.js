@@ -632,15 +632,44 @@ async function loadAuditFieldEvidence(fieldId) {
 }
 function initializeAuditWorkflow() {
   const start=$("audit-start"),end=$("audit-end");
-  if(!start||!end)return;
+  if(!start||!end||$("audit-run-form").dataset.initialized==="true")return;
+  $("audit-run-form").dataset.initialized="true";
   const today=new Date();
   const iso=(d)=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
   end.value=iso(today);
   const from=new Date(today);from.setDate(from.getDate()-180);start.value=iso(from);
   $("audit-field-select").addEventListener("change",()=>loadAuditFieldEvidence($("audit-field-select").value));
-  $("audit-run-form").addEventListener("submit",(event)=>{
+  $("audit-run-button").disabled=false;
+  $("audit-run-form").addEventListener("submit",async(event)=>{
     event.preventDefault();
-    showMessage("audit-run-message","Satellite extraction is not yet deployed to the independent SDE backend. No run was started and no data was changed.",true);
+    const fieldId=$("audit-field-select").value,from=$("audit-start").value,to=$("audit-end").value;
+    const orbit=$("audit-orbit").value,direction=$("audit-direction").value;
+    if(!fieldId||!from||!to||from>to){showMessage("audit-run-message","Select a field and a valid monitoring period.",true);return;}
+    if((Date.parse(to+"T00:00:00Z")-Date.parse(from+"T00:00:00Z"))/86400000>365){showMessage("audit-run-message","The monitoring period cannot exceed 365 days.",true);return;}
+    const button=$("audit-run-button");button.disabled=true;button.textContent="Extracting Sentinel-1…";
+    showMessage("audit-run-message","Searching Copernicus catalogue and extracting acquisition-level VV/VH statistics over the complete KML polygon. Please keep this page open.");
+    try{
+      const s1Response=await apiFetch(`${SUPABASE_URL}/functions/v1/sde-sentinel1-extract`,{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({fieldId,from,to,relativeOrbit:orbit||null,orbitDirection:direction||null})
+      });
+      const s1Text=await s1Response.text();let s1;try{s1=s1Text?JSON.parse(s1Text):{};}catch{throw new Error("Sentinel-1 service returned an unreadable response.");}
+      if(!s1Response.ok||!s1.ok)throw new Error(s1.error||"Sentinel-1 extraction failed.");
+      const orbitSelect=$("audit-orbit"),previous=orbitSelect.value;orbitSelect.replaceChildren();
+      const automatic=document.createElement("option");automatic.value="";automatic.textContent="Most frequent available";orbitSelect.append(automatic);
+      for(const option of s1.orbitOptions||[]){const item=document.createElement("option");item.value=String(option.orbit);item.textContent="Relative orbit "+option.orbit+" · "+option.direction+" · "+option.count+" dates";orbitSelect.append(item);}
+      if(previous)orbitSelect.value=previous;
+      showMessage("audit-run-message",`Sentinel-1 saved ${s1.savedObservations} acquisition observations. Retrieving Sentinel-2 five-day composites…`);
+      button.textContent="Extracting Sentinel-2…";
+      const s2Response=await apiFetch(`${SUPABASE_URL}/functions/v1/sde-sentinel2-extract`,{
+        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({runId:s1.runId})
+      });
+      const s2Text=await s2Response.text();let s2;try{s2=s2Text?JSON.parse(s2Text):{};}catch{throw new Error("Sentinel-2 service returned an unreadable response. S1 evidence remains saved in run "+s1.runId);}
+      if(!s2Response.ok||!s2.ok)throw new Error("Sentinel-1 evidence is saved, but Sentinel-2 extraction failed: "+(s2.error||"unknown error")+" · Run "+s1.runId);
+      showMessage("audit-run-message",`Evidence extraction saved. S1: ${s1.savedObservations} acquisitions · S2: ${s2.observationCount} five-day composites. Run ID: ${s1.runId}. Scientific status: VALIDATION ONLY; no drainage finding has been made.`);
+      await loadAuditFieldEvidence(fieldId);
+    }catch(error){showMessage("audit-run-message",error.message,true);await loadAuditFieldEvidence(fieldId);}
+    finally{button.disabled=false;button.textContent="Run satellite evidence extraction";}
   });
   loadAuditFieldOptions();
 }
