@@ -169,6 +169,7 @@ $("login-form").addEventListener("submit", async (event) => {
       refresh_token: state.refreshToken,
     }));
     setSignedIn(user);
+    await loadProjects();
     await loadRegisteredFields();
     await loadRegisteredFields();
     showMessage("login-message", "");
@@ -253,12 +254,23 @@ $("upload-form").addEventListener("submit", async (event) => {
   try {
     const fileHash = await sha256(state.file);
     const existing = await restRequest(
-      `audit_fields?field_code=eq.${encodeURIComponent(fieldCode)}&select=id,field_code&limit=1`,
+      `audit_fields?field_code=eq.${encodeURIComponent(fieldCode)}&select=id,field_code,project_id&limit=1`,
       { method: "GET" }
     );
+    const selectedProjectId = $("project-select").value || null;
     let field;
     if (existing?.length) {
       field = existing[0];
+      if (selectedProjectId && field.project_id && field.project_id !== selectedProjectId) {
+        throw new Error("This field is already linked to a different project. Do not reassign it during KML intake.");
+      }
+      if (selectedProjectId && !field.project_id) {
+        await restRequest(`audit_fields?id=eq.${field.id}`, {
+          method: "PATCH",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ project_id: selectedProjectId }),
+        });
+      }
     } else {
       const created = await restRequest("audit_fields", {
         method: "POST",
@@ -270,6 +282,7 @@ $("upload-form").addEventListener("submit", async (event) => {
           district: $("district").value.trim() || null,
           state: $("state").value.trim() || null,
           country: "India",
+          project_id: selectedProjectId,
           location_verified_status: "UNABLE_TO_VERIFY",
           is_synthetic: $("synthetic").checked,
         }]),
@@ -358,6 +371,89 @@ $("upload-form").addEventListener("submit", async (event) => {
     button.textContent = "Preserve and register KML";
   }
 });
+
+$("project-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const projectReference = $("project-reference").value.trim();
+  const projectName = $("project-name").value.trim();
+  if (!projectReference || !projectName) {
+    showMessage("project-message", "Project reference and name are required.", true);
+    return;
+  }
+  try {
+    const methodology = await restRequest(
+      "audit_methodology_refs?methodology_id=eq.VM0051&methodology_version=eq.1.1&select=id&limit=1"
+    );
+    const result = await restRequest("audit_projects", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify([{
+        project_reference: projectReference,
+        project_name: projectName,
+        proponent_name: $("project-proponent").value.trim() || null,
+        country: "India",
+        project_start_date: $("project-start-date").value || null,
+        methodology_ref_id: methodology?.[0]?.id || null,
+        vvb_name: $("project-vvb").value.trim() || null,
+        applicability_status: "NOT_ASSESSED",
+        applicability_basis: "VM0051 v1.1 is a reference only. VCS template transition and project applicability require project documents and VVB review."
+      }]),
+    });
+    showMessage("project-message", `Project reference ${result[0].project_reference} registered. Methodology applicability remains NOT_ASSESSED.`);
+    $("project-form").reset();
+    await loadProjects();
+  } catch (error) {
+    showMessage("project-message", error.message, true);
+  }
+});
+
+async function loadProjects() {
+  const rows = $("project-rows");
+  const select = $("project-select");
+  rows.replaceChildren();
+  select.replaceChildren();
+  const emptyOption = document.createElement("option");
+  emptyOption.value = "";
+  emptyOption.textContent = "No project linked";
+  select.append(emptyOption);
+  try {
+    const projects = await restRequest("audit_projects?select=id,project_reference,project_name,project_start_date,applicability_status&order=created_at.desc&limit=100");
+    if (!projects?.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 4;
+      cell.textContent = "No project references registered.";
+      row.append(cell);
+      rows.append(row);
+      return;
+    }
+    for (const project of projects) {
+      const option = document.createElement("option");
+      option.value = project.id;
+      option.textContent = `${project.project_reference} · ${project.project_name}`;
+      select.append(option);
+      const row = document.createElement("tr");
+      for (const value of [
+        `${project.project_reference} · ${project.project_name}`,
+        project.project_start_date || "Not supplied",
+        "VM0051 v1.1 reference",
+        project.applicability_status || "NOT_ASSESSED"
+      ]) {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.append(cell);
+      }
+      rows.append(row);
+    }
+  } catch (error) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 4;
+    cell.textContent = error.message;
+    row.append(cell);
+    rows.append(row);
+  }
+}
 
 async function loadRegisteredFields() {
   const tbody = $("registry-rows");
