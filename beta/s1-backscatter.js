@@ -1,6 +1,6 @@
 // Sentinel-1 backscatter trend screening. Kept separate from the existing VWC/SDE logic.
 let s1BackscatterState = {
-  selectedIds: [], from: "", to: "", bufferM: 50, relativeOrbit: "", orbitDirection: "AUTO",
+  selectedIds: [], from: "", to: "", bufferM: 0, relativeOrbit: "", orbitDirection: "AUTO",
   loading: false, loadingSaved: false, loadRequestId: 0, savedKey: "", error: "", result: null, annotations: [], selectionTouched: false,
   annotationFieldId: "", annotationType: "planting", annotationDate: "", annotationNotes: "",
   showVV: true, showVH: true, showDifference: true, showValueLabels: true
@@ -281,15 +281,15 @@ function s1BackscatterPanelMarkup() {
   const errors = (result?.errors || []).map(e=>'<p class="s1-error">' + s1BackscatterEscape(e.fieldNo + ": " + e.error) + '</p>').join("");
   const annotationList = (s1BackscatterState.annotations || []).map(a=>'<div class="s1-annotation-row"><b>' + s1BackscatterEscape(a.event_type) + '</b><span>' + s1BackscatterEscape(a.field_no) + ' · ' + s1BackscatterEscape(a.event_date) + '</span><small>' + s1BackscatterEscape(a.notes || "") + '</small></div>').join("");
   return '<section class="panel s1-backscatter-panel" id="s1BackscatterPanel"><div class="panel-head"><div><p class="eyebrow">RADAR EVIDENCE · INDEPENDENT OF VWC</p><h2>Sentinel-1 Backscatter Trend Analysis</h2><p class="muted">Choose your own acquisition date range and extract Sentinel-1 VV, VH and VV−VH at actual satellite acquisition dates. Raw satellite observations are displayed independently of signature detection. A dryness or drainage interpretation is an additional screening layer—not a condition for displaying the data.</p><p><a class="outline" href="multisensor-drainage-pilot.html" target="_blank" rel="noopener">Open multi-sensor drainage pilot →</a></p></div></div>' +
-    (fields.length ? '<div class="s1-controls-grid"><div class="s1-field-picker"><b>Select one field at a time</b><div class="s1-field-list">' + s1BackscatterFieldMarkup(fields) + '</div><small id="s1SelectedCount">' + s1BackscatterState.selectedIds.length + ' of 1 selected</small></div><div class="s1-control-column"><div class="s1-date-range-control"><label>Acquisition start date<input id="s1From" type="date" value="' + s1BackscatterEscape(s1BackscatterState.from) + '"></label><label>Acquisition end date<input id="s1To" type="date" value="' + s1BackscatterEscape(s1BackscatterState.to) + '"></label><small>Custom date range · maximum 365 days · results contain actual satellite acquisition dates only; no daily values are interpolated.</small></div><label>Buffer radius around GPS reference point (metres)<input id="s1Buffer" type="number" min="10" max="500" step="10" value="' + s1BackscatterState.bufferM + '"></label><label>Relative orbit number · blank = most frequent<input id="s1Orbit" type="number" min="1" max="175" placeholder="Automatic" value="' + s1BackscatterEscape(s1BackscatterState.relativeOrbit) + '"></label><label>Pass direction<select id="s1Direction"><option value="AUTO" ' + (s1BackscatterState.orbitDirection==="AUTO"?"selected":"") + '>Automatic · most frequent</option><option value="ASCENDING" ' + (s1BackscatterState.orbitDirection==="ASCENDING"?"selected":"") + '>Ascending</option><option value="DESCENDING" ' + (s1BackscatterState.orbitDirection==="DESCENDING"?"selected":"") + '>Descending</option></select></label><button type="button" class="primary" id="s1Run" ' + (s1BackscatterState.loading?"disabled":"") + '>' + (s1BackscatterState.loading?"Extracting satellite data…":"Extract Sentinel-1 data →") + '</button></div></div>' : '<p class="s1-empty">No Paddy fields with a usable saved GPS point or at least three valid saved GPS points are available in this workspace.</p>') +
+    (fields.length ? '<div class="s1-controls-grid"><div class="s1-field-picker"><b>Select one field at a time</b><div class="s1-field-list">' + s1BackscatterFieldMarkup(fields) + '</div><small id="s1SelectedCount">' + s1BackscatterState.selectedIds.length + ' of 1 selected</small></div><div class="s1-control-column"><div class="s1-date-range-control"><label>Acquisition start date<input id="s1From" type="date" value="' + s1BackscatterEscape(s1BackscatterState.from) + '"></label><label>Acquisition end date<input id="s1To" type="date" value="' + s1BackscatterEscape(s1BackscatterState.to) + '"></label><small>Custom date range · maximum 365 days · results contain actual satellite acquisition dates only; no daily values are interpolated.</small></div><label>Full imported KML polygon footprint · no centre-point buffer<input id="s1Buffer" type="hidden" value="0"></label><label>Relative orbit number · blank = most frequent<input id="s1Orbit" type="number" min="1" max="175" placeholder="Automatic" value="' + s1BackscatterEscape(s1BackscatterState.relativeOrbit) + '"></label><label>Pass direction<select id="s1Direction"><option value="AUTO" ' + (s1BackscatterState.orbitDirection==="AUTO"?"selected":"") + '>Automatic · most frequent</option><option value="ASCENDING" ' + (s1BackscatterState.orbitDirection==="ASCENDING"?"selected":"") + '>Ascending</option><option value="DESCENDING" ' + (s1BackscatterState.orbitDirection==="DESCENDING"?"selected":"") + '>Descending</option></select></label><button type="button" class="primary" id="s1Run" ' + (s1BackscatterState.loading?"disabled":"") + '>' + (s1BackscatterState.loading?"Extracting satellite data…":"Extract Sentinel-1 data →") + '</button></div></div>' : '<p class="s1-empty">No Paddy fields with a usable saved GPS point or at least three valid saved GPS points are available in this workspace.</p>') +
     (s1BackscatterState.error ? '<p class="s1-error" role="alert">' + s1BackscatterEscape(s1BackscatterState.error) + '</p>' : '') +
-    (result ? '<div class="s1-result-summary"><b>' + total + ' Sentinel-1 acquisition observations available</b><span>Requested range: ' + s1BackscatterEscape(result.from) + ' to ' + s1BackscatterEscape(result.to) + ' · ' + result.bufferM + ' m buffer</span><span>Processing: ' + s1BackscatterEscape(result.processingVersion) + '</span><span>Raw data display is independent of signature detection.</span></div>' : '<div class="s1-data-guidance"><b>Define your acquisition period</b><p>Choose a start date and end date, select one mapped paddy field, and extract its available Sentinel-1 acquisitions. Signature detection runs separately after the observations are loaded.</p></div>') +
+    (result ? '<div class="s1-result-summary"><b>' + total + ' Sentinel-1 acquisition observations available</b><span>Requested range: ' + s1BackscatterEscape(result.from) + ' to ' + s1BackscatterEscape(result.to) + ' · Full imported KML polygon</span><span>Processing: ' + s1BackscatterEscape(result.processingVersion) + '</span><span>Raw data display is independent of signature detection.</span></div>' : '<div class="s1-data-guidance"><b>Define your acquisition period</b><p>Choose a start date and end date, select one mapped paddy field, and extract its available Sentinel-1 acquisitions. Signature detection runs separately after the observations are loaded.</p></div>') +
     '<div class="s1-metric-toggles"><label><input type="checkbox" data-s1-metric="showVV" ' + (s1BackscatterState.showVV?"checked":"") + '> VV (dB)</label><label><input type="checkbox" data-s1-metric="showVH" ' + (s1BackscatterState.showVH?"checked":"") + '> VH (dB)</label><label><input type="checkbox" data-s1-metric="showDifference" ' + (s1BackscatterState.showDifference?"checked":"") + '> VV − VH (dB)</label></div>' +
     '<div class="s1-value-label-toggle"><label><input type="checkbox" data-s1-value-labels="true" ' + (s1BackscatterState.showValueLabels ? "checked" : "") + '> Show numerical values on graph</label><small>Values are displayed in dB at each actual acquisition point.</small></div>' +
     s1BackscatterChartMarkup() + s1BackscatterInterpretationMarkup() + s1BackscatterTableMarkup() + errors +
     '<div class="s1-actions"><button type="button" class="outline" id="s1ExportCsv" ' + (total?"":"disabled") + '>Export CSV</button><button type="button" class="outline" id="s1ExportPng" ' + (total?"":"disabled") + '>Export chart PNG</button><button type="button" class="primary" id="s1AuditorSingleReport">Generate Word report for selected field (.docx)</button><button type="button" class="primary" id="s1AuditorSinglePdf">Generate PDF report for selected field (.pdf)</button><button type="button" class="primary" id="s1AuditorPdfs">Generate PDF reports for all fields (.pdf ZIP)</button><button type="button" class="primary" id="s1AuditorReports">Generate Word reports for all fields (.docx ZIP)</button></div><p id="s1AuditorStatus" class="muted" aria-live="polite">Reports use saved Sentinel-1 observations for every eligible paddy/rice field in the selected date range; report generation does not trigger a new satellite extraction.</p>' +
     '<div class="s1-annotation-panel"><h3>Field activity markers</h3><p class="muted">Add a planting, drainage or harvest date. These are user-entered annotations, not satellite-detected events.</p><div class="s1-annotation-form"><label>Field<select id="s1AnnotationField">' + annotationOptions + '</select></label><label>Event<select id="s1AnnotationType"><option value="planting">Planting</option><option value="drainage">Drainage</option><option value="harvest">Harvest</option></select></label><label>Date<input id="s1AnnotationDate" type="date" value="' + s1BackscatterEscape(s1BackscatterState.annotationDate) + '"></label><label>Notes<input id="s1AnnotationNotes" type="text" maxlength="300" placeholder="Optional context"></label><button type="button" class="outline" id="s1SaveAnnotation" ' + (selected.length?"":"disabled") + '>Save marker</button></div><div class="s1-annotation-list">' + (annotationList || '<small>No user-entered markers in this date range.</small>') + '</div></div>' +
-    '<p class="root-vwc-muted">Default date window: last 180 days (approximately one crop season, editable). The centre is taken from a saved GPS point where available; otherwise the coordinate-wise median of valid saved GPS boundary points is used. The initial 50 m radius is a screening default, not a validated field sampling footprint. Orbit and pass are selected per field by the most frequent available combination unless specified. A gap longer than 18 days is shown as a line break; no values are interpolated.</p>' +
+    '<p class="root-vwc-muted">Default date window: last 180 days (approximately one crop season, editable). Sentinel-1 extraction uses the complete imported, validated KML polygon (including all polygon parts and rings); the point-on-surface coordinate is retained only as a map reference. No circular buffer or centroid-based extraction is used. Orbit and pass are selected per field by the most frequent available combination unless specified. A gap longer than 18 days is shown as a line break; no values are interpolated.</p>' +
     '<p class="s1-screening-note">Screening view only. The red 10-day highlight is a candidate surface-water recession window inferred from two actual acquisitions. Treat it as supporting evidence alongside field inspection, farmer activity records and rainfall context—not as standalone confirmation.</p></section>';
 }
 async function s1BackscatterLoadAnnotations() {
@@ -568,27 +568,41 @@ function s1AuditorDistanceToSegmentM(point,a,b) {
 }
 async function s1AuditorBuildGeospatialMap(record,field) {
   const geo=s1AuditorGeoGeometry(record);
+  const firstRow=(field?.rawRows||[]).find(r=>r?.source_metadata?.boundary_geojson);
+  const meta=firstRow?.source_metadata||{};
+  const boundaryGeoJSON=field?.boundaryGeoJSON||meta.boundary_geojson||null;
+  const boundaryType=boundaryGeoJSON?.type;
+  const polygons=boundaryType==="Polygon"?[boundaryGeoJSON.coordinates]:
+    boundaryType==="MultiPolygon"?boundaryGeoJSON.coordinates:[];
+  const rings=polygons.flatMap(poly=>Array.isArray(poly)?poly:[]);
+  const kmlPoints=rings.flatMap(ring=>(Array.isArray(ring)?ring:[]).map(p=>({lon:Number(p?.[0]),lat:Number(p?.[1])})))
+    .filter(p=>Number.isFinite(p.lat)&&Math.abs(p.lat)<=90&&Number.isFinite(p.lon)&&Math.abs(p.lon)<=180);
+  const hasKml=polygons.length>0&&kmlPoints.length>=3;
+  const points=hasKml?kmlPoints:geo.points;
   const storedLat=Number(record?.latitude??record?.gpsLat??record?.lat),storedLon=Number(record?.longitude??record?.gpsLon??record?.lon);
   const hasStored=Number.isFinite(storedLat)&&Math.abs(storedLat)<=90&&Number.isFinite(storedLon)&&Math.abs(storedLon)<=180;
   const observation=field?.center&&Number.isFinite(Number(field.center.latitude))&&Number.isFinite(Number(field.center.longitude))
     ?{lat:Number(field.center.latitude),lon:Number(field.center.longitude)}:null;
   const gpsPoint=hasStored?{lat:storedLat,lon:storedLon}:null;
-  const centre=observation||gpsPoint||geo.centroid;
-  const centreSource=observation?"stored Sentinel-1 extraction centre":gpsPoint?"stored field GPS reference point":"polygon centroid used only as a map reference";
-  const bufferM=Number(field?.bufferM)||50;
-  const d=window.docx;
-  if(!centre){
+  const centre=observation||gpsPoint||geo.centroid||(hasKml?{lat:kmlPoints.reduce((a,p)=>a+p.lat,0)/kmlPoints.length,lon:kmlPoints.reduce((a,p)=>a+p.lon,0)/kmlPoints.length}:null);
+  const centreSource=observation?"KML polygon point-on-surface · reference only":gpsPoint?"stored field GPS reference point":"polygon-derived map reference only";
+  const boundaryVersionId=field?.boundary?.boundaryVersionId||meta.boundary_version_id||"Not available";
+  const boundarySource=field?.boundary?.sourceReference||meta.source_reference||"Not available";
+  const boundaryArea=Number(field?.boundary?.areaM2??meta.geometry_area_m2);
+  const boundaryVertices=Number(field?.boundary?.vertexCount??meta.geometry_vertex_count);
+  if(!centre||points.length<3){
     return {image:null,geometry:geo,summary:[
-      ["Registered GPS boundary",geo.usable?geo.valid?"Available · geometry passes basic checks":"Available · geometry requires review":"Not available"],
-      ["Boundary vertices",geo.validCount+" usable of "+geo.rawCount+" saved"],
-      ["Calculated polygon area",geo.areaAcres===null?"Not calculated":geo.areaAcres.toFixed(3)+" acres"],
-      ["Observation centre","Not available"],["Sentinel-1 buffer",bufferM+" m"],
-      ["Map status","Cannot render: no usable field or observation coordinates are available"]
+      ["Imported KML boundary",hasKml?"Available":"Not available in saved observation provenance"],
+      ["KML source",boundarySource],["Boundary version",boundaryVersionId],
+      ["Geometry type / SRID",boundaryType?boundaryType+" / "+(field?.boundary?.geometrySrid||meta.geometry_srid||"Not available"):"Not available"],
+      ["Boundary area",Number.isFinite(boundaryArea)?boundaryArea.toFixed(1)+" m²":"Not available"],
+      ["Boundary vertices",Number.isFinite(boundaryVertices)?String(boundaryVertices):"Not available"],
+      ["Extraction footprint","Full imported KML polygon required; no circle or centroid fallback"],
+      ["Map status","Cannot render: no authoritative polygon coordinates or map reference are available"]
     ]};
   }
-  const points=geo.points;
   const lats=points.map(p=>p.lat).concat([centre.lat]),lons=points.map(p=>p.lon).concat([centre.lon]);
-  const padLat=Math.max(0.0007,bufferM/110574*2.5),padLon=Math.max(0.0007,bufferM/(111320*Math.max(.15,Math.cos(centre.lat*Math.PI/180)))*2.5);
+  const padLat=Math.max(0.0005,(Math.max(...lats)-Math.min(...lats))*0.2),padLon=Math.max(0.0005,(Math.max(...lons)-Math.min(...lons))*0.2);
   const bounds={west:Math.min(...lons)-padLon,east:Math.max(...lons)+padLon,south:Math.max(-84,Math.min(...lats)-padLat),north:Math.min(84,Math.max(...lats)+padLat)};
   const W=1500,H=940,top=42,bottom=105,left=38,right=38,usableW=W-left-right,usableH=H-top-bottom;
   const merc=(lat,lon,z)=>{const n=256*Math.pow(2,z),x=(lon+180)/360*n,rad=Math.max(-85.05112878,Math.min(85.05112878,lat))*Math.PI/180,y=(1-Math.asinh(Math.tan(rad))/Math.PI)/2*n;return{x,y};};
@@ -618,49 +632,48 @@ async function s1AuditorBuildGeospatialMap(record,field) {
     for(let y=top;y<H-bottom;y+=70){ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(W-right,y);ctx.stroke();}
     ctx.fillStyle="#344054";ctx.font="bold 22px Arial";ctx.fillText("Satellite basemap unavailable · coordinate map shown",left+20,top+42);
   }
-  if(geo.usable){
+  if(hasKml){
+    polygons.forEach(poly=>{
+      ctx.beginPath();
+      (Array.isArray(poly)?poly:[]).forEach(ring=>{
+        const ringPoints=(Array.isArray(ring)?ring:[]).map(p=>project(Number(p[1]),Number(p[0]))).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
+        if(ringPoints.length<4)return;
+        ringPoints.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+        ctx.closePath();
+      });
+      ctx.fillStyle="rgba(227,179,78,0.22)";ctx.strokeStyle="#f2c14e";ctx.lineWidth=4;
+      ctx.fill("evenodd");ctx.stroke();
+    });
+  }else if(geo.usable){
     const poly=points.map(p=>project(p.lat,p.lon));ctx.beginPath();poly.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();
-    if(geo.valid){ctx.fillStyle="rgba(227,179,78,0.22)";ctx.strokeStyle="#f2c14e";ctx.lineWidth=5;ctx.fill();ctx.stroke();}
-    else{ctx.strokeStyle="#d97706";ctx.lineWidth=5;ctx.setLineDash([12,8]);ctx.stroke();ctx.setLineDash([]);}
-    poly.forEach((p,i)=>{ctx.beginPath();ctx.arc(p.x,p.y,6,0,Math.PI*2);ctx.fillStyle=geo.valid?"#174b35":"#d97706";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();});
+    ctx.strokeStyle="#d97706";ctx.lineWidth=4;ctx.setLineDash([12,8]);ctx.stroke();ctx.setLineDash([]);
   }
   const cp=project(centre.lat,centre.lon);
-  const metresPerPixel=Math.cos(centre.lat*Math.PI/180)*2*Math.PI*6378137/(256*Math.pow(2,zoom))/Math.max(.001,scale);
-  const radiusPx=bufferM/metresPerPixel;
-  ctx.beginPath();ctx.arc(cp.x,cp.y,radiusPx,0,Math.PI*2);ctx.setLineDash([13,9]);ctx.strokeStyle="#e5484d";ctx.lineWidth=4;ctx.stroke();ctx.setLineDash([]);
-  ctx.beginPath();ctx.arc(cp.x,cp.y,11,0,Math.PI*2);ctx.fillStyle="#e5484d";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.stroke();
-  const markerLabel=observation?"S1 centre":gpsPoint?"GPS reference point":"Polygon centroid · map reference";
+  ctx.beginPath();ctx.arc(cp.x,cp.y,10,0,Math.PI*2);ctx.fillStyle="#e5484d";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.stroke();
+  const markerLabel=observation?"Polygon point-on-surface · reference only":gpsPoint?"GPS reference point":"Map reference point only";
   ctx.fillStyle="#fff";ctx.font="bold 22px Arial";ctx.strokeStyle="#1f2937";ctx.lineWidth=4;ctx.strokeText(markerLabel,cp.x+16,cp.y-15);ctx.fillText(markerLabel,cp.x+16,cp.y-15);
   ctx.fillStyle="#1f2937";ctx.font="bold 20px Arial";ctx.fillText("N",W-82,top+38);ctx.beginPath();ctx.moveTo(W-72,top+50);ctx.lineTo(W-72,top+95);ctx.lineTo(W-84,top+77);ctx.moveTo(W-72,top+50);ctx.lineTo(W-60,top+77);ctx.strokeStyle="#1f2937";ctx.lineWidth=4;ctx.stroke();
-  const scaleM=Math.max(25,Math.pow(10,Math.floor(Math.log10(Math.max(1,usableW*metresPerPixel*.22)))));const scalePx=scaleM/metresPerPixel;
+  const metresPerPixel=Math.cos(centre.lat*Math.PI/180)*2*Math.PI*6378137/(256*Math.pow(2,zoom))/Math.max(.001,scale);
+  const scaleM=Math.max(10,Math.pow(10,Math.floor(Math.log10(Math.max(1,usableW*metresPerPixel*.22)))));const scalePx=scaleM/metresPerPixel;
   ctx.fillStyle="#fff";ctx.fillRect(left+20,H-bottom+12,scalePx+24,48);ctx.strokeStyle="#1f2937";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(left+32,H-bottom+35);ctx.lineTo(left+32+scalePx,H-bottom+35);ctx.stroke();ctx.font="bold 18px Arial";ctx.fillStyle="#1f2937";ctx.fillText(scaleM+" m",left+32,H-bottom+61);
-  ctx.fillStyle="#fff";ctx.fillRect(W-700,H-bottom+5,660,72);ctx.fillStyle="#1f2937";ctx.font="bold 18px Arial";ctx.fillText("Legend",W-680,H-bottom+28);ctx.fillStyle="#f2c14e";ctx.fillRect(W-680,H-bottom+40,25,14);ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText(geo.valid?"GPS field boundary":geo.usable?"Boundary · review required":"Boundary unavailable",W-645,H-bottom+53);ctx.strokeStyle="#e5484d";ctx.setLineDash([8,5]);ctx.beginPath();ctx.moveTo(W-400,H-bottom+47);ctx.lineTo(W-360,H-bottom+47);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#1f2937";ctx.fillText(observation?"Extraction buffer":"Reference radius only",W-350,H-bottom+53);
+  ctx.fillStyle="#fff";ctx.fillRect(W-700,H-bottom+5,660,72);ctx.fillStyle="#1f2937";ctx.font="bold 18px Arial";ctx.fillText("Legend",W-680,H-bottom+28);
+  ctx.fillStyle="#f2c14e";ctx.fillRect(W-680,H-bottom+40,25,14);ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText(hasKml?"Imported KML extraction polygon":"GPS boundary reference only",W-645,H-bottom+53);
+  ctx.fillStyle="#e5484d";ctx.beginPath();ctx.arc(W-390,H-bottom+47,6,0,Math.PI*2);ctx.fill();ctx.fillStyle="#1f2937";ctx.fillText("Point-on-surface · reference only",W-375,H-bottom+53);
   ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText("Basemap: Esri World Imagery · Coordinate reference: WGS84 (EPSG:4326)",left,H-17);
   const png=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));if(!png)throw new Error("Could not encode geospatial map image.");
   const bytes=await png.arrayBuffer();
-  const centreInside=geo.valid?s1AuditorPointInPolygon(centre,points):null;
-  let bufferRelation=observation?"Not assessed because a valid field polygon is unavailable":"Not assessed: no stored Sentinel-1 observation centre; the displayed radius is reference-only";
-  if(geo.valid&&observation){
-    if(!centreInside)bufferRelation="Observation centre lies outside the registered polygon; buffer overlap is not quantified";
-    else{
-      let edge=Infinity;for(let i=0;i<points.length;i++)edge=Math.min(edge,s1AuditorDistanceToSegmentM(centre,points[i],points[(i+1)%points.length]));
-      bufferRelation=edge>=bufferM?"Entire circular buffer is within polygon based on approximate edge-distance check":"Circular buffer extends beyond or touches the polygon boundary";
-    }
-  }
-  const accuracy=geo.accuracyValues;
   const summary=[
-    ["Registered GPS boundary",geo.valid?"Available · "+geo.validCount+" vertices; basic geometry checks passed":geo.usable?"Available · geometry requires review (self-intersection or invalid ring)":"Not available or fewer than three distinct valid vertices"],
-    ["Boundary vertices",geo.validCount+" usable of "+geo.rawCount+" saved"],
-    ["Calculated polygon area",geo.areaAcres===null?"Not calculated (geometry not validated)":geo.areaAcres.toFixed(3)+" acres · approximate geodesic-planar calculation"],
-    ["GPS accuracy metadata",accuracy.length?("Mean "+(accuracy.reduce((a,b)=>a+b,0)/accuracy.length).toFixed(1)+" m; maximum "+Math.max(...accuracy).toFixed(1)+" m"):"Not recorded"],
-    ["Stored field GPS point",gpsPoint?gpsPoint.lat.toFixed(6)+", "+gpsPoint.lon.toFixed(6):"Not available"],
-    ["Sentinel-1 observation centre",observation?centre.lat.toFixed(6)+", "+centre.lon.toFixed(6):"Not present in saved observations"],
-    ["Map reference centre",centre.lat.toFixed(6)+", "+centre.lon.toFixed(6)+" · "+centreSource],
-    ["Configured circular buffer",bufferM+" m"],
-    ["Centre / polygon relationship",bufferRelation],
+    ["Imported KML boundary",hasKml?"Available · complete "+boundaryType:"Not available"],
+    ["KML source",boundarySource],["Boundary version",boundaryVersionId],
+    ["Geometry type / SRID",hasKml?boundaryType+" / "+(field?.boundary?.geometrySrid||meta.geometry_srid||"4326"):"Not available"],
+    ["Boundary area",Number.isFinite(boundaryArea)?boundaryArea.toFixed(1)+" m²":"Not available"],
+    ["Boundary vertices",Number.isFinite(boundaryVertices)?String(boundaryVertices):String(kmlPoints.length)],
+    ["Extraction footprint",hasKml?"Complete imported KML polygon · all polygon parts and interior rings passed to Sentinel-1":"KML polygon provenance missing; extraction footprint cannot be independently rendered"],
+    ["Reference point",centre.lat.toFixed(7)+", "+centre.lon.toFixed(7)+" · "+centreSource],
+    ["Circular buffer","Not used"],
     ["Basemap status",imageryLoaded?"Esri World Imagery tiles loaded":"Satellite tiles unavailable; coordinate grid used instead"]
   ];
-  return {image:bytes,geometry:geo,summary,imageryLoaded,observationAvailable:!!observation,centreSource};
+  return {image:bytes,geometry:geo,summary,imageryLoaded,observationAvailable:!!observation,centreSource,hasKml};
 }
 
 async function s1AuditorLoadLogoPng() {
