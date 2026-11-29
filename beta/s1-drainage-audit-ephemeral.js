@@ -241,10 +241,53 @@
     setStatus("PDF report" + (count === 1 ? "" : "s") + " generated from current browser-session observations. No observation rows were saved to the application database.");
   }
 
+  async function wordForFields() {
+    const result = s1BackscatterState?.result;
+    const pairs = currentResultFields().map(currentFieldPair);
+    if (!pairs.length) throw new Error("Retrieve fresh observations before generating Word reports.");
+    if (!window.docx) throw new Error("The Word report library did not load. Refresh the page and try again.");
+    const from = result.from || s1BackscatterState.from;
+    const to = result.to || s1BackscatterState.to;
+    const zip = new window.JSZip();
+    for (let i = 0; i < pairs.length; i++) {
+      const pair = pairs[i];
+      const context = {
+        from, to, bufferM: 0,
+        relativeOrbit: pair.field.orbit == null ? "" : String(pair.field.orbit),
+        orbitDirection: pair.field.orbitDirection || "AUTO",
+        annotations: (s1BackscatterState.annotations || []).filter(a =>
+          String(a.field_record_id) === String(pair.record.id)),
+        generatedAt: new Date().toISOString(),
+        observationHash: await s1PdfObservationHash(pair.field)
+      };
+      setStatus("Building Word report " + (i + 1) + " of " + pairs.length + " · " + pair.record.fieldNo + "…");
+      const blob = await s1AuditorBuildDocx(pair.field, pair.record, context);
+      zip.file("Drainage_Audit_" + s1AuditorFieldLabel(pair.record) + ".docx", blob);
+    }
+    if (pairs.length === 1) {
+      const blob = await Object.values(zip.files)[0].async("blob");
+      s1BackscatterDownload("Drainage_Audit_" + s1AuditorFieldLabel(pairs[0].record) + "_" + from + "_to_" + to + ".docx", blob);
+    } else {
+      const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+      s1BackscatterDownload("Drainage_Audit_Word_Reports_" + from + "_to_" + to + ".zip", blob);
+    }
+    setStatus("Word report(s) generated from the current browser-session extraction. No observation rows were saved to the application database.");
+  }
+
   window.s1BackscatterGenerateSingleAuditorReport = async function () {
-    setStatus("Word report export is disabled in the non-persistent Drainage Audit workflow. Use Excel or PDF.");
+    const button = document.getElementById("s1AuditorSingleReport");
+    if (button) button.disabled = true;
+    try { await wordForFields(); }
+    catch (error) { setStatus("Word report failed: " + (error?.message || "Unknown error")); }
+    finally { if (button) button.disabled = false; }
   };
-  window.s1BackscatterGenerateAuditorReports = window.s1BackscatterGenerateSingleAuditorReport;
+  window.s1BackscatterGenerateAuditorReports = async function () {
+    const button = document.getElementById("s1AuditorReports");
+    if (button) button.disabled = true;
+    try { await wordForFields(); }
+    catch (error) { setStatus("Word report failed: " + (error?.message || "Unknown error")); }
+    finally { if (button) button.disabled = false; }
+  };
   window.s1PdfGenerateSelectedField = async function () {
     const button = document.getElementById("s1AuditorSinglePdf");
     if (button) button.disabled = true;
@@ -260,21 +303,18 @@
     finally { if (button) button.disabled = false; }
   };
 
+  // Preserve the complete existing Drainage Audit UI and add Excel as an additional export.
   const originalMarkup = window.s1BackscatterPanelMarkup;
   if (typeof originalMarkup === "function") {
     window.s1BackscatterPanelMarkup = function () {
       let html = originalMarkup();
-      html = html.replace(/<button[^>]*id="s1AuditorSingleReport"[^>]*>[\s\S]*?<\/button>/, "");
-      html = html.replace(/<button[^>]*id="s1AuditorReports"[^>]*>[\s\S]*?<\/button>/, "");
       html = html.replace(
-        /<button type="button" class="outline" id="s1ExportCsv"[^>]*>[\s\S]*?<\/button>/,
-        '<button type="button" class="outline" id="s1ExportExcel">Export Excel workbook (.xlsx)</button>'
+        /(<button[^>]*id="s1ExportCsv"[^>]*>[\s\S]*?<\/button>)/,
+        '$1<button type="button" class="outline" id="s1ExportExcel">Export Excel workbook (.xlsx)</button>'
       );
-      html = html.replace("Generate PDF report for selected field (.pdf)", "Generate PDF report for selected field (.pdf)");
-      html = html.replace("Generate PDF reports for all fields (.pdf ZIP)", "Generate PDF reports for selected fields (.pdf ZIP)");
       html = html.replace(
         "Reports use saved Sentinel-1 observations for every eligible paddy/rice field in the selected date range; report generation does not trigger a new satellite extraction.",
-        "Excel and PDF reports use only the latest extraction held in this browser session. Observations are not persisted by this Drainage Audit workflow."
+        "Reports use the latest fresh extraction held in this browser session. Satellite observations are not persisted by this Drainage Audit workflow."
       );
       return html;
     };
