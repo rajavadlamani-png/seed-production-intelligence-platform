@@ -151,6 +151,8 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261119030656_vm0051_correction_linkage.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261125062819_sentinel1_backscatter_trend.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129032458_s1_full_kml_polygon_extraction.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129072345_field_boundary_kml_upload.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129072750_harden_kml_boundary_source_integrity.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129100000_create_drainage_audit_runs.sql
 
       - name: Verify fresh drainage audit evidence tenant and write controls
