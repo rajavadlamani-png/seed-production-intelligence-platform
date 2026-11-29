@@ -89,10 +89,10 @@ test('inner rings are preserved', () => {
 
 test('out-of-range coordinates are rejected', () => {
   const invalid = '181,17,0 78,17,0 78,17.001,0 181,17,0';
-  assert.throws(() => parse(document(placemark(polygon(invalid))), /invalid longitude\/latitude/);
+  assert.throws(() => parse(document(placemark(polygon(invalid)))), /invalid longitude\/latitude/);
 });
 
 test('rings with fewer than three distinct vertices are rejected', () => {
   const invalid = '78,17,0 78,17,0 78,17,0 78,17,0';
-  assert.throws(() => parse(document(placemark(polygon(invalid))), /three distinct vertices/);
+  assert.throws(() => parse(document(placemark(polygon(invalid)))), /three distinct vertices/);
 });
