@@ -45,6 +45,45 @@ async function sha256(value: unknown) {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
 }
+
+const S2_NORMALIZATION_VERSION = "S2-P5D-INDEX-STATS-1.0";
+function normalizeSentinel2(body:any, from:string, to:string) {
+  const intervals=Array.isArray(body?.data?.data)?body.data.data:[];
+  const keys=["ndvi","ndmi","ndre","evi","savi"];
+  const value=(stats:any,key:string)=>{
+    const v=stats?.[key];
+    return v!==undefined&&v!==null&&v!==""&&Number.isFinite(Number(v))?Number(v):null;
+  };
+  const observations=intervals.map((item:any)=>{
+    const interval=item?.interval||{};
+    const intervalFrom=interval.from||null,intervalTo=interval.to||null;
+    const date=String(intervalFrom||"").slice(0,10);
+    const indices:any={};
+    for(const key of keys){
+      const band=item?.outputs?.[key]?.bands?.B0;
+      const stats=band?.stats||band||{};
+      indices[key]={
+        mean:value(stats,"mean"),
+        median:value(stats,"50.0")??value(stats?.percentiles,"50.0")??value(stats,"median"),
+        min:value(stats,"min"),max:value(stats,"max"),
+        sampleCount:value(stats,"sampleCount"),noDataCount:value(stats,"noDataCount")
+      };
+    }
+    return {date,intervalFrom,intervalTo,indices};
+  }).filter((o:any)=>o.date&&o.date>=from&&o.date<=to);
+  const indicesAvailable=keys.filter(key=>observations.some((o:any)=>o.indices[key].mean!==null));
+  if(!observations.length||!indicesAvailable.length)throw new Error("Sentinel-2 response did not contain usable dated index statistics.");
+  return {
+    normalizationVersion:S2_NORMALIZATION_VERSION,
+    worker:"seed-intelligence-eo",provider:body?.provider||null,status:body?.status||null,
+    measuredAt:body?.measuredAt||null,providerResponseTimestamp:body?.timestamp||null,
+    from,to,spatialScope:"full_kml_polygon",
+    geometryPixelCount:body?.data?.geometryPixelCount??body?.geometryPixelCount??null,
+    intervalCount:observations.length,indicesAvailable,observations,
+    requestContract:"FIELD-APPLICATION-SENTINEL2-P5D-KML-POLYGON-1.0"
+  };
+}
+
 async function requestSentinel2(field: any, from: string, to: string) {
   const { geometry, bbox } = geometryBbox(field.boundaryGeoJSON);
   const centerLat = (bbox[1]+bbox[3])/2;
@@ -131,19 +170,23 @@ Deno.serve(async (req: Request) => {
       response:field.sentinel1ProviderResponse||null,
       extracted:field
     };
+    let s2Normalized:any=null;
+    if(s2) {
+      try{s2Normalized=normalizeSentinel2(s2.response,from,to);}catch(e){s2Error=String((e as Error)?.message||e).slice(0,500);}
+    }
     const s2Evidence=s2?{
       provider:s2.response?.provider||"Copernicus Sentinel Hub via Seed Intelligence EO Worker",
       requestedAt:s2.request.requestedAt,
       measuredAt:s2.response?.measuredAt||null,
       providerResponseTimestamp:s2.response?.timestamp||null,
-      request:s2.request,response:s2.response
+      request:s2.request,response:s2.response,error:s2Error
     }:{
       provider:"Copernicus Sentinel Hub via Seed Intelligence EO Worker",
       requestedAt:s2RequestedAt,measuredAt:null,providerResponseTimestamp:null,request:null,response:{error:s2Error},error:s2Error
     };
-    const evidencePayload={auditRunId,companyId:dbField.company_id,fieldId:field.fieldId,fieldNo:field.fieldNo,createdBy:authData.user.id,requestedAt,from,to,boundaryVersionId:field.boundary?.boundaryVersionId||null,boundaryGeoJSON:field.boundaryGeoJSON,sentinel1:s1Evidence,sentinel2:s2Evidence};
+    const evidencePayload={auditRunId,companyId:dbField.company_id,fieldId:field.fieldId,fieldNo:field.fieldNo,createdBy:authData.user.id,requestedAt,from,to,boundaryVersionId:field.boundary?.boundaryVersionId||null,boundaryGeoJSON:field.boundaryGeoJSON,sentinel1:s1Evidence,sentinel2:s2Evidence,sentinel2Normalized:s2Normalized};
     const hash=await sha256(evidencePayload);
-    const status=s2?"completed":"partial";
+    const status=s2&&!s2Error?"completed":"partial";
     const {data:inserted,error:insertError}=await admin.from("drainage_audit_runs").insert({
       audit_run_id:auditRunId,company_id:dbField.company_id,field_record_id:field.fieldId,field_no:field.fieldNo,
       created_by:authData.user.id,requested_at:requestedAt,completed_at:new Date().toISOString(),
@@ -152,12 +195,13 @@ Deno.serve(async (req: Request) => {
       sentinel1_requested_at:s1Evidence.requestedAt,sentinel1_measured_at:s1Evidence.measuredAt,
       sentinel1_response:s1Evidence,sentinel2_provider:s2Evidence.provider,
       sentinel2_requested_at:s2Evidence.requestedAt,sentinel2_measured_at:s2Evidence.measuredAt,
-      sentinel2_response:s2Evidence,evidence_sha256:hash,
-      processing_metadata:{sentinel1ProcessingVersion:s1.processingVersion||null,sentinel2RequestContract:"FIELD-APPLICATION-SENTINEL2-P5D-KML-POLYGON-1.0",dateFrom:from,dateTo:to}
+      sentinel2_response:s2Evidence,sentinel2_observations:s2Normalized,
+      evidence_sha256:hash,
+      processing_metadata:{sentinel1ProcessingVersion:s1.processingVersion||null,sentinel2RequestContract:"FIELD-APPLICATION-SENTINEL2-P5D-KML-POLYGON-1.0",sentinel2NormalizationVersion:s2Normalized?.normalizationVersion||null,dateFrom:from,dateTo:to}
     }).select("id").single();
     if(insertError)return json({error:"Satellite extraction succeeded, but immutable audit evidence could not be retained: "+insertError.message,auditRunId},500);
     outputFields.push({...field,auditRunId,auditEvidenceId:inserted.id,evidenceSha256:hash,
-      sentinel2Request:s2?.request||null,sentinel2ProviderResponse:s2?.response||null,
+      sentinel2Request:s2?.request||null,sentinel2ProviderResponse:s2?.response||null,sentinel2Observations:s2Normalized,
       sentinel2RequestedAt:s2Evidence.requestedAt,sentinel2MeasuredAt:s2Evidence.measuredAt,
       sentinel2Error:s2Error,sentinel2SpatialScope:"full_kml_polygon"});
   }

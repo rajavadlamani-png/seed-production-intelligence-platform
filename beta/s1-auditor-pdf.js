@@ -77,6 +77,12 @@ async function s1PdfBuildReport(field,record,context) {
   const s2=context.sentinel2;
   if(s2?.observations?.length){
     p("Sentinel-2 optical statistics retrieved using the same Seed Intelligence EO Worker request contract as Field Application View. The full imported KML Polygon/MultiPolygon is supplied together with its bounding box; provider statistics are reported for the supplied field geometry.");
+    if(window.s2DrainageAuditBuildChartSvg){
+      const s2Svg=window.s2DrainageAuditBuildChartSvg(s2);
+      const s2Png=await s1AuditorSvgToPng(s2Svg);
+      body.push({image:s1PdfImageData(s2Png),fit:[760,396],alignment:"center",margin:[0,2,0,5]});
+      p("Sentinel-2 time series: solid lines show interval means and dashed lines show medians (P50). Missing aggregation intervals are not interpolated.");
+    }
     t(["Observation interval (UTC)","NDVI mean","NDVI P50","NDMI mean","NDMI P50","NDRE mean","NDRE P50","EVI mean","EVI P50","SAVI mean","SAVI P50","Sample pixels","No-data pixels"],s2.observations.map(o=>{const v=o.indices||{};const n=k=>v[k]||{};return [String(o.intervalFrom||o.date)+" to "+String(o.intervalTo||""),n("ndvi").mean??"Not supplied",n("ndvi").median??"Not supplied",n("ndmi").mean??"Not supplied",n("ndmi").median??"Not supplied",n("ndre").mean??"Not supplied",n("ndre").median??"Not supplied",n("evi").mean??"Not supplied",n("evi").median??"Not supplied",n("savi").mean??"Not supplied",n("savi").median??"Not supplied",Math.max(0,...Object.values(v).map(x=>x.sampleCount||0)),Math.max(0,...Object.values(v).map(x=>x.noDataCount||0))]}),5.8);
     t(["Interval","Index","Sample count","No-data count"],s2.observations.flatMap(o=>Object.entries(o.indices||{}).map(([key,v])=>[String(o.intervalFrom||o.date)+" to "+String(o.intervalTo||""),key.toUpperCase(),v.sampleCount??"Not supplied",v.noDataCount??"Not supplied"])),7);
     const s2Ordered=s2.observations.slice().sort((a,b)=>String(a.intervalFrom||a.date).localeCompare(String(b.intervalFrom||b.date)));

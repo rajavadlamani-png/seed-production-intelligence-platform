@@ -99,3 +99,21 @@
 .s1-signature-status.is-detected{border-left:4px solid #d97706;background:#fffaf0}
 .s1-signature-status.is-none{border-left:4px solid #64748b;background:var(--surface-subtle,#f8faf9)}
 @media(max-width:650px){.s1-date-range-control{grid-template-columns:1fr}}
+
+
+/* Sentinel-2 compact dual-sensor audit presentation */
+.s2-chart-wrap{margin:14px 0 16px;padding:12px;border:1px solid var(--line,#dce5df);border-radius:10px;background:var(--surface-subtle,#f8faf9)}
+.s2-chart-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:13px}
+.s2-chart-heading span{font-size:11px;color:var(--muted,#637168)}
+.s2-chart-scroll{overflow-x:auto}
+.s2-chart-scroll svg{display:block;width:100%;min-width:680px;height:auto}
+.s2-interval-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.s2-interval-grid .satellite-interval-card{min-width:0;margin:0;padding:10px}
+.s2-interval-grid .satellite-interval-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:7px;font-size:11px}
+.s2-interval-grid .satellite-interval-head span{font-size:10px;color:var(--muted,#637168)}
+.s2-interval-grid .table-wrap{overflow-x:auto}
+.s2-interval-grid table{width:100%;border-collapse:collapse;font-size:10px}
+.s2-interval-grid th,.s2-interval-grid td{padding:5px 4px;white-space:nowrap;text-align:right}
+.s2-interval-grid th:first-child,.s2-interval-grid td:first-child{text-align:left}
+.s2-interval-grid th{color:var(--muted,#637168);font-weight:650}
+@media(max-width:900px){.s2-interval-grid{grid-template-columns:1fr}}
