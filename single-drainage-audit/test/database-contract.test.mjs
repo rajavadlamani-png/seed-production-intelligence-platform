@@ -17,7 +17,8 @@ test("KML field/boundary RPC is invoker-secured and admin-gated", () => {
 test("KML ingestion RPC requires source hash and polygon geometry", () => {
   assert.match(migration, /p_source_sha256[\s\S]*\^\[0-9a-f\]\{64\}\$/);
   assert.match(migration, /Polygon','MultiPolygon/);
-  assert.match(migration, /validate_audit_boundary_geometry/i);
+  assert.match(migration, /geometry_geojson/);
+  assert.match(migration, /geometry_bbox/);
   assert.match(migration, /select b\.field_id, b\.id, b\.area_m2, b\.vertex_count/i);
 });
 
