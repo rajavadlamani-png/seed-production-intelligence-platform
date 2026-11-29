@@ -9,6 +9,9 @@ alter table public.s1_backscatter_observations
   add constraint s1_backscatter_observations_buffer_m_check
   check (buffer_m between 0 and 500);
 
+comment on column public.s1_backscatter_observations.buffer_m is
+  '0 denotes the complete imported KML Polygon/MultiPolygon footprint; positive values denote a circular buffer radius in metres for legacy processing versions.';
+
 -- Resolve the authoritative imported KML boundary by strict metric geometric tolerance
 -- with the saved Beta GPS boundary, within the same tenant. No centroid/circle
 -- fallback is permitted. The field-boundary module owns the source tables.
