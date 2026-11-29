@@ -733,13 +733,25 @@ async function s1AuditorBuildDocx(field,record,context) {
   push("Intellectual property attribution: Original dMRV concept, framework, analytical methodology and report architecture attributed to Raja Vadlamani. See the Intellectual Property and Attribution Notice at the end of this report.",{size:15,color:"475467"});
   push("Report reference: "+reportReference,{bold:true,color:"1F5135"});
   push("Generated: "+s1AuditorDate(context.generatedAt));
+  push("Observation-data SHA-256: "+(context.observationHash||"Not available"));
   push("Company workspace: "+String(activeCompanyId||"Not available"));
-  children.push(s1AuditorHeading("1. Field identification"));
+  children.push(s1AuditorHeading("1. Executive summary and field identification"));
+  const summaryEvents=s1BackscatterSingleDrainageEvents(field.observations||[]);
+  const summaryConfidence=summaryEvents.some(e=>String(e.signalBasis||"").includes("Open-water"))?"Moderate screening signal":summaryEvents.length?"Low screening signal":"No candidate event flagged";
+  const summaryFlags=[];
+  if(!(field.observations||[]).length)summaryFlags.push("No saved acquisition observations");
+  if(!Array.isArray(record?.boundaryPoints)||record.boundaryPoints.length<3)summaryFlags.push("No complete saved GPS polygon");
+  if((field.observations||[]).some((r,i,a)=>i>0&&(Date.parse(r.date+"T00:00:00Z")-Date.parse(a[i-1].date+"T00:00:00Z"))/86400000>18))summaryFlags.push("Acquisition gap exceeds 18 days");
+  push("Finding: "+(summaryEvents.length?summaryEvents.length+" candidate single drainage transition(s) identified":"No candidate single drainage transition identified"),{bold:true,size:21,color:"B45309"});
+  push("Screening confidence: "+summaryConfidence);
+  push("Location verification: Not independently performed in this release. Stored location attributes are reproduced for review only.");
+  push("Data-quality flags: "+(summaryFlags.length?summaryFlags.join("; "):"No Release 1 screening flags identified; this is not a certification of evidence quality."));
+  push("Each candidate transition is bounded by preceding and following actual acquisition dates. The red 10-day chart highlight remains a display estimate only.");
   const coords=field.center||{};
   const metadata=[
     ["Field number",field.fieldNo],["Crop",record?.crop||"Paddy/Rice (eligible field record)"],
     ["Farmer / grower",record?.name||record?.farmerName||"Not available"],
-    ["Village",record?.village||"Not available"],["District",record?.district||"Not available"],
+    ["Village",record?.village||"Not available"],["District",record?.district||"Not available"],["State",record?.state||"Not available"],
     ["Stored field GPS",record?.latitude??record?.gpsLat??record?.lat??"Not available"],
     ["Stored field GPS longitude",record?.longitude??record?.gpsLon??record?.lon??"Not available"],
     ["Observation centre latitude",coords.latitude??"Not available"],["Observation centre longitude",coords.longitude??"Not available"],
@@ -813,7 +825,8 @@ async function s1AuditorBuildDocx(field,record,context) {
     "The observation footprint is a circular buffer around the stored reference centre. It may include adjacent land where the centre or buffer does not coincide with the field interior.",
     "Reference bands are indicative screening ranges and have not been locally calibrated for this field, crop stage, soil type or incidence geometry.",
     "Backscatter changes can be influenced by crop phenology, surface roughness, incidence geometry, mixed pixels and water conditions. A radar signature is not direct proof of a farmer's drainage operation.",
-    "No daily values are interpolated. Acquisition gaps are genuine gaps between satellite observations.",
+    "No daily values are interpolated. Acquisition gaps are genuine gaps between satellite observations. Drainage events shorter than the actual gap between acquisitions may be missed or only partially bounded.",
+     "The preceding and following acquisitions bracket an observed transition; the red 10-day interval is a visual estimate, not continuous observation.",
     "A missing signature is not proof of wetness or dryness. Raw observations are reported independently of signature detection.",
     "User-entered activity annotations are shown separately from algorithmic satellite screening findings."
   ].forEach(t=>push("• "+t));
