@@ -110,3 +110,23 @@ For each work package:
 4. Complete safe browser-level validation planning for PR #77.
 5. Run role/tenant security tests against an isolated schema-matched environment before production approval.
 6. Start the core workflow acceptance path with synthetic records: plan → allocation → parent seed → grower import → field assignment → boundary → inspection → harvest → lot genealogy.
+
+
+## 9. Expanded live ACL inventory — read-only inspection, 29 November 2026
+
+A follow-up read-only SQL inspection checked PostgreSQL table privileges for all 60 base tables in the public schema. The privilege checks returned:
+- 51 tables where the anon role has TRUNCATE privilege.
+- 52 tables where the authenticated role has TRUNCATE privilege.
+- 49 tables where anon has DELETE privilege.
+- 3 tables where authenticated has DELETE privilege.
+
+The sample included core operational tables such as companies, company_memberships, fields, growers and inspections. The RLS policies inspected for these tables generally target authenticated users and scope row operations by active company membership. However, PostgreSQL TRUNCATE is not governed by RLS. The ACL inventory therefore requires urgent least-privilege review even though the inspection did not demonstrate an anonymous row read or execute a destructive statement.
+
+Important qualifications:
+- has_table_privilege reports effective PostgreSQL privileges, including inherited grants; it does not by itself identify the grant source or prove that a specific HTTP/API path exposes the operation.
+- The SQL inspection was read-only. No DELETE, TRUNCATE, grant, revoke, policy, migration or data mutation was executed.
+- Do not attempt a live destructive test.
+- Before remediation, identify the ACL source (including PUBLIC and default privileges), map required application operations, and reproduce the effective grants in a disposable schema-matched staging environment.
+- The earlier project instruction withholding production security approval remains in force. Do not apply a blanket revoke to the live project without the owner's explicit approval and a tested replacement-grant plan.
+
+This finding is a production-readiness blocker. The immediate owner intervention is approval to proceed with a schema-matched staging ACL remediation exercise and review of its test results. Production change approval remains a separate gate.
