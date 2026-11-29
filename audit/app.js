@@ -243,6 +243,18 @@ $("upload-form").addEventListener("submit", async (event) => {
     showMessage("upload-message", "Field code is required.", true);
     return;
   }
+  // Snapshot metadata before asynchronous storage/database requests.
+  const fieldMetadata = {
+    crop: $("crop").value.trim() || "Paddy",
+    village: $("village").value.trim(),
+    district: $("district").value.trim(),
+    state: $("state").value.trim(),
+    isSynthetic: $("synthetic").checked,
+  };
+  if (!fieldMetadata.village || !fieldMetadata.district || !fieldMetadata.state) {
+    showMessage("upload-message", "Village, District and State are required. Please complete all three fields.", true);
+    return;
+  }
 
   const button = $("upload-button");
   button.disabled = true;
@@ -275,14 +287,14 @@ $("upload-form").addEventListener("submit", async (event) => {
         headers: { Prefer: "return=representation" },
         body: JSON.stringify([{
           field_code: fieldCode,
-          crop: $("crop").value.trim() || "Paddy",
-          village: $("village").value.trim() || null,
-          district: $("district").value.trim() || null,
-          state: $("state").value.trim() || null,
+          crop: fieldMetadata.crop,
+          village: fieldMetadata.village,
+          district: fieldMetadata.district,
+          state: fieldMetadata.state,
           country: "India",
           project_id: selectedProjectId,
           location_verified_status: "UNABLE_TO_VERIFY",
-          is_synthetic: $("synthetic").checked,
+          is_synthetic: fieldMetadata.isSynthetic,
         }]),
       });
       field = created[0];
