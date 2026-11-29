@@ -1185,7 +1185,7 @@ function bindS1BackscatterPanel() {
     window.s1BackscatterGenerateSingleAuditorReport?.());
   document.getElementById("s1AuditorReports")?.addEventListener("click", () =>
     window.s1BackscatterGenerateAuditorReports?.());
-  s1BackscatterLoadSaved();
+  // Drainage Audit requires a fresh provider extraction; do not preload persistent trend observations here.
   document.getElementById("s1ExportPng")?.addEventListener("click", s1BackscatterExportPng);
   document.getElementById("s1AnnotationField")?.addEventListener("change", e => s1BackscatterState.annotationFieldId = e.target.value);
   document.getElementById("s1AnnotationType")?.addEventListener("change", e => s1BackscatterState.annotationType = e.target.value);
