@@ -94,9 +94,81 @@ function ringAreaM2(ring) {
   return Math.abs(sum * radius * radius / 2);
 }
 
+function extractKmlMetadata(xml) {
+  const values = {};
+  const placemark = xml.getElementsByTagNameNS("*", "Placemark")[0] || null;
+  const documentNode = xml.getElementsByTagNameNS("*", "Document")[0] || null;
+  const directChildText = (parent, localName) => {
+    if (!parent) return "";
+    for (const child of [...parent.children]) {
+      if (child.localName === localName && child.textContent.trim()) return child.textContent.trim();
+    }
+    return "";
+  };
+  const documentName = directChildText(documentNode, "name");
+  const placemarkName = directChildText(placemark, "name");
+  if (documentName) values.document_name = documentName;
+  if (placemarkName) values.placemark_name = placemarkName;
+
+  for (const node of [...xml.getElementsByTagNameNS("*", "SimpleData")]) {
+    const key = node.getAttribute("name")?.trim();
+    const value = node.textContent.trim();
+    if (key && value && values[key] === undefined) values[key] = value;
+  }
+  for (const node of [...xml.getElementsByTagNameNS("*", "Data")]) {
+    const key = node.getAttribute("name")?.trim();
+    const valueNode = [...node.children].find((child) => child.localName === "value");
+    const value = valueNode?.textContent?.trim() || "";
+    if (key && value && values[key] === undefined) values[key] = value;
+  }
+
+  return {
+    documentName,
+    placemarkName,
+    fieldName: values.field_name || "",
+    featureId: values.fid || "",
+    sourceFilename: values.filename || "",
+    status: values.status || "",
+    attributes: values,
+  };
+}
+
+function renderKmlMetadata(metadata) {
+  const panel = $("kml-source-metadata");
+  const rows = $("kml-source-metadata-rows");
+  rows.replaceChildren();
+  const entries = [
+    ["KML document name", metadata.documentName],
+    ["Placemark name", metadata.placemarkName],
+    ["Field label (source metadata)", metadata.fieldName],
+    ["Source feature ID", metadata.featureId],
+    ["Source filename attribute", metadata.sourceFilename],
+    ["Source status", metadata.status],
+  ].filter(([, value]) => value);
+  if (!entries.length) {
+    const row = document.createElement("div");
+    row.className = "metadata-empty";
+    row.textContent = "No supported descriptive metadata fields were found. Geometry was parsed separately.";
+    rows.append(row);
+  } else {
+    for (const [label, value] of entries) {
+      const row = document.createElement("div");
+      row.className = "metadata-row";
+      const term = document.createElement("span");
+      term.textContent = label;
+      const detail = document.createElement("strong");
+      detail.textContent = value;
+      row.append(term, detail);
+      rows.append(row);
+    }
+  }
+  panel.classList.remove("hidden");
+}
+
 function parseKml(text) {
   const xml = new DOMParser().parseFromString(text, "application/xml");
   if (xml.querySelector("parsererror")) throw new Error("The selected file is not valid XML/KML.");
+  const metadata = extractKmlMetadata(xml);
   const polygons = [...xml.getElementsByTagNameNS("*", "Polygon")];
   if (!polygons.length) throw new Error("No Polygon geometry was found in the KML.");
   const coordinates = [];
@@ -130,6 +202,7 @@ function parseKml(text) {
     vertexCount,
     areaM2: Math.max(0, areaM2),
     polygonCount: polygons.length,
+    metadata,
   };
 }
 
@@ -247,6 +320,8 @@ $("kml-file").addEventListener("change", async () => {
   $("preview-map").classList.add("hidden");
   $("preview-map").replaceChildren();
   $("geometry-preview").classList.add("hidden");
+  $("kml-source-metadata").classList.add("hidden");
+  $("kml-source-metadata-rows").replaceChildren();
   $("preview-empty").classList.remove("hidden");
   if (!file) return;
   try {
@@ -257,6 +332,7 @@ $("kml-file").addEventListener("change", async () => {
     const hash = await sha256(file);
     state.parsed = parsed;
     showPreview(parsed, hash);
+    renderKmlMetadata(parsed.metadata);
     showMessage("upload-message", "KML geometry parsed. Original file is unchanged and ready for upload.");
   } catch (error) {
     showMessage("upload-message", error.message, true);
@@ -394,6 +470,7 @@ $("upload-form").addEventListener("submit", async (event) => {
           geometry_validity: "structural_checks_only_not_topological_validation",
           location_status: "UNABLE_TO_VERIFY",
           area_method: "spherical_ring_area_approximation",
+          source_metadata: state.parsed.metadata,
         },
       }]),
     });
@@ -409,6 +486,7 @@ $("upload-form").addEventListener("submit", async (event) => {
           boundary_version: versionNo,
           source_sha256: fileHash,
           original_filename: state.file.name,
+          kml_source_metadata: state.parsed.metadata,
           app_version: APP_VERSION,
         },
       }]),
