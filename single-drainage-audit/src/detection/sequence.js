@@ -125,6 +125,10 @@ export function screenDrainageSequences(observations, options = {}) {
 
     const firstDry = dryRows[0];
     const lastDry = dryRows[dryRows.length - 1];
+    const firstDryIndex = segment.indexOf(firstDry);
+    const lastDryIndex = segment.indexOf(lastDry);
+    const interrupted = segment.slice(firstDryIndex, lastDryIndex + 1)
+      .some(r => r.state !== "dry_compatible");
     const minimumObservedDays = Math.max(0, daysBetween(firstDry.acquiredAt, lastDry.acquiredAt));
     const nextWet = rows[j] ?? null;
     const endOfCycle = !nextWet && options.cropCycleEnd === true;
@@ -142,6 +146,9 @@ export function screenDrainageSequences(observations, options = {}) {
     if (endOfCycle) {
       status = "end_of_season_ambiguous";
       reason = "Dry-compatible observations occur at the recorded crop-cycle end; not classified as mid-season drainage.";
+    } else if (interrupted) {
+      status = "interrupted_by_uncertain_observation";
+      reason = "An ambiguous, unclassified or vegetation-dominated observation interrupts the dry-compatible run; continuity is not established.";
     } else if (!nextWet) {
       status = "open_sequence";
       reason = "No subsequent wet observation or verified crop-cycle end; duration remains open.";
