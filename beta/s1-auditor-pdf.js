@@ -34,7 +34,7 @@ async function s1PdfBuildReport(field,record,context) {
   if(logo)body.push({image:logo,width:150,alignment:"center",margin:[0,0,0,5]});
   else body.push({text:"SAGE HARVEST AGRO",style:"brand",alignment:"center"});
   body.push({text:"SEED PRODUCTION INTELLIGENCE",style:"brand",alignment:"center"});
-  body.push({text:"dMRV – Satellite-Based Evidence for Single Drainage Event Screening",style:"subtitle",alignment:"center",margin:[0,0,0,10]});
+  body.push({text:"dMRV – Multi-sensor Satellite Evidence for Drainage Event Screening",style:"subtitle",alignment:"center",margin:[0,0,0,10]});
   body.push({text:"FIELD AUDIT EVIDENCE REPORT · "+field.fieldNo,style:"title"});
   p("dMRV CONCEPT & FRAMEWORK ORIGINATOR: RAJA VADLAMANI","brand");
   p("Intellectual property attribution: Original dMRV concept, framework, analytical methodology and report architecture attributed to Raja Vadlamani. See the Intellectual Property and Attribution Notice at the end of this report.");
@@ -77,7 +77,7 @@ async function s1PdfBuildReport(field,record,context) {
   const s2=context.sentinel2;
   if(s2?.observations?.length){
     p("Sentinel-2 contextual evidence retrieved from the Seed Intelligence EO Worker. The Worker request uses the field bounding box; these values are contextual and are not represented as exact imported-KML-polygon statistics.");
-    t(["Acquisition date","NDVI","NDMI","NDRE","EVI","SAVI","Cloud cover (%)","Valid pixels"],s2.observations.map(o=>[o.date,o.ndvi,o.ndmi,o.ndre,o.evi,o.savi,o.cloudCoverPct??"Not supplied",o.validPixelCount??"Not supplied"]),6.2);
+    t(["Acquisition date","NDVI","NDMI","NDRE","EVI","SAVI","Cloud cover (%)","Valid pixels"],s2.observations.map(o=>[o.date,o.ndvi??"Not supplied",o.ndmi??"Not supplied",o.ndre??"Not supplied",o.evi??"Not supplied",o.savi??"Not supplied",o.cloudCoverPct??"Not supplied",o.validPixelCount??"Not supplied"]),6.2);
     t(["Sentinel-2 provenance","Value"],[["Worker",s2.worker||"seed-intelligence-eo"],["Worker version",s2.version||"Not supplied"],["Spatial scope","Bounding-box contextual evidence; not exact KML polygon statistics"],["Requested range",s2.from+" to "+s2.to],["Observation count",s2.observations.length],["Cloud filtering",s2.cloudFiltering||"Worker-reported filtering; details not supplied"]]);
   } else {
     p(s2?.error ? "Sentinel-2 evidence was requested but could not be included: "+s2.error : "Sentinel-2 evidence was not requested or was unavailable for this report. Sentinel-1 findings remain independently reportable.");
@@ -119,7 +119,8 @@ async function s1PdfBuildReport(field,record,context) {
     "Backscatter changes can be influenced by phenology, surface roughness, incidence geometry, mixed pixels and water conditions; a radar signature is not direct proof of a farmer's drainage operation.",
     "No daily values are interpolated. Drainage events shorter than the actual acquisition gap may be missed or only partially bounded.",
     "A missing signature is not proof of wetness or dryness. Raw observations are reported independently of signature detection.",
-    "User-entered activity annotations are separate from satellite screening findings."
+    "User-entered activity annotations are separate from satellite screening findings.",
+    "Sentinel-2 values in this release use the Worker bounding-box request contract and are contextual only; they are not exact imported-KML-polygon statistics. Optical observations can also be affected by cloud, cloud shadow, haze and mixed pixels."
   ].forEach(x=>p("• "+x));
   h("10. Data completeness and evidence quality review");
   p("This is a completeness checklist, not an accuracy score or certification.");
@@ -131,7 +132,7 @@ async function s1PdfBuildReport(field,record,context) {
     ["Review date","____________________________________________"],["Field visit date","____________________________________________"],
     ["Field / farmer identity checked","☐ Yes  ☐ No  ☐ Not checked"],["GPS boundary / coordinates checked","☐ Yes  ☐ No  ☐ Not checked"],
     ["Ground records reviewed","☐ Water-management log  ☐ Field register  ☐ Geotagged photos  ☐ Farmer statement"],
-    ["Satellite evidence reviewed","☐ Acquisition dates  ☐ VV/VH graphs  ☐ Candidate transition  ☐ Extraction footprint"],
+    ["Satellite evidence reviewed","☐ Sentinel-1 dates / VV / VH  ☐ Candidate transition  ☐ Sentinel-2 imagery / indices  ☐ Extraction footprint"],
     ["Material discrepancy identified","☐ No  ☐ Yes"],["Auditor assessment","☐ Consistent  ☐ Partially consistent  ☐ Not supported  ☐ Unable to conclude"],
     ["Evidence / document references","____________________________________________\n____________________________________________"],
     ["Auditor observations and limitations","____________________________________________\n____________________________________________\n____________________________________________"],
