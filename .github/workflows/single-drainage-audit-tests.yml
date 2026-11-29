@@ -23,5 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Check isolated Worker syntax
+        run: node --check workers/eo-connector/index.js
       - name: Run screening unit tests
         run: node --test
