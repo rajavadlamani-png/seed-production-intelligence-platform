@@ -50,13 +50,12 @@ async function s1PdfBuildReport(field,record,context) {
   h("1. Executive summary and field identification");
   p("Finding: "+(events.length?events.length+" candidate single drainage transition(s) identified":"No candidate single drainage transition identified"),"finding");
   p("Screening confidence: "+confidence);
-  p("Location verification: Not independently performed in this release. Stored field location attributes are reproduced for review only.");
+  p("Boundary linkage: the Beta field record is matched to the imported KML boundary by exact geometry equality within the same company workspace. Administrative location labels are not independently verified.");
   p("Data-quality flags: "+(flags.length?flags.join("; "):"No Release 1 screening flags identified; this is not a certification of evidence quality."));
   p("Candidate transition timing is bounded by the preceding and following actual acquisition dates. The red 10-day chart highlight remains a display estimate only.");
   const c=field.center||{};
   t(["Field","Value"],[
-    ["Field number",field.fieldNo],["Crop",record?.crop||"Paddy/Rice"],["Farmer / grower",record?.name||record?.farmerName||"Not available"],
-    ["Village",record?.village||"Not available"],["District",record?.district||"Not available"],["State",record?.state||"Not available"],
+    ["Beta field record reference",field.fieldNo],["Registered KML field code",field.boundary?.fieldCode||"Not available"],["KML source file",field.boundary?.sourceReference||"Not available"],["Crop",record?.crop||"Paddy/Rice"],
     ["Stored GPS",String(record?.latitude??record?.gpsLat??record?.lat??"Not available")+", "+String(record?.longitude??record?.gpsLon??record?.lon??"Not available")],
     ["Observation centre",String(c.latitude??"Not available")+", "+String(c.longitude??"Not available")],
     ["Reference-point method",c.method||"Not available"],["Extraction footprint","Complete imported KML polygon"],
