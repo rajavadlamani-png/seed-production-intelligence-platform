@@ -3,7 +3,7 @@
    response only for current-page rendering. This intentionally mirrors beta/app.js runCropMonitorSentinel2():
    same Worker endpoint, full Polygon/MultiPolygon geometry + bbox, date window,
    P5D aggregation, cloud filter, resolution, percentiles and response schema.
-   Sentinel-2 observations remain in browser memory only. */
+   The normalized display cache remains in browser memory; the unified audit service retains the raw evidence snapshot. */
 (function () {
   const WORKER = "https://seed-intelligence-eo.raja-vadlamani.workers.dev/api/sentinel2";
   const CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84";
