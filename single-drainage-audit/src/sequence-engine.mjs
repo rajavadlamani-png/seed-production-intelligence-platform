@@ -53,6 +53,23 @@ export function classifyObservation(observation, config) {
   return { ...observation, state: best[0], stateConfidence: best[1], classificationReason: "configured_probability_rule" };
 }
 
+export function classifyTransition(previous, next) {
+  if (!previous || !next) throw new TypeError("Both observations are required");
+  if (previous.state !== "wet_compatible") {
+    return { transition: "NOT_A_WET_EXIT", candidate: false };
+  }
+  if (next.state === "dry_compatible") {
+    return { transition: "DRY_COMPATIBLE_ENTRY", candidate: false, reason: "A dry-compatible entry alone does not establish a persistent sequence." };
+  }
+  if (next.state === "unclassified" || next.state === "ambiguous" || next.state === "invalid") {
+    return { transition: "UNCLASSIFIED_CHANGE", candidate: false, reason: "An unclassified or ambiguous exit from a wet-compatible state is not a drainage candidate." };
+  }
+  if (next.state === "vegetation_dominated") {
+    return { transition: "VEGETATION_DOMINANCE_CHANGE", candidate: false, reason: "Vegetation-dominated change is not a dry-compatible surface-water observation." };
+  }
+  return { transition: "OTHER_CHANGE", candidate: false };
+}
+
 function mergeIntervals(intervals) {
   if (!intervals.length) return [];
   const sorted = intervals.map(([a, b]) => [Math.min(a, b), Math.max(a, b)]).sort((x, y) => x[0] - y[0]);
