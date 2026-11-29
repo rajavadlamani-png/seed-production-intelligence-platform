@@ -40,7 +40,7 @@
       '</p></div><span class="status-chip ok">Indices parsed</span></div><p class="satellite-readonly-note">Read-only provider statistics for the complete imported KML polygon. Not a crop-health diagnosis.</p>' +
       '<div class="satellite-summary-metrics"><div><small>Intervals returned</small><b>' + result.intervalCount +
       '</b></div><div><small>Indices found</small><b>' + result.indicesAvailable.length + ' / 5</b></div><div><small>Geometry pixels</small><b>' +
-      (result.geometryPixelCount ?? "—") + '</b></div></div>' + cards +
+      (result.geometryPixelCount ?? "—") + '</b></div></div><p class="satellite-readonly-note">Geometry pixels, sampleCount and noDataCount are separate provider-reported fields. They are displayed as supplied and are not assumed to reconcile arithmetically.</p>' + cards +
       '<details><summary>View full Sentinel-2 provider response (JSON)</summary><pre class="satellite-json">' +
       escapeHtml(JSON.stringify(result.rawResponse, null, 2)) + '</pre></details></section>';
   }
@@ -211,7 +211,7 @@
   if (typeof originalMarkup === "function") {
     window.s1BackscatterPanelMarkup = function () {
       let html = originalMarkup();
-      const controls = '<div class="s1-s2-evidence-control"><button type="button" class="outline" id="s2Load">Refresh Sentinel-2 indices</button><p id="s2DrainageStatus" class="muted" aria-live="polite">Sentinel-2 will run automatically after Sentinel-1 completes for the selected field. Both evidence sets use the selected date range and the authoritative imported KML polygon.</p><div id="s2DrainageOutput"></div></div>';
+      const controls = '<div class="s1-s2-evidence-control"><p id="s2DrainageStatus" class="muted" aria-live="polite">Sentinel-2 loads automatically after Sentinel-1 completes for the selected field. Both evidence sets use the selected date range and the authoritative imported KML polygon.</p><div id="s2DrainageOutput"></div></div>';
       html = html.replace(/(<button[^>]*id="s1Run"[^>]*>[\s\S]*?<\/button>)/, '$1' + controls);
       return html;
     };
@@ -219,8 +219,5 @@
   window.addEventListener("s1-backscatter-result-ready", () => {
     const state = window.s1BackscatterState || (typeof s1BackscatterState !== "undefined" ? s1BackscatterState : null);
     if (state?.selectedIds?.[0] && state?.result?.fields?.some(f => String(f.fieldId) === String(state.selectedIds[0]))) load();
-  });
-  document.addEventListener("click", event => {
-    if (event.target?.closest?.("#s2Load")) load();
   });
 })();
