@@ -16,6 +16,31 @@
       "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
     }[ch]));
   }
+  function buildTrendChartSvg(result) {
+    const rows=(result?.observations||[]).slice().sort((a,b)=>String(a.intervalFrom||a.date).localeCompare(String(b.intervalFrom||b.date)));
+    const W=1000,H=520,pw=470,ph=190,gx=28,gy=24;
+    const colors={ndvi:"#15803d",ndmi:"#0f766e",ndre:"#7c3aed",evi:"#2563eb",savi:"#b45309"};
+    const charts=INDEX_KEYS.map((key,index)=>{
+      const col=index%2,row=Math.floor(index/2),x0=22+col*(pw+gx),y0=12+row*(ph+gy);
+      const values=rows.map(o=>({date:String(o.intervalFrom||o.date||"").slice(0,10),mean:Number(o.indices?.[key]?.mean),median:Number(o.indices?.[key]?.median)}));
+      const valid=values.flatMap(v=>[v.mean,v.median]).filter(Number.isFinite);
+      if(!valid.length)return "";
+      const min=Math.min(0,...valid),max=Math.max(...valid),pad=Math.max(.025,(max-min)*.16),lo=min-pad,hi=max+pad;
+      const left=x0+48,right=x0+pw-14,top=y0+38,bottom=y0+ph-36;
+      const xp=i=>left+(values.length<=1?.5:i/(values.length-1))*(right-left),yp=v=>bottom-((v-lo)/(hi-lo||1))*(bottom-top);
+      const parts=[];let seg=[];
+      values.forEach((v,i)=>{if(!Number.isFinite(v.mean)){if(seg.length)parts.push(seg);seg=[];return;}const prior=seg[seg.length-1];if(prior&&(Date.parse(v.date+"T00:00:00Z")-Date.parse(prior.date+"T00:00:00Z"))/86400000>10){parts.push(seg);seg=[];}seg.push({...v,i});});
+      if(seg.length)parts.push(seg);
+      const lines=parts.map(s=>s.length>1?'<polyline points="'+s.map(v=>xp(v.i).toFixed(1)+','+yp(v.mean).toFixed(1)).join(" ")+'" fill="none" stroke="'+colors[key]+'" stroke-width="2.8"/>':"").join("");
+      const medians=parts.map(s=>{const a=s.filter(v=>Number.isFinite(v.median));return a.length>1?'<polyline points="'+a.map(v=>xp(v.i).toFixed(1)+','+yp(v.median).toFixed(1)).join(" ")+'" fill="none" stroke="'+colors[key]+'" stroke-width="1.8" stroke-dasharray="5 4" opacity=".65"/>':"";}).join("");
+      const dots=values.map((v,i)=>Number.isFinite(v.mean)?'<circle cx="'+xp(i).toFixed(1)+'" cy="'+yp(v.mean).toFixed(1)+'" r="4" fill="'+colors[key]+'"><title>'+v.date+' · '+v.mean.toFixed(4)+'</title></circle>':"").join("");
+      const grid=[0,1,2].map(i=>{const v=hi-(hi-lo)*i/2,y=yp(v);return '<line x1="'+left+'" y1="'+y.toFixed(1)+'" x2="'+right+'" y2="'+y.toFixed(1)+'" stroke="#94a3b8" opacity=".25"/><text x="'+(left-8)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" font-size="10" fill="#475569">'+v.toFixed(2)+'</text>';}).join("");
+      const dates=values.map((v,i)=>'<text x="'+xp(i).toFixed(1)+'" y="'+(bottom+18)+'" text-anchor="middle" font-size="9" fill="#475569">'+v.date.slice(5)+'</text>').join("");
+      return '<g><rect x="'+x0+'" y="'+y0+'" width="'+pw+'" height="'+ph+'" rx="10" fill="#ffffff" stroke="#dce5df"/><text x="'+(x0+12)+'" y="'+(y0+22)+'" font-size="14" font-weight="700" fill="#20352b">'+INDEX_LABELS[key]+' · mean / median</text>'+grid+lines+medians+dots+dates+'</g>';
+    }).join("");
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="520" viewBox="0 0 1000 520">'+charts+'</svg>';
+  }
+  window.s2DrainageAuditBuildChartSvg=buildTrendChartSvg;
   function renderObservations(result) {
     const target = document.getElementById("s2DrainageOutput");
     if (!target) return;
