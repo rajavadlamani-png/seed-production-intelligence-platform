@@ -287,7 +287,7 @@ function s1BackscatterPanelMarkup() {
     '<div class="s1-metric-toggles"><label><input type="checkbox" data-s1-metric="showVV" ' + (s1BackscatterState.showVV?"checked":"") + '> VV (dB)</label><label><input type="checkbox" data-s1-metric="showVH" ' + (s1BackscatterState.showVH?"checked":"") + '> VH (dB)</label><label><input type="checkbox" data-s1-metric="showDifference" ' + (s1BackscatterState.showDifference?"checked":"") + '> VV − VH (dB)</label></div>' +
     '<div class="s1-value-label-toggle"><label><input type="checkbox" data-s1-value-labels="true" ' + (s1BackscatterState.showValueLabels ? "checked" : "") + '> Show numerical values on graph</label><small>Values are displayed in dB at each actual acquisition point.</small></div>' +
     s1BackscatterChartMarkup() + s1BackscatterInterpretationMarkup() + s1BackscatterTableMarkup() + errors +
-    '<div class="s1-actions"><button type="button" class="outline" id="s1ExportCsv" ' + (total?"":"disabled") + '>Export CSV</button><button type="button" class="outline" id="s1ExportPng" ' + (total?"":"disabled") + '>Export chart PNG</button><button type="button" class="primary" id="s1AuditorSingleReport">Generate Word report for selected field (.docx)</button><button type="button" class="primary" id="s1AuditorReports">Generate Word reports for all fields (.docx ZIP)</button></div><p id="s1AuditorStatus" class="muted" aria-live="polite">Reports use saved Sentinel-1 observations for every eligible paddy/rice field in the selected date range; report generation does not trigger a new satellite extraction.</p>' +
+    '<div class="s1-actions"><button type="button" class="outline" id="s1ExportCsv" ' + (total?"":"disabled") + '>Export CSV</button><button type="button" class="outline" id="s1ExportPng" ' + (total?"":"disabled") + '>Export chart PNG</button><button type="button" class="primary" id="s1AuditorSingleReport">Generate Word report for selected field (.docx)</button><button type="button" class="primary" id="s1AuditorSinglePdf">Generate PDF report for selected field (.pdf)</button><button type="button" class="primary" id="s1AuditorPdfs">Generate PDF reports for all fields (.pdf ZIP)</button><button type="button" class="primary" id="s1AuditorReports">Generate Word reports for all fields (.docx ZIP)</button></div><p id="s1AuditorStatus" class="muted" aria-live="polite">Reports use saved Sentinel-1 observations for every eligible paddy/rice field in the selected date range; report generation does not trigger a new satellite extraction.</p>' +
     '<div class="s1-annotation-panel"><h3>Field activity markers</h3><p class="muted">Add a planting, drainage or harvest date. These are user-entered annotations, not satellite-detected events.</p><div class="s1-annotation-form"><label>Field<select id="s1AnnotationField">' + annotationOptions + '</select></label><label>Event<select id="s1AnnotationType"><option value="planting">Planting</option><option value="drainage">Drainage</option><option value="harvest">Harvest</option></select></label><label>Date<input id="s1AnnotationDate" type="date" value="' + s1BackscatterEscape(s1BackscatterState.annotationDate) + '"></label><label>Notes<input id="s1AnnotationNotes" type="text" maxlength="300" placeholder="Optional context"></label><button type="button" class="outline" id="s1SaveAnnotation" ' + (selected.length?"":"disabled") + '>Save marker</button></div><div class="s1-annotation-list">' + (annotationList || '<small>No user-entered markers in this date range.</small>') + '</div></div>' +
     '<p class="root-vwc-muted">Default date window: last 180 days (approximately one crop season, editable). The centre is taken from a saved GPS point where available; otherwise the coordinate-wise median of valid saved GPS boundary points is used. The initial 50 m radius is a screening default, not a validated field sampling footprint. Orbit and pass are selected per field by the most frequent available combination unless specified. A gap longer than 18 days is shown as a line break; no values are interpolated.</p>' +
     '<p class="s1-screening-note">Screening view only. The red 10-day highlight is a candidate surface-water recession window inferred from two actual acquisitions. Treat it as supporting evidence alongside field inspection, farmer activity records and rainfall context—not as standalone confirmation.</p></section>';
@@ -356,7 +356,7 @@ async function s1BackscatterLoadSaved(force = false) {
   const requestId = ++s1BackscatterState.loadRequestId;
   try {
     let query = supabaseClient.from("s1_backscatter_observations")
-      .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method")
+      .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method,source_metadata")
       .eq("company_id", activeCompanyId).in("field_record_id", ids)
       .gte("acquired_at", s1BackscatterState.from + "T00:00:00.000Z")
       .lte("acquired_at", s1BackscatterState.to + "T23:59:59.999Z")
@@ -701,6 +701,10 @@ function s1AuditorEvidenceQuality(field,geoMap) {
     const a=Date.parse(dates[i-1]+"T00:00:00Z"),b=Date.parse(dates[i]+"T00:00:00Z");
     if(Number.isFinite(a)&&Number.isFinite(b))gaps.push((b-a)/86400000);
   }
+  const sortedGaps=gaps.slice().sort((a,b)=>a-b);
+  const medianGap=sortedGaps.length?(sortedGaps.length%2?sortedGaps[(sortedGaps.length-1)/2]:(sortedGaps[sortedGaps.length/2-1]+sortedGaps[sortedGaps.length/2])/2):null;
+  const acquisitionSeconds=raw.map(r=>new Date(r.acquired_at).getUTCHours()*3600+new Date(r.acquired_at).getUTCMinutes()*60+new Date(r.acquired_at).getUTCSeconds()).filter(Number.isFinite);
+  const timeSpread=acquisitionSeconds.length?Math.max(...acquisitionSeconds)-Math.min(...acquisitionSeconds):null;
   const pixels=raw.map(r=>Number(r.pixel_count)).filter(v=>Number.isFinite(v)&&v>=0).sort((a,b)=>a-b);
   const median=pixels.length?(pixels.length%2?pixels[(pixels.length-1)/2]:(pixels[pixels.length/2-1]+pixels[pixels.length/2])/2):null;
   const geometry=geoMap?.geometry;
@@ -710,6 +714,8 @@ function s1AuditorEvidenceQuality(field,geoMap) {
     ["Sentinel-1 acquisitions",String(rows.length),rows.length?"Available":"No observations in selected period"],
     ["Acquisition coverage",dates.length?dates[0]+" to "+dates[dates.length-1]:"Not available",dates.length?"Actual acquisition dates":"No date coverage"],
     ["Largest interval between acquisitions",gaps.length?Math.max(...gaps).toFixed(0)+" days":"Not calculable",gaps.length?(Math.max(...gaps)>18?"Gap exceeds 18 days · inspect time-series continuity":"No interval above 18 days"):"Insufficient acquisitions to assess"],
+    ["Median observed acquisition interval",medianGap===null?"Not calculable":medianGap.toFixed(1)+" days","Descriptive baseline from this selected series; not a guaranteed satellite revisit schedule"],
+    ["UTC acquisition-time spread",timeSpread===null?"Not available":Math.floor(timeSpread/3600)+" h "+Math.floor((timeSpread%3600)/60)+" min "+(timeSpread%60)+" sec",acquisitionSeconds.length>1?"Observed time-of-day variation; no tolerance-based anomaly threshold applied":"Insufficient timestamps to compare"],
     ["Valid-pixel count per saved row",pixels.length?"Min "+Math.min(...pixels)+" · median "+median+" · max "+Math.max(...pixels):"Not available",pixels.length?"Pixel-count metadata available":"No valid pixel-count metadata"],
     ["Field boundary geometry",geomStatus,geometry?.valid?"Basic geometry check passed":geometry?.usable?"Manual boundary review advised":"Boundary evidence unavailable"],
     ["Observation centre / buffer",field.center?.latitude!=null&&field.center?.longitude!=null?String(field.center.latitude)+", "+String(field.center.longitude)+" · "+field.bufferM+" m":"Not available",field.center?.latitude!=null?"Saved observation centre available":"No saved observation centre"]
@@ -733,13 +739,25 @@ async function s1AuditorBuildDocx(field,record,context) {
   push("Intellectual property attribution: Original dMRV concept, framework, analytical methodology and report architecture attributed to Raja Vadlamani. See the Intellectual Property and Attribution Notice at the end of this report.",{size:15,color:"475467"});
   push("Report reference: "+reportReference,{bold:true,color:"1F5135"});
   push("Generated: "+s1AuditorDate(context.generatedAt));
-  push("Company workspace: "+String(activeCompanyId||"Not available"));
-  children.push(s1AuditorHeading("1. Field identification"));
+  push("Observation-data SHA-256: "+(context.observationHash||"Not available"));
+  push("Company workspace: Authenticated company-scoped report query");
+  children.push(s1AuditorHeading("1. Executive summary and field identification"));
+  const summaryEvents=s1BackscatterSingleDrainageEvents(field.observations||[]);
+  const summaryConfidence=summaryEvents.some(e=>String(e.signalBasis||"").includes("Open-water"))?"Moderate screening signal":summaryEvents.length?"Low screening signal":"No candidate event flagged";
+  const summaryFlags=[];
+  if(!(field.observations||[]).length)summaryFlags.push("No saved acquisition observations");
+  if(!Array.isArray(record?.boundaryPoints)||record.boundaryPoints.length<3)summaryFlags.push("No complete saved GPS polygon");
+  if((field.observations||[]).some((r,i,a)=>i>0&&(Date.parse(r.date+"T00:00:00Z")-Date.parse(a[i-1].date+"T00:00:00Z"))/86400000>18))summaryFlags.push("Acquisition gap exceeds 18 days");
+  push("Finding: "+(summaryEvents.length?summaryEvents.length+" candidate single drainage transition(s) identified":"No candidate single drainage transition identified"),{bold:true,size:21,color:"B45309"});
+  push("Screening confidence: "+summaryConfidence);
+  push("Location verification: Not independently performed in this release. Stored location attributes are reproduced for review only.");
+  push("Data-quality flags: "+(summaryFlags.length?summaryFlags.join("; "):"No Release 1 screening flags identified; this is not a certification of evidence quality."));
+  push("Each candidate transition is bounded by preceding and following actual acquisition dates. The red 10-day chart highlight remains a display estimate only.");
   const coords=field.center||{};
   const metadata=[
     ["Field number",field.fieldNo],["Crop",record?.crop||"Paddy/Rice (eligible field record)"],
     ["Farmer / grower",record?.name||record?.farmerName||"Not available"],
-    ["Village",record?.village||"Not available"],["District",record?.district||"Not available"],
+    ["Village",record?.village||"Not available"],["District",record?.district||"Not available"],["State",record?.state||"Not available"],
     ["Stored field GPS",record?.latitude??record?.gpsLat??record?.lat??"Not available"],
     ["Stored field GPS longitude",record?.longitude??record?.gpsLon??record?.lon??"Not available"],
     ["Observation centre latitude",coords.latitude??"Not available"],["Observation centre longitude",coords.longitude??"Not available"],
@@ -781,10 +799,10 @@ async function s1AuditorBuildDocx(field,record,context) {
   push("The following rows reproduce the field-level records returned from the platform's s1_backscatter_observations table for the selected date range and filters. They are field-level median backscatter statistics, not the original full-resolution Sentinel-1 GRD raster pixels.");
   const rawRows=(field.rawRows||[]).map(r=>[
     r.acquisition_id,r.acquired_at,r.relative_orbit,r.orbit_direction,
-    r.vv_db,r.vh_db,r.vv_minus_vh_db,r.pixel_count,r.buffer_m,
-    String(r.center_lat??"")+" / "+String(r.center_lon??""),r.center_method
+    r.vv_db,r.vh_db,r.vv_minus_vh_db,r.pixel_count,
+    Array.isArray(r.source_metadata?.product_names)?r.source_metadata.product_names.join(" | "):(r.source_metadata?.product_name||"Not retained in this observation")
   ]);
-  if(rawRows.length)children.push(s1AuditorTable(["Acquisition ID","Acquired at (UTC)","Relative orbit","Pass","VV dB","VH dB","VV−VH dB","Valid pixels","Buffer m","Centre lat / lon","Centre method"],rawRows));
+  if(rawRows.length)children.push(s1AuditorTable(["Acquisition ID","Acquired at (UTC)","Relative orbit","Pass","VV dB","VH dB","VV−VH dB","Valid pixels","Catalogue product name"],rawRows));
   else push("No extracted observation rows are available for this field in the selected period.");
   children.push(s1AuditorHeading("6. Reference bands and classification rule"));
   children.push(s1AuditorTable(["Reference label","VV range (dB)","VH range (dB)"],s1BackscatterReferenceBands().map(b=>[b.label,b.vv[0]+" to "+b.vv[1],b.vh[0]+" to "+b.vh[1]])));
@@ -800,7 +818,7 @@ async function s1AuditorBuildDocx(field,record,context) {
     ["Satellite source","Copernicus Sentinel-1 GRD, IW, dual-polarisation VV/VH"],
     ["Configured processing chain","GAMMA0 terrain-corrected; orthorectified using Copernicus DEM 30 m"],
     ["Field statistic","Median of valid pixels within the configured circular buffer"],
-    ["Configured processing version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-DB-1.0"],
+    ["Configured processing version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-DB-1.0"],["Observation-data SHA-256",context.observationHash||"Not available"],
     ["Database source","public.s1_backscatter_observations (company-scoped query; authenticated workspace)"],
     ["Buffer radius",field.bufferM+" m"],
     ["Acquisition date range",context.from+" to "+context.to],
@@ -813,7 +831,8 @@ async function s1AuditorBuildDocx(field,record,context) {
     "The observation footprint is a circular buffer around the stored reference centre. It may include adjacent land where the centre or buffer does not coincide with the field interior.",
     "Reference bands are indicative screening ranges and have not been locally calibrated for this field, crop stage, soil type or incidence geometry.",
     "Backscatter changes can be influenced by crop phenology, surface roughness, incidence geometry, mixed pixels and water conditions. A radar signature is not direct proof of a farmer's drainage operation.",
-    "No daily values are interpolated. Acquisition gaps are genuine gaps between satellite observations.",
+    "No daily values are interpolated. Acquisition gaps are genuine gaps between satellite observations. Drainage events shorter than the actual gap between acquisitions may be missed or only partially bounded.",
+     "The preceding and following acquisitions bracket an observed transition; the red 10-day interval is a visual estimate, not continuous observation.",
     "A missing signature is not proof of wetness or dryness. Raw observations are reported independently of signature detection.",
     "User-entered activity annotations are shown separately from algorithmic satellite screening findings."
   ].forEach(t=>push("• "+t));
@@ -876,7 +895,7 @@ async function s1BackscatterGenerateSingleAuditorReport() {
   setStatus("Retrieving saved Sentinel-1 observations for "+record.fieldNo+"…");
   try{
     let q=supabaseClient.from("s1_backscatter_observations")
-      .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method")
+      .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method,source_metadata")
       .eq("company_id",activeCompanyId).eq("field_record_id",id)
       .gte("acquired_at",from+"T00:00:00.000Z").lte("acquired_at",to+"T23:59:59.999Z")
       .eq("buffer_m",bufferM).order("acquired_at",{ascending:true});
@@ -901,6 +920,7 @@ async function s1BackscatterGenerateSingleAuditorReport() {
     const meta=chosen?.[1]?.[0]||rawRows[0]||{};
     const field={fieldId:String(record.id),fieldNo:record.fieldNo,bufferM,center:{latitude:meta.center_lat===null||meta.center_lat===undefined?null:Number(meta.center_lat),longitude:meta.center_lon===null||meta.center_lon===undefined?null:Number(meta.center_lon),method:meta.center_method||"No saved observation centre"},observations,rawRows};
     const context={from,to,bufferM,relativeOrbit:orbitText,orbitDirection:direction,annotations:annotationRows||[],generatedAt:new Date().toISOString()};
+    context.observationHash=await s1PdfObservationHash(field);
     setStatus("Preparing Word report for "+record.fieldNo+"…");
     const blob=await s1AuditorBuildDocx(field,record,context);
     s1BackscatterDownload("SageHarvest_dMRV_Sentinel1_"+s1AuditorFieldLabel(record)+"_"+from+"_to_"+to+".docx",blob);
@@ -934,7 +954,7 @@ async function s1BackscatterGenerateAuditorReports() {
       let offset=0;
       while(true){
         let q=supabaseClient.from("s1_backscatter_observations")
-          .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method")
+          .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method,source_metadata")
           .eq("company_id",activeCompanyId).in("field_record_id",batch)
           .gte("acquired_at",from+"T00:00:00.000Z").lte("acquired_at",to+"T23:59:59.999Z")
           .eq("buffer_m",bufferM).order("acquired_at",{ascending:true}).range(offset,offset+999);
@@ -980,6 +1000,7 @@ async function s1BackscatterGenerateAuditorReports() {
         observations,rawRows
       };
       setStatus("Building Word report "+(completed+1)+" of "+fields.length+" · "+record.fieldNo+"…");
+      context.observationHash=await s1PdfObservationHash(field);
       const blob=await s1AuditorBuildDocx(field,record,context);
       const safe=s1AuditorFieldLabel(record);
       zip.file("Sentinel-1_Auditor_Report_"+safe+".docx",blob);
