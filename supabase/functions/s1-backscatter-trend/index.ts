@@ -179,24 +179,25 @@ function chooseOrbit(items: any[], requestedOrbit: number | null, requestedDirec
   const selectedItems = filtered.filter(item =>
     item.relativeOrbit === selected.orbit && item.orbitDirection === selected.direction
   );
-  const byDate = new Map<string, any[]>();
+  const byAcquisition = new Map<string, any[]>();
   selectedItems.forEach(item => {
-    const group = byDate.get(item.date) || [];
+    const key = item.date + "|" + item.platform;
+    const group = byAcquisition.get(key) || [];
     group.push(item);
-    byDate.set(item.date, group);
+    byAcquisition.set(key, group);
   });
   return {
     selected,
     options,
-    acquisitions: [...byDate.entries()].map(([date, group]) => ({
-      date,
+    acquisitions: [...byAcquisition.values()].map(group => ({
+      date: group[0].date,
       acquiredAt: group.map(x => x.acquiredAt).sort()[0],
       acquiredTo: group.map(x => x.acquiredTo).sort().slice(-1)[0],
       acquisitionId: group.map(x => x.id).sort().join("|"),
       itemIds: group.map(x => x.id).sort(),
       productNames: group.map(x => x.name).sort(),
-      platform: [...new Set(group.map(x => x.platform).filter(Boolean))].join(",")
-    })).sort((a, b) => a.date.localeCompare(b.date))
+      platform: group[0].platform
+    })).sort((a, b) => a.acquiredAt.localeCompare(b.acquiredAt))
   };
 }
 const EVALSCRIPT = `//VERSION=3
