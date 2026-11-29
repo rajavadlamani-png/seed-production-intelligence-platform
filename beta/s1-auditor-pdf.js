@@ -50,7 +50,7 @@ async function s1PdfBuildReport(field,record,context) {
   h("1. Executive summary and field identification");
   p("Finding: "+(events.length?events.length+" candidate single drainage transition(s) identified":"No candidate single drainage transition identified"),"finding");
   p("Screening confidence: "+confidence);
-  p("Boundary linkage: the Beta field record is matched to the imported KML boundary by exact geometry equality within the same company workspace. Administrative location labels are not independently verified.");
+  p("Boundary linkage: the Beta field record is matched to one imported KML boundary in the same company workspace using strict spatial tolerances (maximum boundary deviation 0.01 m; symmetric-difference area 0.01 m²). Administrative location labels are not independently verified.");
   p("Data-quality flags: "+(flags.length?flags.join("; "):"No Release 1 screening flags identified; this is not a certification of evidence quality."));
   p("Candidate transition timing is bounded by the preceding and following actual acquisition dates. The red 10-day chart highlight remains a display estimate only.");
   const c=field.center||{};
