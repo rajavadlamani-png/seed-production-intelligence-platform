@@ -54,11 +54,11 @@ begin
   parsed_points as (
     select
       ordinality,
-      case when lat_text ~ '^-?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$'
+      case when lat_text ~ '^-?([0-9]+(\.[0-9]*)?|\.[0-9]+)$'
         then lat_text::double precision end as lat,
-      case when lon_text ~ '^-?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$'
+      case when lon_text ~ '^-?([0-9]+(\.[0-9]*)?|\.[0-9]+)$'
         then lon_text::double precision end as lon,
-      case when accuracy_text ~ '^-?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$'
+      case when accuracy_text ~ '^-?([0-9]+(\.[0-9]*)?|\.[0-9]+)$'
         then accuracy_text::double precision end as accuracy
     from point_text
   )
