@@ -195,11 +195,15 @@ function chooseOrbit(items: any[], requestedOrbit: number | null, requestedDirec
     productNames: group.map(x => x.name).sort(),
     platform: group[0].platform
   })).sort((a, b) => a.acquiredAt.localeCompare(b.acquiredAt));
-  for (let i = 1; i < acquisitions.length; i++) {
-    const previous = acquisitions[i - 1], current = acquisitions[i];
-    if (previous.platform !== current.platform &&
-      new Date(current.acquiredAt).getTime() <= new Date(previous.acquiredTo).getTime()) {
-      throw new Error("Catalogue acquisition windows for different Sentinel-1 platforms overlap. The Statistics API cannot isolate platform in this request, so extraction stopped to avoid mixed-platform observations.");
+  for (let i = 0; i < acquisitions.length; i++) {
+    const current = acquisitions[i];
+    for (let j = 0; j < i; j++) {
+      const previous = acquisitions[j];
+      const overlaps = new Date(current.acquiredAt).getTime() <= new Date(previous.acquiredTo).getTime() &&
+        new Date(previous.acquiredAt).getTime() <= new Date(current.acquiredTo).getTime();
+      if (previous.platform !== current.platform && overlaps) {
+        throw new Error("Catalogue acquisition windows for different Sentinel-1 platforms overlap. The Statistics API cannot isolate platform in this request, so extraction stopped to avoid mixed-platform observations.");
+      }
     }
   }
   return { selected, options, acquisitions };
