@@ -153,8 +153,6 @@ export function screenDrainageSequences(observations, options = {}) {
 
     const firstDry = dryRows[0];
     const lastDry = dryRows[dryRows.length - 1];
-    const firstDryIndex = segment.indexOf(firstDry);
-    const lastDryIndex = segment.indexOf(lastDry);
     const interrupted = segment.some(r => r.state !== "dry_compatible");
     const minimumObservedDays = Math.max(0, daysBetween(firstDry.acquiredAt, lastDry.acquiredAt));
     const nextWet = rows[j] ?? null;
