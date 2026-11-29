@@ -24,8 +24,8 @@ as $$
 declare
   v_company_id uuid;
   v_points jsonb;
-  v_line geometry;
-  v_candidate geometry;
+  v_line extensions.geometry;
+  v_candidate extensions.geometry;
   v_matches jsonb;
   v_point_count integer;
 begin
@@ -38,35 +38,41 @@ begin
     raise exception 'Beta field record not found.';
   end if;
 
-  if jsonb_typeof(v_points) <> 'array' then
+  if jsonb_typeof(v_points) is distinct from 'array' then
     raise exception 'The Beta field record has no saved GPS boundary point array.';
   end if;
 
-  with parsed_points as (
+  with point_text as (
     select
       e.ordinality,
-      st_setsrid(
-        st_makepoint(
-          (e.point ->> 'lon')::double precision,
-          (e.point ->> 'lat')::double precision
-        ),
-        4326
-      ) as geom
+      e.point ->> 'lat' as lat_text,
+      e.point ->> 'lon' as lon_text,
+      e.point ->> 'accuracy' as accuracy_text
     from jsonb_array_elements(v_points) with ordinality as e(point, ordinality)
     where jsonb_typeof(e.point) = 'object'
-      and (e.point ->> 'lat') ~ '^-?([0-9]+(\.[0-9]*)?|\.[0-9]+)$'
-      and (e.point ->> 'lon') ~ '^-?([0-9]+(\.[0-9]*)?|\.[0-9]+)$'
-      and (e.point ->> 'lat')::double precision between -90 and 90
-      and (e.point ->> 'lon')::double precision between -180 and 180
-      and (
-        nullif(e.point ->> 'accuracy', '') is null
-        or (e.point ->> 'accuracy') !~ '^-?([0-9]+(\.[0-9]*)?|\.[0-9]+)$'
-        or (e.point ->> 'accuracy')::double precision <= 30
-      )
+  ),
+  parsed_points as (
+    select
+      ordinality,
+      case when lat_text ~ '^-?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$'
+        then lat_text::double precision end as lat,
+      case when lon_text ~ '^-?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$'
+        then lon_text::double precision end as lon,
+      case when accuracy_text ~ '^-?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$'
+        then accuracy_text::double precision end as accuracy
+    from point_text
   )
-  select st_makeline(geom order by ordinality), count(*)::integer
-    into v_line, v_point_count
-  from parsed_points;
+  select
+    st_makeline(
+      st_setsrid(st_makepoint(lon, lat), 4326)
+      order by ordinality
+    ),
+    count(*)::integer
+  into v_line, v_point_count
+  from parsed_points
+  where lat between -90 and 90
+    and lon between -180 and 180
+    and (accuracy is null or accuracy <= 30);
 
   if v_point_count < 3 or v_line is null then
     raise exception 'At least three valid saved GPS boundary points are required to resolve the imported KML polygon.';
