@@ -1,6 +1,6 @@
-/* Drainage Audit: browser-session observations only.
-   The authenticated extraction endpoint returns fresh results; this module never reads
-   or writes s1_backscatter_observations. Existing field annotations remain separate. */
+/* Drainage Audit: fresh provider observations are displayed in browser state; the unified
+   audit service retains raw dual-sensor evidence in drainage_audit_runs. This module never
+   reads or writes s1_backscatter_observations. Existing field annotations remain separate. */
 (function () {
   const setStatus = message => {
     const el = document.getElementById("s1AuditorStatus");
