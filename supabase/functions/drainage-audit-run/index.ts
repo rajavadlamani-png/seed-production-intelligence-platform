@@ -172,21 +172,21 @@ Deno.serve(async (req: Request) => {
     };
     let s2Normalized:any=null;
     if(s2) {
-      try{s2Normalized=normalizeSentinel2(s2.response,from,to);}catch(e){s2Error=String((e as Error)?.message||e).slice(0,500);s2=null;}
+      try{s2Normalized=normalizeSentinel2(s2.response,from,to);}catch(e){s2Error=String((e as Error)?.message||e).slice(0,500);}
     }
     const s2Evidence=s2?{
       provider:s2.response?.provider||"Copernicus Sentinel Hub via Seed Intelligence EO Worker",
       requestedAt:s2.request.requestedAt,
       measuredAt:s2.response?.measuredAt||null,
       providerResponseTimestamp:s2.response?.timestamp||null,
-      request:s2.request,response:s2.response
+      request:s2.request,response:s2.response,error:s2Error
     }:{
       provider:"Copernicus Sentinel Hub via Seed Intelligence EO Worker",
       requestedAt:s2RequestedAt,measuredAt:null,providerResponseTimestamp:null,request:null,response:{error:s2Error},error:s2Error
     };
     const evidencePayload={auditRunId,companyId:dbField.company_id,fieldId:field.fieldId,fieldNo:field.fieldNo,createdBy:authData.user.id,requestedAt,from,to,boundaryVersionId:field.boundary?.boundaryVersionId||null,boundaryGeoJSON:field.boundaryGeoJSON,sentinel1:s1Evidence,sentinel2:s2Evidence,sentinel2Normalized:s2Normalized};
     const hash=await sha256(evidencePayload);
-    const status=s2?"completed":"partial";
+    const status=s2&&!s2Error?"completed":"partial";
     const {data:inserted,error:insertError}=await admin.from("drainage_audit_runs").insert({
       audit_run_id:auditRunId,company_id:dbField.company_id,field_record_id:field.fieldId,field_no:field.fieldNo,
       created_by:authData.user.id,requested_at:requestedAt,completed_at:new Date().toISOString(),
