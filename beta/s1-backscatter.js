@@ -1179,8 +1179,12 @@ function bindS1BackscatterPanel() {
     }
   });
   document.getElementById("s1ExportCsv")?.addEventListener("click", s1BackscatterExportCsv);
-  document.getElementById("s1AuditorSingleReport")?.addEventListener("click", s1BackscatterGenerateSingleAuditorReport);
-  document.getElementById("s1AuditorReports")?.addEventListener("click", s1BackscatterGenerateAuditorReports);
+  // Resolve report handlers at click time so the unified evidence exporter loaded
+  // later in the page can replace the legacy database-backed report functions.
+  document.getElementById("s1AuditorSingleReport")?.addEventListener("click", () =>
+    window.s1BackscatterGenerateSingleAuditorReport?.());
+  document.getElementById("s1AuditorReports")?.addEventListener("click", () =>
+    window.s1BackscatterGenerateAuditorReports?.());
   s1BackscatterLoadSaved();
   document.getElementById("s1ExportPng")?.addEventListener("click", s1BackscatterExportPng);
   document.getElementById("s1AnnotationField")?.addEventListener("change", e => s1BackscatterState.annotationFieldId = e.target.value);
