@@ -701,6 +701,10 @@ function s1AuditorEvidenceQuality(field,geoMap) {
     const a=Date.parse(dates[i-1]+"T00:00:00Z"),b=Date.parse(dates[i]+"T00:00:00Z");
     if(Number.isFinite(a)&&Number.isFinite(b))gaps.push((b-a)/86400000);
   }
+  const sortedGaps=gaps.slice().sort((a,b)=>a-b);
+  const medianGap=sortedGaps.length?(sortedGaps.length%2?sortedGaps[(sortedGaps.length-1)/2]:(sortedGaps[sortedGaps.length/2-1]+sortedGaps[sortedGaps.length/2])/2):null;
+  const acquisitionSeconds=raw.map(r=>new Date(r.acquired_at).getUTCHours()*3600+new Date(r.acquired_at).getUTCMinutes()*60+new Date(r.acquired_at).getUTCSeconds()).filter(Number.isFinite);
+  const timeSpread=acquisitionSeconds.length?Math.max(...acquisitionSeconds)-Math.min(...acquisitionSeconds):null;
   const pixels=raw.map(r=>Number(r.pixel_count)).filter(v=>Number.isFinite(v)&&v>=0).sort((a,b)=>a-b);
   const median=pixels.length?(pixels.length%2?pixels[(pixels.length-1)/2]:(pixels[pixels.length/2-1]+pixels[pixels.length/2])/2):null;
   const geometry=geoMap?.geometry;
@@ -710,6 +714,8 @@ function s1AuditorEvidenceQuality(field,geoMap) {
     ["Sentinel-1 acquisitions",String(rows.length),rows.length?"Available":"No observations in selected period"],
     ["Acquisition coverage",dates.length?dates[0]+" to "+dates[dates.length-1]:"Not available",dates.length?"Actual acquisition dates":"No date coverage"],
     ["Largest interval between acquisitions",gaps.length?Math.max(...gaps).toFixed(0)+" days":"Not calculable",gaps.length?(Math.max(...gaps)>18?"Gap exceeds 18 days · inspect time-series continuity":"No interval above 18 days"):"Insufficient acquisitions to assess"],
+    ["Median observed acquisition interval",medianGap===null?"Not calculable":medianGap.toFixed(1)+" days","Descriptive baseline from this selected series; not a guaranteed satellite revisit schedule"],
+    ["UTC acquisition-time spread",timeSpread===null?"Not available":Math.floor(timeSpread/3600)+" h "+Math.floor((timeSpread%3600)/60)+" min "+(timeSpread%60)+" sec",acquisitionSeconds.length>1?"Observed time-of-day variation; no tolerance-based anomaly threshold applied":"Insufficient timestamps to compare"],
     ["Valid-pixel count per saved row",pixels.length?"Min "+Math.min(...pixels)+" · median "+median+" · max "+Math.max(...pixels):"Not available",pixels.length?"Pixel-count metadata available":"No valid pixel-count metadata"],
     ["Field boundary geometry",geomStatus,geometry?.valid?"Basic geometry check passed":geometry?.usable?"Manual boundary review advised":"Boundary evidence unavailable"],
     ["Observation centre / buffer",field.center?.latitude!=null&&field.center?.longitude!=null?String(field.center.latitude)+", "+String(field.center.longitude)+" · "+field.bufferM+" m":"Not available",field.center?.latitude!=null?"Saved observation centre available":"No saved observation centre"]
@@ -994,6 +1000,7 @@ async function s1BackscatterGenerateAuditorReports() {
         observations,rawRows
       };
       setStatus("Building Word report "+(completed+1)+" of "+fields.length+" · "+record.fieldNo+"…");
+      context.observationHash=await s1PdfObservationHash(field);
       const blob=await s1AuditorBuildDocx(field,record,context);
       const safe=s1AuditorFieldLabel(record);
       zip.file("Sentinel-1_Auditor_Report_"+safe+".docx",blob);
