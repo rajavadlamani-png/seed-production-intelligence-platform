@@ -12,6 +12,8 @@ Verra VM0051 v1.1, *Improved Management in Rice Production Systems*, active sinc
 
 VM0051 v1.1 received ICVCM Core Carbon Principles approval. That approval applies to the methodology under the stated ICVCM conditions; it does not approve this application, its algorithm, any field observation, or a project's monitoring system.
 
+**Digitalization status:** Verra's digitalized-methodologies page, checked 29 November 2026, lists VM0051 v1.0 as digitalized; it does not list v1.1 in that catalogue. This workbench is not the official Verra/Hedera Guardian digitalized methodology implementation. Do not describe it as Verra-approved dMRV software or as a compliant digitalized VM0051 v1.1 implementation.
+
 VM0051 v1.0 is listed by Verra as inactivated on 1 August 2027. Project-specific transition provisions must be checked against the actual project registration, crediting period, request type and methodology-change history.
 
 ### VCS program version
