@@ -116,6 +116,24 @@ begin
     raise exception 'Resolver did not return the complete MultiPolygon geometry.';
   end if;
 
+  -- The full-polygon footprint sentinel must be accepted by the observation table.
+  insert into public.s1_backscatter_observations(
+    company_id, field_record_id, field_no, acquisition_id, acquired_at,
+    relative_orbit, orbit_direction, vv_db, vh_db, vv_minus_vh_db,
+    pixel_count, buffer_m, center_lat, center_lon, center_method,
+    processing_version, source_metadata
+  ) values (
+    '30000000-0000-0000-0000-000000000010',
+    '30000000-0000-0000-0000-000000000014',
+    'KML-CONTRACT-01',
+    'KML-CONTRACT-ACQ-01',
+    '2026-11-29T00:00:00Z',
+    44, 'DESCENDING', -10, -20, 10, 1, 0, 20.00005, 80.00005,
+    'KML polygon point-on-surface (reference only)',
+    'S1-GRD-GAMMA0-TERRAIN-MEDIAN-KML-POLYGON-1.0',
+    '{}'::jsonb
+  );
+
   -- A duplicate matching boundary must fail closed rather than choosing one.
   insert into public.field_boundary_versions(id, company_id, field_id, source_reference, boundary)
   values (
