@@ -1,0 +1,32 @@
+name: SDE audit Pages smoke test
+
+on:
+  pull_request:
+    paths:
+      - 'audit/**'
+      - '.github/workflows/audit-pages-smoke.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'audit/**'
+
+jobs:
+  static-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check browser JavaScript syntax
+        run: |
+          node --check audit/app.js
+          node --check audit/config.js
+      - name: Verify static entry points
+        run: |
+          test -s audit/index.html
+          test -s audit/styles.css
+          test -s audit/app.js
+          test -s audit/config.js
+          grep -q 'src="./app.js"' audit/index.html
+          grep -q 'href="./styles.css"' audit/index.html
