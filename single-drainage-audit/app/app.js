@@ -163,16 +163,19 @@ $("login-form").addEventListener("submit", async (event) => {
     });
     state.accessToken = data.access_token;
     state.refreshToken = data.refresh_token;
+    const user = await getCurrentUser();
     sessionStorage.setItem("sda_session", JSON.stringify({
       access_token: state.accessToken,
       refresh_token: state.refreshToken,
     }));
-    const user = await getCurrentUser();
     setSignedIn(user);
     await loadRegisteredFields();
     await loadRegisteredFields();
     showMessage("login-message", "");
   } catch (error) {
+    state.accessToken = null;
+    state.refreshToken = null;
+    sessionStorage.removeItem("sda_session");
     showMessage("login-message", error.message, true);
   }
 });
