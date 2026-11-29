@@ -44,25 +44,6 @@ function geometryBbox(geometry: any) {
   const lons = pairs.map(p => p[0]), lats = pairs.map(p => p[1]);
   return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
 }
-function ringToWkt(ring: any[]) {
-  if (!Array.isArray(ring) || ring.length < 4) throw new Error("The imported KML polygon contains an invalid ring.");
-  return "(" + ring.map(point => {
-    if (!Array.isArray(point) || point.length < 2) throw new Error("The imported KML polygon contains an invalid coordinate.");
-    return Number(point[0]) + " " + Number(point[1]);
-  }).join(",") + ")";
-}
-function geometryToWkt(geometry: any) {
-  if (geometry?.type === "Polygon" && Array.isArray(geometry.coordinates)) {
-    return "POLYGON(" + geometry.coordinates.map(ringToWkt).join(",") + ")";
-  }
-  if (geometry?.type === "MultiPolygon" && Array.isArray(geometry.coordinates)) {
-    return "MULTIPOLYGON(" + geometry.coordinates.map((polygon: any) => {
-      if (!Array.isArray(polygon) || !polygon.length) throw new Error("The imported KML MultiPolygon contains an empty polygon.");
-      return "(" + polygon.map(ringToWkt).join(",") + ")";
-    }).join(",") + ")";
-  }
-  throw new Error("The imported KML boundary must be a Polygon or MultiPolygon.");
-}
 async function resolveKmlBoundary(admin: any, field: any) {
   const { data, error } = await admin.rpc("resolve_s1_kml_boundary_for_beta_field", {
     p_field_record_id: field.id
