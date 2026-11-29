@@ -128,5 +128,10 @@ test("WH-SYN-026 produces no drainage candidate and labels signature 3 end-of-se
   assert.equal(result.finding, "Not supported");
   assert.equal(result.candidates.some(c => c.status === "candidate_sequence"), false);
   assert.equal(result.candidates.some(c => c.status === "end_of_season_ambiguous"), true);
-  assert.equal(result.unclassifiedChanges.some(c => c.before.startsWith("2026-07-12")), true);
+  const signature1 = result.unclassifiedChanges.find(c => c.before.startsWith("2026-07-12"));
+  assert.ok(signature1);
+  assert.ok(Math.abs(signature1.vvDeltaDb - (-3.5164)) < 0.0001);
+  assert.ok(Math.abs(signature1.vhDeltaDb - (-7.5764)) < 0.0001);
+  assert.ok(signature1.qualityFlags.includes("POSSIBLE_FLOODING_DIRECTION_OR_NOISE_FLOOR_EFFECT"));
+  assert.match(signature1.interpretation, /not a dry-compatible observation/);
 });
