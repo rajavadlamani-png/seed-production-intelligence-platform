@@ -125,7 +125,8 @@ Deno.serve(async (req: Request) => {
     const s1Evidence={
       provider:"Copernicus Data Space / Sentinel Hub Statistics API via ANVORA Worker",
       requestedAt:field.sentinel1RequestedAt||null,
-      measuredAt:field.sentinel1MeasuredAt||field.worker?.measuredAt||null,
+      measuredAt:field.sentinel1MeasuredAt||null,
+      providerResponseTimestamp:field.sentinel1ProviderTimestamp||null,
       request:field.sentinel1Request||null,
       response:field.sentinel1ProviderResponse||null,
       extracted:field
@@ -133,11 +134,12 @@ Deno.serve(async (req: Request) => {
     const s2Evidence=s2?{
       provider:s2.response?.provider||"Copernicus Sentinel Hub via Seed Intelligence EO Worker",
       requestedAt:s2.request.requestedAt,
-      measuredAt:s2.response?.measuredAt||s2.response?.timestamp||null,
+      measuredAt:s2.response?.measuredAt||null,
+      providerResponseTimestamp:s2.response?.timestamp||null,
       request:s2.request,response:s2.response
     }:{
       provider:"Copernicus Sentinel Hub via Seed Intelligence EO Worker",
-      requestedAt:s2RequestedAt,measuredAt:null,request:null,response:{error:s2Error},error:s2Error
+      requestedAt:s2RequestedAt,measuredAt:null,providerResponseTimestamp:null,request:null,response:{error:s2Error},error:s2Error
     };
     const evidencePayload={auditRunId,companyId:dbField.company_id,fieldId:field.fieldId,fieldNo:field.fieldNo,createdBy:authData.user.id,requestedAt,from,to,boundaryVersionId:field.boundary?.boundaryVersionId||null,boundaryGeoJSON:field.boundaryGeoJSON,sentinel1:s1Evidence,sentinel2:s2Evidence};
     const hash=await sha256(evidencePayload);
