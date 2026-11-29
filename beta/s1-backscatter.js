@@ -5,6 +5,8 @@ let s1BackscatterState = {
   annotationFieldId: "", annotationType: "planting", annotationDate: "", annotationNotes: "",
   showVV: true, showVH: true, showDifference: true, showValueLabels: true
 };
+// Expose the same state object to companion satellite modules.
+window.s1BackscatterState = s1BackscatterState;
 
 function s1BackscatterEscape(value) {
   return typeof rootVwcEscape === "function" ? rootVwcEscape(value) :
@@ -416,6 +418,7 @@ async function s1BackscatterLoadSaved(force = false) {
     };
     s1BackscatterState.savedKey = key;
     await s1BackscatterLoadAnnotations();
+    window.dispatchEvent(new Event("s1-backscatter-result-ready"));
   } catch (error) {
     s1BackscatterState.error = error?.message || "Could not load saved backscatter data.";
   } finally {
@@ -1110,8 +1113,10 @@ function bindS1BackscatterPanel() {
       if (error) throw new Error(data?.error || error.message || "Backscatter analysis request failed.");
       if (!data?.ok) throw new Error(data?.error || "Backscatter analysis returned no result.");
       s1BackscatterState.result = data;
+      window.s1BackscatterState = s1BackscatterState;
       s1BackscatterState.savedKey = s1BackscatterCurrentKey();
       await s1BackscatterLoadAnnotations();
+      window.dispatchEvent(new Event("s1-backscatter-result-ready"));
     } catch (error) {
       let detail = "";
       const response = error?.context;
