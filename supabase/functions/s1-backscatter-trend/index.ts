@@ -300,7 +300,11 @@ async function processField(admin: any, field: any, from: string, to: string,
       throw new Error("Statistics API returned multiple intervals for one catalogue acquisition window; refusing to save a partial or mixed observation.");
     }
     const interval = intervals.length === 1 ? intervals[0] : null;
-    if (interval && String(interval?.interval?.from || "").slice(0, 10) !== acquisition.date) {
+    if (!interval) {
+      missingDates.push(acquisition.date);
+      continue;
+    }
+    if (String(interval?.interval?.from || "").slice(0, 10) !== acquisition.date) {
       throw new Error("Statistics API interval does not match the catalogue acquisition date; observation was not saved.");
     }
     const outputs = interval?.outputs || {};
