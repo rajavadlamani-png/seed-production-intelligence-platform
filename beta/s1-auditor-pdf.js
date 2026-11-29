@@ -204,8 +204,8 @@ async function s1PdfGenerateSelectedField() {
   finally{if(button)button.disabled=false;}
 }
 document.addEventListener("click",event=>{
-  if(event.target?.closest?.("#s1AuditorSinglePdf"))s1PdfGenerateSelectedField();
-  if(event.target?.closest?.("#s1AuditorPdfs"))s1PdfGenerateAllFields();
+  if(event.target?.closest?.("#s1AuditorSinglePdf"))window.s1PdfGenerateSelectedField?.();
+  if(event.target?.closest?.("#s1AuditorPdfs"))window.s1PdfGenerateAllFields?.();
 });
 
 async function s1PdfGenerateAllFields() {
