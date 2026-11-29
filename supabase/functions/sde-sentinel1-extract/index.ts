@@ -16,7 +16,7 @@ async function copernicusToken(){
   if(!r.ok||!v.access_token) throw new Error("Copernicus OAuth authentication failed (HTTP "+r.status+"). Check the SDE credentials and Sentinel Hub access.");
   return v.access_token as string;
 }
-async function callStatistics(payload:any){
+async function callStatistics(payload:any):Promise<any>{
   const token=await copernicusToken();
   const r=await fetch(STATS_URL,{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json"},body:JSON.stringify(payload)});
   const t=await r.text(); let data:any={}; try{data=t?JSON.parse(t):{};}catch{data={message:t.slice(0,1500)};}
