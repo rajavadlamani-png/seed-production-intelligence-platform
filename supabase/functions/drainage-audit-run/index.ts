@@ -56,7 +56,7 @@ async function requestSentinel2(field: any, from: string, to: string) {
     aggregation: {
       timeRange: { from: new Date(from+"T00:00:00.000Z").toISOString(), to: new Date(to+"T23:59:59.999Z").toISOString() },
       aggregationInterval: { of: "P5D" },
-      resx: 10/(111320*Math.max(0.01,Math.cos(centerLat*Math.PI/180))),
+      resx: 10/(111320*Math.cos(centerLat*Math.PI/180)),
       resy: 10/110574
     },
     calculations: { default: { statistics: { default: { percentiles: { k: [10,50,90] } } } } },
