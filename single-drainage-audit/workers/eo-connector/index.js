@@ -204,6 +204,32 @@ function validateGeometryAndBounds(bounds) {
   if (crs && crs !== "http://www.opengis.net/def/crs/OGC/1.3/CRS84") {
     throw new HttpError("Only CRS84 longitude/latitude geometries are accepted.");
   }
+  const rings = type === "Polygon" ? bounds.geometry.coordinates : bounds.geometry.coordinates?.flat();
+  if (!Array.isArray(rings) || !rings.length) throw new HttpError("Polygon coordinate rings are missing.");
+  let vertexCount = 0;
+  const positions = [];
+  for (const ring of rings) {
+    if (!Array.isArray(ring) || ring.length < 4) throw new HttpError("Every polygon ring must contain at least four positions.");
+    const normalized = ring.map((position) => {
+      if (!Array.isArray(position) || position.length < 2 ||
+          !Number.isFinite(position[0]) || !Number.isFinite(position[1]) ||
+          position[0] < -180 || position[0] > 180 || position[1] < -90 || position[1] > 90) {
+        throw new HttpError("Polygon contains an invalid CRS84 coordinate.");
+      }
+      return [position[0], position[1]];
+    });
+    const first = normalized[0], last = normalized[normalized.length - 1];
+    if (first[0] !== last[0] || first[1] !== last[1]) throw new HttpError("Every polygon ring must be closed.");
+    vertexCount += normalized.length;
+    positions.push(...normalized);
+  }
+  if (vertexCount > 20000) throw new HttpError("Geometry exceeds the 20,000-vertex connector limit.");
+  const xs = positions.map((p) => p[0]), ys = positions.map((p) => p[1]);
+  const tolerance = 1e-6;
+  if (Math.min(...xs) < minX - tolerance || Math.min(...ys) < minY - tolerance ||
+      Math.max(...xs) > maxX + tolerance || Math.max(...ys) > maxY + tolerance) {
+    throw new HttpError("bbox does not enclose the supplied polygon geometry.");
+  }
 }
 
 function validateRange(timeRange) {
@@ -235,9 +261,6 @@ function validateStatsRequest(body, sensor) {
   const interval = body.aggregation?.aggregationInterval?.of;
   if (!["P1D", "P5D"].includes(interval)) {
     throw new HttpError("aggregationInterval must be explicitly set to P1D or P5D.");
-  }
-  if (typeof body.aggregation?.evalscript !== "string" || !body.aggregation.evalscript.trim()) {
-    throw new HttpError("A server-generated evalscript is required.");
   }
   if (!Number.isFinite(body.aggregation.resx) || !Number.isFinite(body.aggregation.resy) ||
       body.aggregation.resx <= 0 || body.aggregation.resy <= 0) {
