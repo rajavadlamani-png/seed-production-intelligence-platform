@@ -778,7 +778,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   if((field.observations||[]).some((r,i,a)=>i>0&&(Date.parse(r.date+"T00:00:00Z")-Date.parse(a[i-1].date+"T00:00:00Z"))/86400000>18))summaryFlags.push("Acquisition gap exceeds 18 days");
   push("Finding: "+(summaryEvents.length?summaryEvents.length+" candidate single drainage transition(s) identified":"No candidate single drainage transition identified"),{bold:true,size:21,color:"B45309"});
   push("Screening confidence: "+summaryConfidence);
-  push("Boundary linkage: the Beta field record is matched to the imported KML boundary by exact geometry equality within the same company workspace. Administrative location labels are not independently verified.");
+  push("Boundary linkage: the Beta field record is matched to one imported KML boundary in the same company workspace using strict spatial tolerances (maximum boundary deviation 0.01 m; symmetric-difference area 0.01 m²). Administrative location labels are not independently verified.");
   push("Data-quality flags: "+(summaryFlags.length?summaryFlags.join("; "):"No Release 1 screening flags identified; this is not a certification of evidence quality."));
   push("Each candidate transition is bounded by preceding and following actual acquisition dates. The red 10-day chart highlight remains a display estimate only.");
   const coords=field.center||{};
