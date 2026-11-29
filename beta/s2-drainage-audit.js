@@ -22,7 +22,7 @@
     const colors={ndvi:"#15803d",ndmi:"#0f766e",ndre:"#7c3aed",evi:"#2563eb",savi:"#b45309"};
     const charts=INDEX_KEYS.map((key,index)=>{
       const col=index%2,row=Math.floor(index/2),x0=22+col*(pw+gx),y0=12+row*(ph+gy);
-      const values=rows.map(o=>({date:String(o.intervalFrom||o.date||"").slice(0,10),mean:Number(o.indices?.[key]?.mean),median:Number(o.indices?.[key]?.median)}));
+      const values=rows.map(o=>({date:String(o.intervalFrom||o.date||"").slice(0,10),mean:o.indices?.[key]?.mean==null?NaN:Number(o.indices[key].mean),median:o.indices?.[key]?.median==null?NaN:Number(o.indices[key].median)}));
       const valid=values.flatMap(v=>[v.mean,v.median]).filter(Number.isFinite);
       if(!valid.length)return "";
       const min=Math.min(0,...valid),max=Math.max(...valid),pad=Math.max(.025,(max-min)*.16),lo=min-pad,hi=max+pad;
@@ -40,7 +40,7 @@
       const dates=values.map((v,i)=>'<text x="'+xp(i).toFixed(1)+'" y="'+(bottom+18)+'" text-anchor="middle" font-size="9" fill="#475569">'+v.date.slice(5)+'</text>').join("");
       return '<g><rect x="'+x0+'" y="'+y0+'" width="'+pw+'" height="'+ph+'" rx="10" fill="#ffffff" stroke="#dce5df"/><text x="'+(x0+12)+'" y="'+(y0+22)+'" font-size="14" font-weight="700" fill="#20352b">'+INDEX_LABELS[key]+' · mean / median</text>'+grid+lines+medians+dots+dates+'</g>';
     }).join("");
-    return '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="520" viewBox="0 0 1000 630">'+charts+'</svg>';
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="630" viewBox="0 0 1000 630">'+charts+'</svg>';
   }
   window.s2DrainageAuditBuildChartSvg=buildTrendChartSvg;
   function renderObservations(result) {
@@ -53,7 +53,7 @@
     const charts = INDEX_KEYS.map((key, index) => {
       const col = index % 2, row = Math.floor(index / 2);
       const x0 = 22 + col * (panelW + gapX), y0 = 12 + row * (panelH + gapY);
-      const vals = ordered.map(o => ({ date:String(o.intervalFrom || o.date || "").slice(0,10), mean:Number(o.indices?.[key]?.mean), median:Number(o.indices?.[key]?.median) }));
+      const vals = ordered.map(o => ({ date:String(o.intervalFrom || o.date || "").slice(0,10), mean:o.indices?.[key]?.mean==null?NaN:Number(o.indices[key].mean), median:o.indices?.[key]?.median==null?NaN:Number(o.indices[key].median) }));
       const valid = vals.filter(v => Number.isFinite(v.mean));
       if (!valid.length) return '<g><text x="' + (x0+10) + '" y="' + (y0+24) + '" font-size="16" font-weight="700">' + INDEX_LABELS[key] + '</text><text x="' + (x0+10) + '" y="' + (y0+52) + '" font-size="12" fill="currentColor">No valid statistics</text></g>';
       const all = vals.flatMap(v => [v.mean,v.median]).filter(Number.isFinite);
