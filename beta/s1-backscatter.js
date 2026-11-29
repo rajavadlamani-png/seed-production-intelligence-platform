@@ -740,7 +740,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   push("Report reference: "+reportReference,{bold:true,color:"1F5135"});
   push("Generated: "+s1AuditorDate(context.generatedAt));
   push("Observation-data SHA-256: "+(context.observationHash||"Not available"));
-  push("Company workspace: "+String(activeCompanyId||"Not available"));
+  push("Company workspace: Authenticated company-scoped report query");
   children.push(s1AuditorHeading("1. Executive summary and field identification"));
   const summaryEvents=s1BackscatterSingleDrainageEvents(field.observations||[]);
   const summaryConfidence=summaryEvents.some(e=>String(e.signalBasis||"").includes("Open-water"))?"Moderate screening signal":summaryEvents.length?"Low screening signal":"No candidate event flagged";
