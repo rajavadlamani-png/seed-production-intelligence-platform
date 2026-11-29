@@ -547,6 +547,41 @@ $("project-form").addEventListener("submit", async (event) => {
 });
 
 
+
+async function generateAuditEvidenceReport(run,field,boundary){
+  const reportWindow=window.open("","_blank");
+  if(!reportWindow){showMessage("audit-run-message","Report window blocked. Allow pop-ups and try again.",true);return;}
+  try{
+    const observations=await restRequest("audit_observations?run_id=eq."+encodeURIComponent(run.id)+"&select=sensor,acquisition_key,product_name,provider,acquired_at,aggregation_start,aggregation_end,platform,relative_orbit,orbit_direction,vv_median_db,vh_median_db,vv_iqr_db,vh_iqr_db,indices,valid_pixel_count,no_data_pixel_count,valid_pixel_fraction,quality_flags,raw_response_path,raw_response_sha256,provider_metadata,processing_version&order=acquired_at.asc&limit=2000");
+    const s1=observations.filter(x=>x.sensor==="S1"),s2=observations.filter(x=>x.sensor==="S2");
+    const esc=escapeHtml;
+    const rows=observations.map(o=>{
+      const time=o.acquired_at?new Date(o.acquired_at).toISOString():String(o.aggregation_start||"")+" / "+String(o.aggregation_end||"");
+      const val=o.sensor==="S1"?"VV "+(o.vv_median_db??"—")+" dB; VH "+(o.vh_median_db??"—")+" dB; VV−VH "+(o.indices?.vv_minus_vh_median_db??"—")+" dB":
+        Object.entries(o.indices||{}).map(([k,v])=>k+": "+(v?.mean??"—")+" (median "+(v?.median??"—")+")").join("; ");
+      return "<tr><td>"+esc(o.sensor)+"</td><td>"+esc(time)+"</td><td>"+esc(o.product_name||o.acquisition_key)+"</td><td>"+esc(val)+"</td><td>"+esc(o.valid_pixel_count??"Not reported")+"</td><td>"+esc(Array.isArray(o.quality_flags)?o.quality_flags.join(", "):"")+"</td><td class='hash'>"+esc(o.raw_response_sha256||"Not recorded")+"</td></tr>";
+    }).join("");
+    const summary=run.summary||{};
+    const generated=new Date().toLocaleString("en-IN",{timeZone:"Asia/Kolkata"});
+    const html="<!doctype html><html><head><meta charset='utf-8'><title>SDE Satellite Evidence Report</title><style>body{font:12px/1.5 Arial,sans-serif;color:#17221b;max-width:1200px;margin:25px auto;padding:0 22px}h1,h2{font-family:Georgia,serif;color:#173d2c}.muted{color:#66736b}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.item{border:1px solid #dce5de;padding:10px;border-radius:7px}.label{font-size:9px;color:#66736b;text-transform:uppercase}.value{font-weight:bold;overflow-wrap:anywhere}.warning{background:#fff7e9;border:1px solid #e4d2aa;padding:12px;margin:16px 0}.hash{font:9px monospace;word-break:break-all}table{width:100%;border-collapse:collapse}td,th{border:1px solid #dce5de;padding:6px;text-align:left;vertical-align:top;font-size:9px}th{background:#f0f4f0}.foot{border-top:1px solid #dce5de;margin-top:18px;padding-top:10px;color:#66736b}@media print{body{margin:10mm auto}.no-print{display:none}}</style></head><body><div class='muted'>SAGE HARVEST · SINGLE DRAINAGE AUDIT WORKBENCH</div><h1>Satellite Evidence Audit Report</h1><p class='muted'>Evidence extraction and provenance report · Generated "+esc(generated)+" IST</p><div class='grid'>"+
+      "<div class='item'><div class='label'>Field code</div><div class='value'>"+esc(field.field_code)+"</div></div>"+
+      "<div class='item'><div class='label'>Crop</div><div class='value'>"+esc(field.crop)+"</div></div>"+
+      "<div class='item'><div class='label'>Run ID</div><div class='value'>"+esc(run.id)+"</div></div>"+
+      "<div class='item'><div class='label'>Monitoring period</div><div class='value'>"+esc(run.monitoring_start)+" to "+esc(run.monitoring_end)+"</div></div>"+
+      "<div class='item'><div class='label'>Boundary version</div><div class='value'>"+esc(boundary?.version_no??summary.boundary_version??"Not recorded")+"</div></div>"+
+      "<div class='item'><div class='label'>Boundary source SHA-256</div><div class='value hash'>"+esc(boundary?.source_sha256??summary.boundary_sha256??"Not recorded")+"</div></div>"+
+      "<div class='item'><div class='label'>Run status</div><div class='value'>"+esc(run.status)+"</div></div>"+
+      "<div class='item'><div class='label'>S1 observations</div><div class='value'>"+s1.length+"</div></div>"+
+      "<div class='item'><div class='label'>S2 five-day composites</div><div class='value'>"+s2.length+"</div></div></div>"+
+      "<div class='warning'><strong>Scientific status: VALIDATION ONLY.</strong> This report presents satellite observations and their provenance. It does not determine that drainage occurred, infer calibrated soil moisture, establish farmer action, or assess methodology compliance. Sentinel-2 records are five-day aggregation composites, not individual acquisitions. Radar backscatter is not a direct soil-moisture measurement.</div>"+
+      "<h2>Observation register</h2><table><thead><tr><th>Sensor</th><th>Acquisition / interval (UTC)</th><th>Product</th><th>Values</th><th>Valid pixels</th><th>Quality flags</th><th>Raw response SHA-256</th></tr></thead><tbody>"+(rows||"<tr><td colspan='7'>No observations persisted.</td></tr>")+"</tbody></table>"+
+      "<h2>Processing and audit trail</h2><p>Processing configuration: "+esc(summary.config_sha256||"See run metadata")+"</p><p>Sentinel-1 processing: "+esc(summary.processing_version||"See observation register")+"</p><p>Candidate catalogue count: "+esc(summary.catalogue_candidate_count??"Not recorded")+" · S1 acquisition windows: "+esc(summary.acquisition_count??"Not recorded")+" · S1 saved: "+s1.length+" · S2 intervals: "+s2.length+"</p>"+
+      "<p>Each raw provider request/response is retained in private evidence storage. Paths and hashes are preserved in the observation register and backend evidence manifest. Boundary extraction uses the complete registered polygon; the bounding envelope is used only for catalogue candidate discovery.</p>"+
+      "<div class='foot'>This is an evidence report, not a verified SDE determination. Independent field observations and methodology-specific validation are required before any event interpretation is approved.</div><p class='no-print muted'>Use Print → Save as PDF to create a local PDF copy.</p><script>window.addEventListener('load',()=>window.print());</script></body></html>";
+    reportWindow.document.open();reportWindow.document.write(html);reportWindow.document.close();
+  }catch(error){reportWindow.close();showMessage("audit-run-message","Could not generate evidence report: "+error.message,true);}
+}
+
 async function loadAuditFieldOptions() {
   const select = $("audit-field-select");
   if (!select) return;
@@ -571,6 +606,8 @@ async function loadAuditFieldOptions() {
 }
 async function loadAuditFieldEvidence(fieldId) {
   const summary = $("audit-field-summary");
+  const reportHost = $("audit-run-reports");
+  if(reportHost) reportHost.replaceChildren();
   const rows = $("audit-observation-rows");
   rows.replaceChildren();
   if (!fieldId) {
@@ -597,6 +634,14 @@ async function loadAuditFieldEvidence(fieldId) {
       "Record: " + (field.is_synthetic ? "SYNTHETIC DEMO" : "Field record"),
       "Latest audit runs: " + (runs?.length || 0)
     ].join(" · ");
+    if(reportHost && runs?.length){
+      const heading=document.createElement("p");heading.className="muted small";heading.textContent="Downloadable evidence reports";reportHost.append(heading);
+      for(const run of runs){
+        const button=document.createElement("button");button.type="button";button.className="button secondary";button.style.margin="0 8px 8px 0";
+        button.textContent="Report · "+new Date(run.requested_at).toLocaleString("en-IN")+" · "+run.status;
+        button.addEventListener("click",()=>generateAuditEvidenceReport(run,field,boundary));reportHost.append(button);
+      }
+    }
     const allObs = [];
     for (const run of runs || []) {
       if (run.status !== "completed") continue;
@@ -618,7 +663,7 @@ async function loadAuditFieldEvidence(fieldId) {
         const quality=Array.isArray(observation.quality_flags)&&observation.quality_flags.length?observation.quality_flags.join(", "):
           observation.valid_pixel_fraction===null||observation.valid_pixel_fraction===undefined?"Not reported":(Number(observation.valid_pixel_fraction)*100).toFixed(1)+"% valid pixels";
         for (const value of [
-          observation.acquired_at ? new Date(observation.acquired_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}) : "Date unavailable",
+          observation.acquired_at ? new Date(observation.acquired_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}) : (observation.aggregation_start ? new Date(observation.aggregation_start).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})+" – "+new Date(observation.aggregation_end).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})+" (5-day composite)" : "Date unavailable"),
           observation.sensor || "—",
           [product,observation.relative_orbit?"R"+observation.relative_orbit:"",observation.orbit_direction||""].filter(Boolean).join(" · "),
           values,quality
