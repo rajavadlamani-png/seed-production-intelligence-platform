@@ -886,6 +886,12 @@ async function s1AuditorBuildDocx(field,record,context) {
   children.push(s1AuditorHeading("8. Processing and evidence provenance"));
   const provenance=[
     ["Report reference",reportReference],
+    ["Audit run ID",context.auditRunId||"Not available"],
+    ["Audit evidence record ID",context.auditEvidenceId||"Not available"],
+    ["Audit evidence SHA-256",context.evidenceSha256||"Not available"],
+    ["Audit requested at (UTC)",context.auditRequestedAt||"Not available"],
+    ["Sentinel-1 provider request timestamp (UTC)",field.sentinel1RequestedAt||"Not supplied"],
+    ["Sentinel-1 provider measurement timestamp (UTC)",field.sentinel1MeasuredAt||field.worker?.measuredAt||"Not supplied"],
     ["Satellite source","Copernicus Sentinel-1 GRD, IW, dual-polarisation VV/VH"],
     ["Configured processing chain","GAMMA0 terrain-corrected; orthorectified using Copernicus DEM 30 m"],
     ["Field statistic","Median of valid pixels within the complete imported KML polygon"],
