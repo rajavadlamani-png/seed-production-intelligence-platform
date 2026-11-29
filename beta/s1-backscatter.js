@@ -748,7 +748,7 @@ function s1AuditorEvidenceQuality(field,geoMap) {
     ["Median observed acquisition interval",medianGap===null?"Not calculable":medianGap.toFixed(1)+" days","Descriptive baseline from this selected series; not a guaranteed satellite revisit schedule"],
     ["UTC acquisition-time spread",timeSpread===null?"Not available":Math.floor(timeSpread/3600)+" h "+Math.floor((timeSpread%3600)/60)+" min "+(timeSpread%60)+" sec",acquisitionSeconds.length>1?"Observed time-of-day variation; no tolerance-based anomaly threshold applied":"Insufficient timestamps to compare"],
     ["Valid-pixel count per saved row",pixels.length?"Min "+Math.min(...pixels)+" · median "+median+" · max "+Math.max(...pixels):"Not available",pixels.length?"Pixel-count metadata available":"No valid pixel-count metadata"],
-    ["Imported KML boundary",field.boundaryGeoJSON?"Polygon/MultiPolygon geometry retained with observation provenance":"Not retained in saved observations",field.boundaryGeoJSON?"KML boundary version "+(field.boundary?.boundaryVersionId||"available"):"No authoritative KML geometry available"],
+    ["Imported KML boundary",field.boundaryGeoJSON?"Polygon/MultiPolygon geometry retained with observation provenance":"Not retained in this fresh extraction",field.boundaryGeoJSON?"KML boundary version "+(field.boundary?.boundaryVersionId||"available"):"No authoritative KML geometry available"],
     ["Polygon reference point",field.center?.latitude!=null&&field.center?.longitude!=null?String(field.center.latitude)+", "+String(field.center.longitude):"Not available",field.boundaryGeoJSON?"KML point-on-surface · reference only":"No KML reference point"]
   ];
   return rowsOut;
@@ -798,7 +798,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   push("Report reference: "+reportReference,{bold:true,color:"1F5135"});
   push("Generated: "+s1AuditorDate(context.generatedAt));
   push("Observation-data SHA-256: "+(context.observationHash||"Not available"));
-  push("Company workspace: Authenticated company-scoped browser-session extraction");
+  push("Company workspace: Authenticated company-scoped dual-sensor provider extraction");
   children.push(s1AuditorHeading("1. Executive summary and field identification"));
   const summaryEvents=s1BackscatterSingleDrainageEvents(field.observations||[]);
   const summaryConfidence=summaryEvents.some(e=>String(e.signalBasis||"").includes("Open-water"))?"Moderate screening signal":summaryEvents.length?"Low screening signal":"No candidate event flagged";
@@ -917,7 +917,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   children.push(s1AuditorHeading("10. Data completeness and evidence quality review"));
   push("This is a transparent completeness checklist, not an accuracy score or certification. Indicators describe the records available to this report and should be reviewed in context.");
   children.push(s1AuditorTable(s1AuditorEvidenceQuality(field,geoMap)[0],s1AuditorEvidenceQuality(field,geoMap).slice(1)));
-  push("Field "+field.fieldNo+": "+(field.rawRows||[]).length+" extracted database row(s), "+(field.observations||[]).length+" distinct plotted acquisition observation(s), "+events.length+" candidate drainage transition(s), and "+dry.length+" persistent dry-like interval(s).");
+  push("Field "+field.fieldNo+": "+(field.rawRows||[]).length+" fresh Sentinel-1 observation row(s), "+(field.observations||[]).length+" distinct plotted acquisition observation(s), "+events.length+" candidate drainage transition(s), and "+dry.length+" persistent dry-like interval(s).");
   push("Acquisition count refers to the distinct observations plotted in this report. Pixel-count statistics describe the stored field-level extraction metadata; they do not independently establish positional accuracy or field-boundary overlap.");
   children.push(new d.Paragraph({children:[new d.PageBreak()]}));
   children.push(s1AuditorHeading("11. Independent auditor verification and review record"));
@@ -1005,7 +1005,7 @@ async function s1BackscatterGenerateSingleAuditorReport() {
     setStatus("Preparing Word report for "+record.fieldNo+"…");
     const blob=await s1AuditorBuildDocx(field,record,context);
     s1BackscatterDownload("SageHarvest_dMRV_Sentinel1_"+s1AuditorFieldLabel(record)+"_"+from+"_to_"+to+".docx",blob);
-    setStatus("Word report generated for "+record.fieldNo+". "+rawRows.length+" saved acquisition record(s) included.");
+    setStatus("Word report generated for "+record.fieldNo+". "+rawRows.length+" fresh acquisition record(s) included.");
   }catch(error){setStatus("Single-field report generation failed: "+(error?.message||"Unknown error"));}
   finally{if(button)button.disabled=false;}
 }
