@@ -6,7 +6,7 @@
 
 ## Applied migration history observed
 
-The project reports these 18 migrations:
+The project reported 18 pre-existing migrations. One additional migration was then applied and verified, bringing the observed total to 19:
 
 - 20261129093041 create_single_admin_authorization
 - 20261129093705 lock_admin_identity_and_private_audit_storage
@@ -27,6 +27,7 @@ The project reports these 18 migrations:
 - 20261129102933 enforce_model_validation_status_for_audit_runs
 - 20261129102956 extend_exports_for_vvb_evidence_packages
 - 20261129103123 index_model_and_project_methodology_foreign_keys
+- 20261129170000 create_audit_field_boundary_ingestion_rpc
 
 Note: the tool reported 18 entries in its migration history; the list above contains the observed names and versions. Re-check the list before any migration operation.
 
@@ -52,6 +53,10 @@ audit_annotations, audit_boundaries, audit_configs, audit_event_log, audit_expor
 ## Observed empty operational tables
 
 At the time of inspection, estimated row counts were zero for audit_fields, audit_boundaries, audit_observations, audit_runs, audit_findings, audit_quality_checks, audit_rainfall, audit_sensitivity_results, audit_location_checks, audit_projects, audit_exports, audit_annotations and audit_event_log. These were PostgreSQL planner estimates, not an exact count query.
+
+## KML ingestion RPC
+
+An additive migration created public.create_audit_field_with_boundary. It is SECURITY INVOKER, uses an empty search_path, checks audit_private.is_authorized_admin(), requires a lowercase 64-character SHA-256, accepts only GeoJSON Polygon/MultiPolygon, inserts the field and boundary in one database transaction, and grants EXECUTE only to authenticated (plus owner/service roles). The existing PostGIS BEFORE trigger validates polygon topology and calculates geometry metadata. The RPC was applied to the standalone project and its definition/privileges were inspected. A runtime positive/negative authenticated-session test has not yet been performed.
 
 ## Access controls
 
