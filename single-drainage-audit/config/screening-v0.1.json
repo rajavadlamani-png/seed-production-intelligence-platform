@@ -1,95 +1,118 @@
 {
-  "config_id": "sde-screening",
-  "config_version": "0.1.0-draft",
-  "status": "ENGINEERING_DRAFT_NOT_PREREGISTERED",
+  "configuration_name": "sde-surface-water-screening",
+  "configuration_version": "0.1.1",
+  "configuration_status": "VALIDATION_ONLY",
+  "created_for": "standalone_single_drainage_audit_workbench",
   "methodology_reference": {
-    "program": "Verra Verified Carbon Standard",
+    "program": "Verra VCS",
     "methodology_id": "VM0051",
     "methodology_version": "1.1",
-    "title": "Improved Management in Rice Production Systems",
-    "status_as_checked": "Active",
-    "active_since": "2026-07-14",
-    "project_applicability": "NOT_ASSESSED",
-    "vvb_acceptance": "NOT_ASSESSED"
+    "vcs_program_version": "5.0",
+    "status": "REFERENCE_ONLY",
+    "project_applicability": "NOT_ASSESSED"
   },
-  "screening_window_days": {
+  "duration_window_days": {
     "minimum": 7,
     "maximum": 14,
-    "basis": "Internal pilot screening choice only; not a Verra-prescribed threshold"
+    "status": "engineering_proposal_not_methodology_prescribed"
   },
-  "target_condition": {
-    "name": "non_inundated_surface_signature",
-    "meaning": "Satellite-derived signature compatible with reduced detectable surface water",
-    "does_not_establish": ["subsurface soil dryness", "soil below saturation", "water-table depth", "farmer drainage action", "methodology compliance"]
+  "screening_target": "satellite_observable_surface_water_recession_and_non_inundation_compatible_signature",
+  "sensor_state_model": {
+    "states": [
+      "wet",
+      "dry_compatible",
+      "vegetated",
+      "ambiguous",
+      "unclassified"
+    ],
+    "thresholds": null,
+    "calibration_status": "not_calibrated"
   },
   "sentinel1": {
-    "permitted_mode": "IW_GRD",
-    "polarizations": ["VV", "VH"],
-    "combine_relative_orbits": false,
-    "combine_pass_directions": false,
-    "cross_orbit_normalization": "NOT_IMPLEMENTED",
-    "require_actual_sensing_timestamp": true,
-    "retain_product_identity": true,
-    "retain_incidence_angle_when_available": true,
-    "retain_valid_pixel_count_and_distribution": true,
-    "effective_resolution_reference_m": [20, 22],
-    "pixel_spacing_reference_m": [10, 10],
-    "resolution_note": "Reference values for Sentinel-1 IW GRD high-resolution products; actual product metadata must be retained"
+    "group_by": [
+      "relative_orbit",
+      "orbit_direction",
+      "platform"
+    ],
+    "polarizations": [
+      "VV",
+      "VH"
+    ],
+    "acquisition_time": "actual_product_sensing_time_required",
+    "required_statistics": [
+      "median",
+      "IQR",
+      "valid_pixel_count",
+      "no_data_count"
+    ],
+    "cross_orbit_normalization": "disabled_until_validated"
   },
   "sentinel2": {
     "collection": "sentinel-2-l2a",
-    "indices_to_evaluate": ["NDVI", "NDMI", "NDRE", "EVI", "SAVI", "NDWI", "MNDWI"],
-    "field_level_cloud_shadow_mask_required": true,
-    "scene_cloud_filter_is_not_field_mask": true,
-    "water_index_thresholds": null,
-    "threshold_status": "REQUIRES_LOCAL_CALIBRATION"
+    "masking": "field_pixel_SCL_and_valid_data_mask",
+    "required_indices": [
+      "NDVI",
+      "NDMI",
+      "NDRE",
+      "EVI",
+      "SAVI",
+      "NDWI",
+      "MNDWI"
+    ],
+    "interval_composites_must_not_be_labelled_as_single_acquisitions": true
   },
   "rainfall": {
-    "primary_candidate": "CHIRPS v3",
-    "secondary_candidate": "GPM IMERG Final",
-    "status": "SOURCE_CANDIDATE_ONLY",
-    "daily_threshold_mm": null,
-    "field_gauge_equivalence": false,
-    "license_review": "CHIRPS v3 documentation states CC BY 4.0; verify citation and version at ingestion"
+    "role": "context_only",
+    "primary_source": "CHIRPS v3 Final pentad totals",
+    "source_status": "APPROVED_FOR_USE",
+    "spatial_resolution": "0.05 degree",
+    "field_scale_claim": "prohibited",
+    "daily_products": {
+      "rnl": "derived from ERA5 daily ratios to partition pentad totals",
+      "sat": "derived from IMERG Late V07 ratios to partition pentad totals",
+      "date_semantics": "assigned date labels; not uniform local-day station windows",
+      "independent_evidence": false
+    },
+    "independent_comparison": "GPM IMERG Final"
   },
-  "classification": {
-    "observation_model": "CALIBRATED_STATE_PROBABILITIES_REQUIRED",
-    "minimum_state_probability": null,
-    "minimum_top_two_probability_margin": null,
-    "borderline_tolerance": null,
-    "fixed_legacy_backscatter_bands_enabled": false,
-    "unvalidated_directional_hypothesis_enabled": false,
-    "grade_cap": "Possible",
-    "higher_grades_require": "Independent reference validation and project-specific VVB/methodology mapping"
-  },
-  "sequence": {
-    "require_preceding_wet_compatible_observation": true,
-    "require_one_or_more_dry_compatible_observations": true,
-    "require_following_wet_or_explicit_crop_cycle_end": true,
-    "allow_unclassified_transition_as_dry": false,
-    "allow_vegetation_only_as_dry": false,
-    "interpolate_daily_observations": false,
-    "single_dry_observation_proves_continuity": false
-  },
-  "geometry": {
-    "preserve_original_kml": true,
-    "sha256_original_file_required": true,
-    "complete_polygon_primary": true,
+  "spatial": {
+    "extract_complete_original_polygon": true,
+    "mixed_pixel_risk": "required",
     "inward_buffer_sensitivity": true,
-    "valid_pixel_minimum": null,
-    "valid_pixel_percentage_minimum": null,
-    "coverage_threshold_status": "REQUIRES_VALIDATION"
+    "minimum_valid_pixel_fraction": null
   },
-  "location": {
-    "required_statuses": ["MATCH", "DISTRICT_MISMATCH", "STATE_MISMATCH", "UNABLE_TO_VERIFY"],
-    "mismatch_blocks_evidence_suitability": true,
-    "synthetic_watermark": "DEMO - NOT FOR AUDIT USE"
+  "probability": {
+    "assumption": "steady_state_random_event_start_phase",
+    "not_model_accuracy": true,
+    "report_one_and_two_acquisition_sampling_opportunity": true
   },
-  "provenance": {
-    "canonical_config_sha256_required": true,
-    "raw_provider_payload_sha256_required": true,
-    "source_code_version_required": true,
-    "actual_acquisition_metadata_required": true,
-    "immutable_run_snapshots": true
+  "evidence_grades": [
+    "Not supported",
+    "Possible",
+    "Probable",
+    "Satellite-consistent"
+  ],
+  "provenance": [
+    "original_KML_SHA256",
+    "boundary_version",
+    "provider_request_response_SHA256",
+    "product_identifiers",
+    "actual_sensing_timestamps",
+    "processing_version",
+    "configuration_SHA256",
+    "derived_data_SHA256",
+    "report_SHA256"
+  ],
+  "not_claimed": [
+    "subsurface_soil_dryness",
+    "water_table_depth",
+    "farmer_drainage_action",
+    "methane_reduction",
+    "methodology_compliance"
+  ],
+  "database_record": {
+    "config_version": "0.1.1-validation-only",
+    "config_sha256": "e2584f1274f0266321fad0ff1af3a4e3471c42968b8c1251708630aee4a10d41",
+    "note": "Database JSONB record is the authoritative frozen validation-only configuration. This file is a readable source-controlled mirror; hash verification must use the database canonicalization routine."
   }
 }
