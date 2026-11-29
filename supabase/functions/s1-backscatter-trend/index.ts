@@ -234,6 +234,9 @@ async function requestStatistics(geometry: any, acquisition: any, direction: str
   if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || to < from) {
     throw new Error("Catalogue acquisition start/end timestamps are incomplete or invalid; statistics were not requested with an inferred time window.");
   }
+  if (from.toISOString().slice(0, 10) !== to.toISOString().slice(0, 10)) {
+    throw new Error("This catalogue acquisition crosses UTC midnight. The current daily aggregation cannot safely combine its separate intervals, so no partial observation was saved.");
+  }
   const lat = (geometry.bbox[1] + geometry.bbox[3]) / 2;
   const resx = 10 / (111320 * Math.max(0.01, Math.cos(lat * Math.PI / 180)));
   const resy = 10 / 110574;
