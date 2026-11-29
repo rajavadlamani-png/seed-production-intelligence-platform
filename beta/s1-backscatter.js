@@ -754,6 +754,14 @@ function s1AuditorEvidenceQuality(field,geoMap) {
   return rowsOut;
 }
 
+function s1AuditorResolveSentinel2(field,from,to) {
+  const cached=window.s2DrainageAuditState?.byFieldId?.[String(field.fieldId)];
+  if(!cached) return {error:"Sentinel-2 was not available in this browser session when the report was generated; optical observations are not reconstructed or invented."};
+  if(cached.error) return {error:cached.error};
+  if(String(cached.from)!==String(from)||String(cached.to)!==String(to)) return {error:"The cached Sentinel-2 date range does not match this report. Run the paired extraction for the selected range before generating the report."};
+  return cached;
+}
+
 async function s1AuditorBuildDocx(field,record,context) {
   const d=window.docx;
   const children=[];
@@ -814,7 +822,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   if(s2?.observations?.length){
     push("Sentinel-2 optical statistics retrieved using the same Seed Intelligence EO Worker request contract as Field Application View. The full imported KML Polygon/MultiPolygon is supplied together with its bounding box; provider statistics are reported for the supplied field geometry.");
     children.push(s1AuditorTable(["Acquisition date","NDVI mean","NDVI P50","NDMI mean","NDMI P50","NDRE mean","NDRE P50","EVI mean","EVI P50","SAVI mean","SAVI P50","Sample pixels","No-data pixels"],s2.observations.map(o=>{const v=o.indices||{};const n=k=>v[k]||{};return [o.date,n("ndvi").mean??"—",n("ndvi").median??"—",n("ndmi").mean??"—",n("ndmi").median??"—",n("ndre").mean??"—",n("ndre").median??"—",n("evi").mean??"—",n("evi").median??"—",n("savi").mean??"—",n("savi").median??"—",Math.max(0,...Object.values(v).map(x=>x.sampleCount||0)),Math.max(0,...Object.values(v).map(x=>x.noDataCount||0))]})));
-    children.push(s1AuditorTable(["Sentinel-2 provenance","Value"],[["Worker",s2.worker||"seed-intelligence-eo"],["Worker status",s2.status||"Not supplied"],["Provider measurement time",s2.measuredAt||"Not supplied"],["Request contract",s2.requestContract||"Not supplied"],["Spatial scope","Full imported KML Polygon/MultiPolygon plus bbox; provider geometryPixelCount="+(s2.geometryPixelCount??"not supplied")],["Requested range",s2.from+" to "+s2.to],["Observation count",s2.observations.length],["Cloud filter","maxCloudCoverage: 20%; mosaickingOrder: leastCC"]]));
+    children.push(s1AuditorTable(["Sentinel-2 provenance","Value"],[["Worker",s2.worker||"seed-intelligence-eo"],["Worker status",s2.status||"Not supplied"],["Provider measurement time",s2.measuredAt||"Not supplied"],["Request contract",s2.requestContract||"Not supplied"],["Spatial scope","Full imported KML Polygon/MultiPolygon plus bbox; provider geometryPixelCount="+(s2.geometryPixelCount??"not supplied")],["Requested range",s2.from+" to "+s2.to],["Observation count",s2.observations.length],["Cloud filter","maxCloudCoverage: 20%; mosaickingOrder: leastCC"],["Pixel metadata note","geometryPixelCount, sampleCount and noDataCount are separate provider fields; no arithmetic reconciliation is assumed"]]));
   } else {
     push(s2?.error ? "Sentinel-2 evidence was requested but could not be included: "+s2.error : "Sentinel-2 evidence was not requested or was unavailable for this report. Sentinel-1 findings remain independently reportable.");
   }
@@ -873,7 +881,7 @@ async function s1AuditorBuildDocx(field,record,context) {
      "The preceding and following acquisitions bracket an observed transition; the red 10-day interval is a visual estimate, not continuous observation.",
     "A missing signature is not proof of wetness or dryness. Raw observations are reported independently of signature detection.",
     "User-entered activity annotations are shown separately from algorithmic satellite screening findings.",
-    "Sentinel-2 values in this release use the Worker bounding-box request contract and are contextual only; they are not exact imported-KML-polygon statistics. Optical observations can also be affected by cloud, cloud shadow, haze and mixed pixels."
+    "Sentinel-2 request supplies the complete imported KML Polygon/MultiPolygon together with a derived bounding box; the bounding box does not replace the polygon geometry. Provider geometryPixelCount, sampleCount and noDataCount are separate provider-reported metadata fields and are not assumed to be arithmetically interchangeable. Optical observations can be affected by cloud, cloud shadow, haze, mixed pixels and crop phenology."
   ].forEach(t=>push("• "+t));
   children.push(s1AuditorHeading("10. Data completeness and evidence quality review"));
   push("This is a transparent completeness checklist, not an accuracy score or certification. Indicators describe the records available to this report and should be reviewed in context.");
@@ -960,6 +968,7 @@ async function s1BackscatterGenerateSingleAuditorReport() {
     const sourceMeta=meta.source_metadata||{};
     const field={fieldId:String(record.id),fieldNo:record.fieldNo,bufferM:0,center:{latitude:meta.center_lat===null||meta.center_lat===undefined?null:Number(meta.center_lat),longitude:meta.center_lon===null||meta.center_lon===undefined?null:Number(meta.center_lon),method:meta.center_method||"No saved observation reference"},boundaryGeoJSON:sourceMeta.boundary_geojson||null,boundary:{boundaryVersionId:sourceMeta.boundary_version_id,fieldCode:sourceMeta.field_code,sourceReference:sourceMeta.source_reference,geometryType:sourceMeta.geometry_type,geometrySrid:sourceMeta.geometry_srid,areaM2:sourceMeta.geometry_area_m2,vertexCount:sourceMeta.geometry_vertex_count},observations,rawRows};
     const context={from,to,bufferM,relativeOrbit:orbitText,orbitDirection:direction,annotations:annotationRows||[],generatedAt:new Date().toISOString()};
+    context.sentinel2=s1AuditorResolveSentinel2(field,from,to);
     context.observationHash=await s1PdfObservationHash(field);
     setStatus("Preparing Word report for "+record.fieldNo+"…");
     const blob=await s1AuditorBuildDocx(field,record,context);
@@ -1044,6 +1053,7 @@ async function s1BackscatterGenerateAuditorReports() {
       };
       setStatus("Building Word report "+(completed+1)+" of "+fields.length+" · "+record.fieldNo+"…");
       context.observationHash=await s1PdfObservationHash(field);
+      context.sentinel2=s1AuditorResolveSentinel2(field,from,to);
       const blob=await s1AuditorBuildDocx(field,record,context);
       const safe=s1AuditorFieldLabel(record);
       zip.file("Sentinel-1_Auditor_Report_"+safe+".docx",blob);
