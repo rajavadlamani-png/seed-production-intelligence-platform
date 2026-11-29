@@ -552,7 +552,7 @@ async function loadRegisteredFields() {
   tbody.replaceChildren();
   const loading = document.createElement("tr");
   const loadingCell = document.createElement("td");
-  loadingCell.colSpan = 6;
+  loadingCell.colSpan = 5;
   loadingCell.textContent = "Loading registered fields…";
   loading.append(loadingCell);
   tbody.append(loading);
@@ -565,7 +565,7 @@ async function loadRegisteredFields() {
     if (!fields?.length) {
       const row = document.createElement("tr");
       const cell = document.createElement("td");
-      cell.colSpan = 6;
+      cell.colSpan = 5;
       cell.textContent = "No fields registered yet. Upload an original KML to begin.";
       row.append(cell);
       tbody.append(row);
@@ -583,24 +583,27 @@ async function loadRegisteredFields() {
       const strong = document.createElement("strong");
       strong.textContent = field.field_code;
       code.append(strong);
+      const list = byField.get(field.id) || [];
+      if (list.length) {
+        const reportButton = document.createElement("button");
+        reportButton.type = "button";
+        reportButton.className = "button secondary";
+        reportButton.textContent = "Generate report";
+        reportButton.style.display = "block";
+        reportButton.style.marginTop = "7px";
+        reportButton.style.padding = "7px 10px";
+        reportButton.addEventListener("click", () => printBoundaryIntakeReport(field, list));
+        code.append(reportButton);
+      }
       const location = document.createElement("td");
       location.textContent = [field.crop, field.village, field.district, field.state].filter(Boolean).join(" · ");
       const versions = document.createElement("td");
-      const list = byField.get(field.id) || [];
       versions.textContent = list.length ? `${list.length} version(s) · latest v${Math.max(...list.map(x => x.version_no))}` : "No boundary";
       const status = document.createElement("td");
       status.textContent = field.location_verified_status || "UNABLE_TO_VERIFY";
       const type = document.createElement("td");
       type.textContent = field.is_synthetic ? "DEMO" : "Unverified";
-      const action = document.createElement("td");
-      const reportButton = document.createElement("button");
-      reportButton.type = "button";
-      reportButton.className = "button secondary";
-      reportButton.textContent = "Generate intake report";
-      reportButton.disabled = list.length === 0;
-      reportButton.addEventListener("click", () => printBoundaryIntakeReport(field, list));
-      action.append(reportButton);
-      row.append(code, location, versions, status, type, action);
+      row.append(code, location, versions, status, type);
       tbody.append(row);
     }
   } catch (error) {
