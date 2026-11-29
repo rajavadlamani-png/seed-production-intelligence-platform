@@ -47,7 +47,7 @@ test("uncertain observation interrupts a dry-compatible run", () => {
 });
 
 test("sampling opportunity distinguishes one acquisition from two", () => {
-  const times = [1,13,25,7].sort((a,b)=>a-b).map(day => `2026-06-${String(day).padStart(2,"0")}T00:00:00Z`);
+  const times = ["2026-06-01","2026-06-13","2026-06-25","2026-07-07"].map(d => d+"T00:00:00Z");
   const seven = acquisitionSamplingOpportunity(times, 7);
   const fourteen = acquisitionSamplingOpportunity(times, 14);
   assert.ok(Math.abs(seven.probabilityAtLeastOneObservation - 7/12) < 1e-9);
