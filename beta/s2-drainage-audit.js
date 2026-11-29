@@ -10,6 +10,40 @@
   const INDEX_LABELS = { ndvi: "NDVI", ndmi: "NDMI", ndre: "NDRE", evi: "EVI", savi: "SAVI" };
   window.s2DrainageAuditState = window.s2DrainageAuditState || { byFieldId: {}, loading: false };
 
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({
+      "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+    }[ch]));
+  }
+  function renderObservations(result) {
+    const target = document.getElementById("s2DrainageOutput");
+    if (!target) return;
+    const fmt = value => value == null ? "—" : Number(value).toFixed(4);
+    const cards = result.observations.map((row, i) => {
+      const date = escapeHtml(row.intervalFrom || row.date) + " – " + escapeHtml(row.intervalTo || "");
+      const rows = INDEX_KEYS.map(key => {
+        const v = row.indices[key] || {};
+        return "<tr><td><b>" + INDEX_LABELS[key] + "</b></td><td>" + fmt(v.mean) +
+          "</td><td>" + fmt(v.median) + "</td><td>" + fmt(v.min) + "</td><td>" + fmt(v.max) +
+          "</td><td>" + (v.sampleCount ?? "—") + "</td><td>" + (v.noDataCount ?? "—") + "</td></tr>";
+      }).join("");
+      const sample = Math.max(0, ...Object.values(row.indices).map(v => v.sampleCount || 0));
+      const noData = Math.max(0, ...Object.values(row.indices).map(v => v.noDataCount || 0));
+      return '<section class="panel satellite-interval-card"><div class="panel-head"><div><p class="eyebrow">SENTINEL-2 OBSERVATION INTERVAL ' +
+        (i + 1) + '</p><h3>' + date + '</h3><p class="muted">' + sample +
+        ' sampled pixels · ' + noData + ' no-data pixels per index</p></div><span class="status-chip ok">5 indices</span></div>' +
+        '<div class="table-wrap"><table><thead><tr><th>Index</th><th>Mean</th><th>Median (P50)</th><th>Min</th><th>Max</th><th>Sample pixels</th><th>No-data</th></tr></thead><tbody>' +
+        rows + '</tbody></table></div></section>';
+    }).join("");
+    target.innerHTML = '<section class="satellite-result-summary"><div class="satellite-result-title"><div><p class="eyebrow">SENTINEL-2 · OPTICAL OBSERVATIONS</p><h3>Vegetation-index statistics</h3><p>Provider: ' +
+      escapeHtml(result.provider || "not supplied") + ' · ' + escapeHtml(result.measuredAt || "measurement time not supplied") +
+      '</p></div><span class="status-chip ok">Indices parsed</span></div><p class="satellite-readonly-note">Read-only provider statistics for the complete imported KML polygon. Not a crop-health diagnosis.</p>' +
+      '<div class="satellite-summary-metrics"><div><small>Intervals returned</small><b>' + result.intervalCount +
+      '</b></div><div><small>Indices found</small><b>' + result.indicesAvailable.length + ' / 5</b></div><div><small>Geometry pixels</small><b>' +
+      (result.geometryPixelCount ?? "—") + '</b></div></div>' + cards +
+      '<details><summary>View full Sentinel-2 provider response (JSON)</summary><pre class="satellite-json">' +
+      escapeHtml(JSON.stringify(result.rawResponse, null, 2)) + '</pre></details></section>';
+  }
   function status(message, error = false) {
     const node = document.getElementById("s2DrainageStatus");
     if (node) { node.textContent = message; node.classList.toggle("s1-error", error); }
@@ -154,6 +188,7 @@
       if (!response.ok) throw new Error("Sentinel-2 Worker HTTP " + response.status + ": " + String(body?.error || body?.message || "Request failed"));
       const result = normalizeWorkerResponse(body, from, to, bbox);
       window.s2DrainageAuditState.byFieldId[String(field.fieldId)] = result;
+      renderObservations(result);
       status("Sentinel-2 Worker returned " + response.status + " · " + (result.provider || "provider not supplied") +
         " · " + result.intervalCount + " intervals · " + result.indicesAvailable.length + "/5 indices · full KML polygon.");
     } catch (error) {
@@ -162,6 +197,7 @@
         error: error?.message || "Sentinel-2 request failed", observations: []
       };
       window.s2DrainageAuditState.byFieldId[String(field.fieldId)] = failed;
+      const target = document.getElementById("s2DrainageOutput"); if (target) target.innerHTML = "";
       status(failed.error, true);
     } finally {
       window.s2DrainageAuditState.loading = false;
@@ -173,7 +209,7 @@
   if (typeof originalMarkup === "function") {
     window.s1BackscatterPanelMarkup = function () {
       let html = originalMarkup();
-      const controls = '<div class="s1-s2-evidence-control"><button type="button" class="outline" id="s2Load">Run Sentinel-2 indices →</button><p id="s2DrainageStatus" class="muted" aria-live="polite">Uses the same Sentinel-2 Worker request, full imported KML polygon, date range and five-day aggregation as Field Application View.</p></div>';
+      const controls = '<div class="s1-s2-evidence-control"><button type="button" class="outline" id="s2Load">Run Sentinel-2 indices →</button><p id="s2DrainageStatus" class="muted" aria-live="polite">Uses the same Sentinel-2 Worker request, full imported KML polygon, date range and five-day aggregation as Field Application View.</p><div id="s2DrainageOutput"></div></div>';
       html = html.replace(/(<button[^>]*id="s1Run"[^>]*>[\\s\\S]*?<\\/button>)/, '$1' + controls);
       return html;
     };
