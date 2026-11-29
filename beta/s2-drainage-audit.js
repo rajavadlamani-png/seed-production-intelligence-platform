@@ -130,7 +130,9 @@
 
   async function load() {
     if (window.s2DrainageAuditState.loading) return;
-    const state = window.s1BackscatterState;
+    // s1BackscatterState is declared with top-level `let` in beta/s1-backscatter.js;
+    // it is a global lexical binding, not a property on window.
+    const state = typeof s1BackscatterState !== "undefined" ? s1BackscatterState : null;
     const selectedId = state?.selectedIds?.[0];
     const field = state?.result?.fields?.find(f => String(f.fieldId) === String(selectedId));
     if (!field) { status("Run Sentinel-1 extraction and select a field before requesting Sentinel-2 indices.", true); return; }
