@@ -215,9 +215,8 @@
 
   window.s2DrainageAuditEnsureForField = async (field,from,to) => {
     const cached=window.s2DrainageAuditState.byFieldId[String(field.fieldId)];
-    if(cached && !cached.error && String(cached.from)===String(from) && String(cached.to)===String(to)) return cached;
-    await load({field,from,to,silent:true});
-    return window.s2DrainageAuditState.byFieldId[String(field.fieldId)];
+    if(cached && !cached.error && cached.auditRunId && String(cached.from)===String(from) && String(cached.to)===String(to)) return cached;
+    throw new Error("No retained unified Sentinel-1 + Sentinel-2 audit run is available for this field and date range. Run a new dual-sensor audit before generating the auditor report.");
   };
   const originalMarkup = window.s1BackscatterPanelMarkup;
   if (typeof originalMarkup === "function") {
@@ -247,6 +246,12 @@
       } catch (error) {
         status("Sentinel-2 evidence was retained by the audit service but could not be displayed: " + (error?.message || "Invalid response"), true);
       }
+      return;
+    }
+    if (field.auditRunId) {
+      status(field.sentinel2Error
+        ? "Sentinel-2 request failed in audit run " + field.auditRunId + ". The run is retained as partial evidence; no cached or second browser request will be substituted."
+        : "Sentinel-2 evidence is not present in the unified audit response. The run remains incomplete and must be repeated.", true);
       return;
     }
     load();
