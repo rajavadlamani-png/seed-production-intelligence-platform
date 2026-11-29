@@ -42,6 +42,31 @@
         <div class="hero-status"><span class="status-dot"></span> Private evidence store</div>
       </div>
 
+      <section class="panel project-panel">
+        <div class="panel-kicker">PROJECT REGISTER</div>
+        <h3>Register the carbon project (optional at intake)</h3>
+        <p class="muted small">Project start date and monitoring-plan details are needed before methodology and VCS transition applicability can be assessed. VM0051 v1.1 is a reference only until the project's documents and VVB requirements are checked.</p>
+        <form id="project-form" class="form-stack">
+          <div class="two-col">
+            <label>Project reference<input id="project-reference" type="text" maxlength="100" required></label>
+            <label>Project name<input id="project-name" type="text" maxlength="200" required></label>
+          </div>
+          <div class="two-col">
+            <label>Proponent<input id="project-proponent" type="text" maxlength="200"></label>
+            <label>Project start date<input id="project-start-date" type="date"></label>
+          </div>
+          <label>VVB (if appointed)<input id="project-vvb" type="text" maxlength="200"></label>
+          <button class="button secondary" type="submit">Register project reference</button>
+        </form>
+        <p id="project-message" class="message" role="status"></p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Project</th><th>Start date</th><th>Methodology reference</th><th>Applicability</th></tr></thead>
+            <tbody id="project-rows"><tr><td colspan="4" class="muted">Sign in to load projects.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
       <div class="notice">
         <strong>Important:</strong> A KML filename is not a verified grower or field identity. Enter the field code and administrative location from the source record. Location verification remains <em>UNABLE TO VERIFY</em> until an approved administrative-boundary source is configured.
       </div>
@@ -51,6 +76,7 @@
           <div class="panel-kicker">FIELD METADATA</div>
           <h3>Field identification</h3>
           <form id="upload-form" class="form-stack">
+            <label>Project link<select id="project-select"><option value="">No project linked</option></select></label>
             <label>Field code / auditor reference<input id="field-code" type="text" maxlength="100" placeholder="e.g. WH-SYN-010" required></label>
             <div class="two-col">
               <label>Crop<input id="crop" type="text" value="Paddy" required></label>
