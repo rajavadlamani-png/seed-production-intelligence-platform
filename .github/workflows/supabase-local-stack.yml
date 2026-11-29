@@ -35,6 +35,9 @@ jobs:
 
       - name: Type-check Sentinel-1 Edge Function
         run: deno check supabase/functions/s1-backscatter-trend/index.ts
+        
+      - name: Type-check non-persistent Drainage Audit Edge Function
+        run: deno check supabase/functions/s1-backscatter-audit/index.ts
 
       - name: Set up Supabase CLI
         id: supabase_cli
