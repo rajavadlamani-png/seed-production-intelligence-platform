@@ -310,8 +310,9 @@ async function processField(admin: any, field: any, from: string, to: string,
       statsResponse?.geometryPixelCount ?? statsResponse?.geometry_pixel_count ?? null;
     const geometryPixelCount = geometryPixelCountRaw === null || geometryPixelCountRaw === undefined
       ? null : Number(geometryPixelCountRaw);
-    const validCoveragePct = Number.isFinite(geometryPixelCount) && Number(geometryPixelCount) > 0
-      ? Number((pixelCount / geometryPixelCount * 100).toFixed(2)) : null;
+    const geometryPixelCountNumber = geometryPixelCount ?? 0;
+    const validCoveragePct = Number.isFinite(geometryPixelCountNumber) && geometryPixelCountNumber > 0
+      ? Number((pixelCount / geometryPixelCountNumber * 100).toFixed(2)) : null;
     if (vv === null || vh === null || diff === null || pixelCount < 1) {
       missingDates.push(acquisition.date);
       continue;
