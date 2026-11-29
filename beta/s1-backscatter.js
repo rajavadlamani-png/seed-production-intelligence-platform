@@ -486,7 +486,7 @@ function s1AuditorBuildChartSvg(field) {
         body+='<text x="'+px+'" y="'+(y0+panelH+18)+'" text-anchor="middle" font-family="Arial" font-size="10" fill="#344054">'+s1AuditorEscapeXml(r.date)+'</text>';
       }
     });
-    if(events.length)body+='<text x="'+(W-right-4)+'" y="'+(y0+14)+'" text-anchor="end" font-family="Arial" font-size="10" font-weight="700" fill="#b91c1c">Red shade: candidate 10-day screening window</text>';
+    if(events.length)body+='<text x="'+(W-right-4)+'" y="'+(y0+14)+'" text-anchor="end" font-family="Arial" font-size="10" font-weight="700" fill="#b91c1c">Red shade: acquisition-bounded candidate transition interval</text>';
   });
   body+='<text x="'+(W/2)+'" y="'+(H-12)+'" text-anchor="middle" font-family="Arial" font-size="12" fill="#344054">Actual acquisition dates only · no daily interpolation</text>';
   return '<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'">'+body+'</svg>';
@@ -863,10 +863,10 @@ async function s1AuditorBuildDocx(field,record,context) {
   push(s1AuditorInterpretation(field));
   const events=s1BackscatterSingleDrainageEvents(field.observations||[]);
   if(events.length){
-    children.push(s1AuditorTable(["Candidate event","Previous acquisition","Following acquisition","Signal basis","Confidence","Estimated display window","Gap (days)"],events.map((e,i)=>[
-      "Event "+(i+1),e.before.date,e.after.date,e.signalBasis,e.confidence,e.start+" to "+e.end,e.gapDays.toFixed(0)
+    children.push(s1AuditorTable(["Candidate signature","Last wet / water-related observation","First subsequent observation outside water-related bands","Detection interval (actual acquisition dates)","Signal basis","Confidence","Gap (days)"],events.map((e,i)=>[
+      "Signature "+(i+1),e.before.date,e.after.date,e.before.date+" to "+e.after.date,e.signalBasis,e.confidence,e.gapDays.toFixed(0)
     ])));
-    push("The 10-day window is a display convention anchored to the first acquisition outside the water-related reference bands. It is not evidence of continuous conditions for ten days.");
+    push("The detection interval is bounded by the last actual acquisition matching a water-related reference band and the next actual acquisition outside both water-related bands. The actual date and occurrence of drainage activity are not established by satellite observations alone and require independent field validation.");
   }
   const dry=s1BackscatterDryIntervals(field.observations||[]);
   if(dry.length){
@@ -917,7 +917,7 @@ async function s1AuditorBuildDocx(field,record,context) {
     "Reference bands are indicative screening ranges and have not been locally calibrated for this field, crop stage, soil type or incidence geometry.",
     "Backscatter changes can be influenced by crop phenology, surface roughness, incidence geometry, mixed pixels and water conditions. A radar signature is not direct proof of a farmer's drainage operation.",
     "No daily values are interpolated. Acquisition gaps are genuine gaps between satellite observations. Drainage events shorter than the actual gap between acquisitions may be missed or only partially bounded.",
-     "The preceding and following acquisitions bracket an observed transition; the red 10-day interval is a visual estimate, not continuous observation.",
+     "The preceding and following actual acquisitions bracket the candidate radar transition; the detection interval is not a confirmed date or proof of field drainage activity.",
     "A missing signature is not proof of wetness or dryness. Raw observations are reported independently of signature detection.",
     "User-entered activity annotations are shown separately from algorithmic satellite screening findings.",
     "Sentinel-2 request supplies the complete imported KML Polygon/MultiPolygon together with a derived bounding box; the bounding box does not replace the polygon geometry. Provider geometryPixelCount, sampleCount and noDataCount are separate provider-reported metadata fields and are not assumed to be arithmetically interchangeable. Optical observations can be affected by cloud, cloud shadow, haze, mixed pixels and crop phenology."
