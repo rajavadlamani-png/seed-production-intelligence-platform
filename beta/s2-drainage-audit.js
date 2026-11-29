@@ -128,13 +128,13 @@
     };
   }
 
-  async function load() {
+  async function load(reportRequest) {
     if (window.s2DrainageAuditState.loading) return;
     // s1BackscatterState is declared with top-level `let` in beta/s1-backscatter.js;
     // it is a global lexical binding, not a property on window.
     const state = window.s1BackscatterState || (typeof s1BackscatterState !== "undefined" ? s1BackscatterState : null);
-    const selectedId = state?.selectedIds?.[0];
-    const field = state?.result?.fields?.find(f => String(f.fieldId) === String(selectedId));
+    const selectedId = reportRequest?.field?.fieldId || state?.selectedIds?.[0];
+    const field = reportRequest?.field || state?.result?.fields?.find(f => String(f.fieldId) === String(selectedId));
     if (!field) { status("Sentinel-1 results for the selected field are not ready yet. Run Sentinel-1 once; Sentinel-2 will then load automatically.", true); return; }
     let geometry, bbox;
     try {
@@ -142,8 +142,8 @@
       bbox = bboxOf(geometry);
     } catch (error) { status(error?.message || "The authoritative imported KML polygon is unavailable.", true); return; }
 
-    const from = state?.result?.from || state?.from;
-    const to = state?.result?.to || state?.to;
+    const from = reportRequest?.from || state?.result?.from || state?.from;
+    const to = reportRequest?.to || state?.result?.to || state?.to;
     let fromIso, toIso;
     try {
       fromIso = dateIsoStart(from);
@@ -174,9 +174,9 @@
     };
 
     const button = document.getElementById("s2Load");
-    if (button) button.disabled = true;
+    if (button && !reportRequest?.silent) button.disabled = true;
     window.s2DrainageAuditState.loading = true;
-    status("Requesting Sentinel-2 indices using the Field Application KML-polygon request…");
+    if(!reportRequest?.silent) status("Requesting Sentinel-2 indices using the Field Application KML-polygon request…");
     try {
       const response = await fetch(WORKER, {
         method: "POST",
@@ -190,23 +190,32 @@
       if (!response.ok) throw new Error("Sentinel-2 Worker HTTP " + response.status + ": " + String(body?.error || body?.message || "Request failed"));
       const result = normalizeWorkerResponse(body, from, to, bbox);
       window.s2DrainageAuditState.byFieldId[String(field.fieldId)] = result;
-      renderObservations(result);
-      status("Sentinel-2 Worker returned " + response.status + " · " + (result.provider || "provider not supplied") +
-        " · " + result.intervalCount + " intervals · " + result.indicesAvailable.length + "/5 indices · full KML polygon.");
+      if(!reportRequest?.silent) {
+        renderObservations(result);
+        status("Sentinel-2 Worker returned " + response.status + " · " + (result.provider || "provider not supplied") +
+          " · " + result.intervalCount + " intervals · " + result.indicesAvailable.length + "/5 indices · full KML polygon.");
+      }
     } catch (error) {
       const failed = {
         worker: "seed-intelligence-eo", from, to, spatialScope: "full_kml_polygon",
         error: error?.message || "Sentinel-2 request failed", observations: []
       };
       window.s2DrainageAuditState.byFieldId[String(field.fieldId)] = failed;
-      const target = document.getElementById("s2DrainageOutput"); if (target) target.innerHTML = "";
-      status(failed.error, true);
+      const target = document.getElementById("s2DrainageOutput"); if (target && !reportRequest?.silent) target.innerHTML = "";
+      if(!reportRequest?.silent) status(failed.error, true);
+      if(reportRequest?.silent) throw new Error(failed.error);
     } finally {
       window.s2DrainageAuditState.loading = false;
-      if (button) button.disabled = false;
+      if (button && !reportRequest?.silent) button.disabled = false;
     }
   }
 
+  window.s2DrainageAuditEnsureForField = async (field,from,to) => {
+    const cached=window.s2DrainageAuditState.byFieldId[String(field.fieldId)];
+    if(cached && !cached.error && String(cached.from)===String(from) && String(cached.to)===String(to)) return cached;
+    await load({field,from,to,silent:true});
+    return window.s2DrainageAuditState.byFieldId[String(field.fieldId)];
+  };
   const originalMarkup = window.s1BackscatterPanelMarkup;
   if (typeof originalMarkup === "function") {
     window.s1BackscatterPanelMarkup = function () {
