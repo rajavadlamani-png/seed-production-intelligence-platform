@@ -31,6 +31,13 @@ jobs:
         with:
           version: latest
 
+      - name: Inspect reserved local-stack ports
+        run: |
+          echo "Docker containers before Supabase start:"
+          docker ps --format 'table {{.Names}}\\t{{.Ports}}'
+          echo "Listening processes on Supabase ports:"
+          sudo ss -ltnp | grep -E ':(54321|54322|54323|54324|54325|54326|54327|54328|54329)\\b' || true
+
       - name: Start the actual Supabase local stack
         run: supabase start -x studio,imgproxy,logflare,mailpit,vector
 
