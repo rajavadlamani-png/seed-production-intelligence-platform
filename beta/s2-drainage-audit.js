@@ -118,7 +118,7 @@
     window.s1BackscatterPanelMarkup = function () {
       let html = originalMarkup();
       const controls = '<div class="s1-s2-evidence-control"><button type="button" class="outline" id="s2Load">Load Sentinel-2 contextual evidence</button><p id="s2DrainageStatus" class="muted" aria-live="polite">Optional corroborating optical evidence. Uses the Seed Intelligence EO Worker bounding-box contract.</p></div>';
-      html = html.replace(/(<button[^>]*id="s1Run"[^>]*>[\\s\\S]*?<\\/button>)/, '$1' + controls);
+      html = html.replace(/(<button[^>]*id="s1Run"[^>]*>[\s\S]*?<\/button>)/, '$1' + controls);
       return html;
     };
   }
