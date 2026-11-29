@@ -9,7 +9,7 @@
 
   // Prevent the legacy saved-observation loader from being called by selection/date handlers.
   window.s1BackscatterLoadSaved = async function (force = false) {
-    if (force && window.s1BackscatterState) {
+    if (force && typeof s1BackscatterState !== "undefined") {
       s1BackscatterState.result = null;
       s1BackscatterState.annotations = [];
       s1BackscatterState.savedKey = "";
@@ -17,7 +17,7 @@
   };
 
   function currentResultFields() {
-    return Array.isArray(window.s1BackscatterState?.result?.fields)
+    return Array.isArray(s1BackscatterState?.result?.fields)
       ? s1BackscatterState.result.fields : [];
   }
 
