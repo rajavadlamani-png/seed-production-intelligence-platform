@@ -314,19 +314,20 @@ async function processField(admin: any, field: any, from: string, to: string,
       statsResponse?.geometryPixelCount ?? statsResponse?.geometry_pixel_count ?? null;
     const geometryPixelCount = geometryPixelCountRaw === null || geometryPixelCountRaw === undefined
       ? null : Number(geometryPixelCountRaw);
+    const geometryPixelCountNumber = geometryPixelCount ?? 0;
     const countsValid = sampleCountRaw !== null && sampleCountRaw !== undefined &&
       noDataCountRaw !== null && noDataCountRaw !== undefined &&
       Number.isFinite(sampleCount) && Number.isFinite(noDataCount) &&
       noDataCount >= 0 && sampleCount >= noDataCount &&
-      geometryPixelCount !== null && Number.isFinite(geometryPixelCount) && geometryPixelCount > 0;
+      Number.isFinite(geometryPixelCountNumber) && geometryPixelCountNumber > 0;
     const pixelCount = countsValid ? Math.max(0, sampleCount - noDataCount) : 0;
     if (!countsValid) {
       throw new Error("Statistics API did not return consistent geometryPixelCount, sampleCount and noDataCount values; no observation was saved.");
     }
-    if (pixelCount > geometryPixelCount) {
+    if (pixelCount > geometryPixelCountNumber) {
       throw new Error("Valid pixel count exceeds the polygon geometry pixel count; the Statistics API response is inconsistent.");
     }
-    const validCoveragePct = Number((pixelCount / geometryPixelCount * 100).toFixed(2));
+    const validCoveragePct = Number((pixelCount / geometryPixelCountNumber * 100).toFixed(2));
     if (vv === null || vh === null || diff === null || pixelCount < 1) {
       missingDates.push(acquisition.date);
       continue;
