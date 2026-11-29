@@ -1,0 +1,187 @@
+/* PDF companion for the Sentinel-1 dMRV field audit report.
+   Loaded after s1-backscatter.js; reuses its observation, chart and map functions.
+   The existing UI chart and basemap renderers are intentionally untouched. */
+async function s1PdfObservationHash(field) {
+  if (!window.crypto?.subtle || typeof TextEncoder === "undefined") return "Not available in this browser context";
+  const rows=(field.rawRows||[]).map(r=>({
+    acquisition_id:r.acquisition_id,acquired_at:r.acquired_at,relative_orbit:r.relative_orbit,
+    orbit_direction:r.orbit_direction,vv_db:r.vv_db,vh_db:r.vh_db,vv_minus_vh_db:r.vv_minus_vh_db,
+    pixel_count:r.pixel_count,buffer_m:r.buffer_m,center_lat:r.center_lat,center_lon:r.center_lon,
+    center_method:r.center_method,product_names:r.source_metadata?.product_names||[]
+  })).sort((a,b)=>String(a.acquired_at).localeCompare(String(b.acquired_at))||String(a.acquisition_id).localeCompare(String(b.acquisition_id)));
+  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(rows)));
+  return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");
+}
+function s1PdfImageData(value) {
+  if(!value)return null;
+  const bytes=value instanceof Uint8Array?value:new Uint8Array(value);
+  let binary="";
+  for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));
+  return "data:image/png;base64,"+btoa(binary);
+}
+function s1PdfTable(headers,rows,size=7.2) {
+  const body=[headers.map(v=>({text:String(v??""),bold:true,color:"#fff",fillColor:"#1F5135",fontSize:size,margin:[3,4,3,4]}))];
+  (rows||[]).forEach(row=>body.push(row.map(v=>({text:String(v??"—"),fontSize:size,margin:[3,3,3,3],color:"#202939"}))));
+  return {table:{headerRows:1,dontBreakRows:true,keepWithHeaderRows:1,widths:headers.map(()=>"*"),body},layout:"lightHorizontalLines",margin:[0,4,0,8]};
+}
+async function s1PdfBuildReport(field,record,context) {
+  if(!window.pdfMake)throw new Error("PDF library did not load. Refresh and try again.");
+  const ref=s1AuditorReportReference(field,context.generatedAt),body=[];
+  const h=t=>body.push({text:t,style:"section",keepWithNext:true});
+  const p=(t,style)=>body.push({text:String(t??""),style:style||"body",margin:[0,1,0,5]});
+  const t=(heads,rows,size)=>body.push(s1PdfTable(heads,rows,size));
+  let logo=null;try{logo=s1PdfImageData(await s1AuditorLoadLogoPng());}catch(e){console.warn("Report logo unavailable",e);}
+  if(logo)body.push({image:logo,width:150,alignment:"center",margin:[0,0,0,5]});
+  else body.push({text:"SAGE HARVEST AGRO",style:"brand",alignment:"center"});
+  body.push({text:"SEED PRODUCTION INTELLIGENCE",style:"brand",alignment:"center"});
+  body.push({text:"dMRV – Satellite-Based Evidence for Single Drainage Event Screening",style:"subtitle",alignment:"center",margin:[0,0,0,10]});
+  body.push({text:"FIELD AUDIT EVIDENCE REPORT · "+field.fieldNo,style:"title"});
+  p("dMRV CONCEPT & FRAMEWORK ORIGINATOR: RAJA VADLAMANI","brand");
+  p("Intellectual property attribution: Original dMRV concept, framework, analytical methodology and report architecture attributed to Raja Vadlamani. See the Intellectual Property and Attribution Notice at the end of this report.");
+  p("Report reference: "+ref,"brand");
+  p("Generated: "+s1AuditorDate(context.generatedAt));
+  p("Observation-data SHA-256: "+context.observationHash);
+  const events=s1BackscatterSingleDrainageEvents(field.observations||[]);
+  const confidence=events.some(e=>String(e.signalBasis||"").includes("Open-water"))?"Moderate screening signal":events.length?"Low screening signal":"No candidate event flagged";
+  const flags=[];
+  if(!(field.observations||[]).length)flags.push("No saved acquisition observations");
+  if(!Array.isArray(record?.boundaryPoints)||record.boundaryPoints.length<3)flags.push("No complete saved GPS polygon");
+  if((field.observations||[]).some((r,i,a)=>i>0&&(Date.parse(r.date+"T00:00:00Z")-Date.parse(a[i-1].date+"T00:00:00Z"))/86400000>18))flags.push("Acquisition gap exceeds 18 days");
+  h("1. Executive summary and field identification");
+  p("Finding: "+(events.length?events.length+" candidate single drainage transition(s) identified":"No candidate single drainage transition identified"),"finding");
+  p("Screening confidence: "+confidence);
+  p("Location verification: Not independently performed in this release. Stored field location attributes are reproduced for review only.");
+  p("Data-quality flags: "+(flags.length?flags.join("; "):"No Release 1 screening flags identified; this is not a certification of evidence quality."));
+  p("Candidate transition timing is bounded by the preceding and following actual acquisition dates. The red 10-day chart highlight remains a display estimate only.");
+  const c=field.center||{};
+  t(["Field","Value"],[
+    ["Field number",field.fieldNo],["Crop",record?.crop||"Paddy/Rice"],["Farmer / grower",record?.name||record?.farmerName||"Not available"],
+    ["Village",record?.village||"Not available"],["District",record?.district||"Not available"],["State",record?.state||"Not available"],
+    ["Stored GPS",String(record?.latitude??record?.gpsLat??record?.lat??"Not available")+", "+String(record?.longitude??record?.gpsLon??record?.lon??"Not available")],
+    ["Observation centre",String(c.latitude??"Not available")+", "+String(c.longitude??"Not available")],
+    ["Centre derivation",c.method||"Not available"],["Buffer radius",field.bufferM+" m"],
+    ["Extraction period",context.from+" to "+context.to],["Relative orbit",context.relativeOrbit||"All saved orbits"],
+    ["Pass direction",context.orbitDirection==="AUTO"?"All saved directions":context.orbitDirection]
+  ]);
+  h("2. Geospatial field identification and observation footprint");
+  const map=await s1AuditorBuildGeospatialMap(record,field);
+  if(map.image)body.push({image:s1PdfImageData(map.image),fit:[760,430],alignment:"center",margin:[0,3,0,5]});
+  else p("No geospatial map could be rendered because no usable field or observation coordinates were available.");
+  p("Map overlay: existing Esri World Imagery basemap retained. Gold boundary, orange review trace and red dashed Sentinel-1 buffer distinguish registered field geometry from the circular sampling footprint.");
+  t(["Geospatial evidence","Recorded value"],map.summary||[]);
+  p("Geometry and area are approximate calculations from stored GPS coordinates, not a cadastral survey. Buffer relationship is a geometric screening check, not measured satellite-pixel overlap.");
+  h("3. Satellite observation graphs");
+  const svg=s1AuditorBuildChartSvg(field);
+  if(svg){const png=await s1AuditorSvgToPng(svg);body.push({image:s1PdfImageData(png),fit:[760,430],alignment:"center",margin:[0,2,0,4]});}
+  else p("No graph can be plotted because no valid acquisition observations were returned.");
+  p("VV, VH and VV−VH are plotted at actual acquisition dates. Gaps are not interpolated. Red shading is the candidate 10-calendar-day display estimate.");
+  h("4. Interpretation and screening findings");
+  p(s1AuditorInterpretation(field));
+  if(events.length)t(["Event","Previous acquisition","Following acquisition","Signal basis","Confidence","10-day display estimate","Gap (days)"],events.map((e,i)=>["Event "+(i+1),e.before.date,e.after.date,e.signalBasis,e.confidence,e.start+" to "+e.end,e.gapDays.toFixed(0)]),6.2);
+  if(events.length)p("The evidence interval is bracketed by the previous and following actual acquisitions. The 10-day window is a display convention, not evidence of continuous conditions for ten days.");
+  const dry=s1BackscatterDryIntervals(field.observations||[]);
+  if(dry.length)t(["Interval","First acquisition","Last acquisition","Acquisition count"],dry.map((r,i)=>["Period "+(i+1),r[0].date,r[r.length-1].date,r.length]));
+  h("5. Complete extracted observation records");
+  p("These are field-level median backscatter statistics, not original full-resolution Sentinel-1 GRD raster pixels.");
+  const obs=(field.rawRows||[]).map(r=>[r.acquisition_id,r.acquired_at,r.relative_orbit,r.orbit_direction,r.vv_db,r.vh_db,r.vv_minus_vh_db,r.pixel_count,Array.isArray(r.source_metadata?.product_names)?r.source_metadata.product_names.join(" | "):(r.source_metadata?.product_name||"Not retained in this observation")]);
+  if(obs.length)t(["Acquisition ID","Acquired at (UTC)","Orbit","Pass","VV dB","VH dB","VV−VH dB","Valid pixels","Catalogue product"],obs,5.7);
+  else p("No extracted observation rows are available for this field.");
+  h("6. Reference bands and classification rule");
+  t(["Reference label","VV range (dB)","VH range (dB)"],s1BackscatterReferenceBands().map(b=>[b.label,b.vv[0]+" to "+b.vv[1],b.vh[0]+" to "+b.vh[1]]));
+  p("A reference match is assigned only when both VV and VH fall within the same paired band. Overlapping or unmatched observations are not forced into a class.");
+  h("7. Field activity annotations");
+  const annotations=(context.annotations||[]).filter(a=>String(a.field_record_id)===String(field.fieldId));
+  if(annotations.length)t(["Event type","Event date","Notes","Created at"],annotations.map(a=>[a.event_type,a.event_date,a.notes||"",a.created_at||""]));
+  else p("No user-entered planting, drainage or harvest annotations were found in this period.");
+  p("These annotations are user-entered records. They are not satellite-detected events.");
+  h("8. Processing and evidence provenance");
+  t(["Parameter","Value"],[
+    ["Report reference",ref],["Satellite source","Copernicus Sentinel-1 GRD, IW, dual-polarisation VV/VH"],
+    ["Processing chain","Gamma0 terrain-corrected; orthorectified using Copernicus DEM 30 m"],
+    ["Field statistic","Median of valid pixels within configured circular buffer"],
+    ["Processing version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-DB-1.0"],["Observation-data SHA-256",context.observationHash],
+    ["Database source","public.s1_backscatter_observations (company-scoped authenticated query)"],
+    ["Buffer radius",field.bufferM+" m"],["Acquisition date range",context.from+" to "+context.to],
+    ["Export timestamp",s1AuditorDate(context.generatedAt)]
+  ]);
+  h("9. Limitations and auditor notes");
+  [
+    "This report contains extracted field-level summary observations. It does not embed or replace original Sentinel-1 GRD scenes or per-pixel raster measurements.",
+    "The circular buffer around the stored reference centre may include adjacent land.",
+    "Reference bands are indicative and have not been locally calibrated for this field, crop stage, soil type or incidence geometry.",
+    "Backscatter changes can be influenced by phenology, surface roughness, incidence geometry, mixed pixels and water conditions; a radar signature is not direct proof of a farmer's drainage operation.",
+    "No daily values are interpolated. Drainage events shorter than the actual acquisition gap may be missed or only partially bounded.",
+    "A missing signature is not proof of wetness or dryness. Raw observations are reported independently of signature detection.",
+    "User-entered activity annotations are separate from satellite screening findings."
+  ].forEach(x=>p("• "+x));
+  h("10. Data completeness and evidence quality review");
+  p("This is a completeness checklist, not an accuracy score or certification.");
+  const quality=s1AuditorEvidenceQuality(field,map);t(quality[0],quality.slice(1),6.8);
+  body.push({text:"11. Independent auditor verification and review record",style:"section",pageBreak:"before"});
+  p("To be completed by the reviewing auditor. This page is not completed or approved by Sage Harvest Agro.");
+  t(["Verification item","Auditor entry"],[
+    ["Auditor / organisation","____________________________________________"],["Auditor designation","____________________________________________"],
+    ["Review date","____________________________________________"],["Field visit date","____________________________________________"],
+    ["Field / farmer identity checked","☐ Yes  ☐ No  ☐ Not checked"],["GPS boundary / coordinates checked","☐ Yes  ☐ No  ☐ Not checked"],
+    ["Ground records reviewed","☐ Water-management log  ☐ Field register  ☐ Geotagged photos  ☐ Farmer statement"],
+    ["Satellite evidence reviewed","☐ Acquisition dates  ☐ VV/VH graphs  ☐ Candidate transition  ☐ Extraction footprint"],
+    ["Material discrepancy identified","☐ No  ☐ Yes"],["Auditor assessment","☐ Consistent  ☐ Partially consistent  ☐ Not supported  ☐ Unable to conclude"],
+    ["Evidence / document references","____________________________________________\n____________________________________________"],
+    ["Auditor observations and limitations","____________________________________________\n____________________________________________\n____________________________________________"],
+    ["Follow-up / action owner","____________________________________________"],["Auditor signature / date","____________________________________________"]
+  ]);
+  p("Independence statement: Auditor assessment, satellite screening outputs and field-team annotations are separate evidence categories.");
+  h("12. Intellectual property and attribution notice");
+  p("Originator attribution: Raja Vadlamani.","brand");
+  p("The dMRV concept, framework, analytical methodology and report architecture presented in this report are attributed to Raja Vadlamani. This attribution is not, by itself, a legal determination of ownership of every element incorporated in the report.");
+  p("The stated IP interest applies to original dMRV concept, framework, methodology and authored report structure to the extent rights subsist and are not subject to prior contractual or other rights.");
+  p("Reproduction, adaptation, distribution, publication or commercial use of original framework or authored materials requires prior written permission, except where permitted by law or applicable written licence.");
+  p("Sentinel-1 data, basemaps, libraries, platform services, trademarks and other third-party materials remain subject to their respective owners' terms, licences and attribution requirements.");
+  p("Rights arising under employment, consultancy, service, funding or collaboration agreements remain subject to those agreements and applicable law.");
+  p("For permissions or rights enquiries, contact the originator or relevant rights holder through an independently verified channel.");
+  p("End of field report.");
+  const def={
+    pageSize:"A4",pageOrientation:"landscape",pageMargins:[28,38,28,42],
+    info:{title:"Sage Harvest dMRV Sentinel-1 Field Audit Evidence Report",author:"Sage Harvest Agro"},
+    defaultStyle:{font:"Roboto",fontSize:8.2,color:"#202939",lineHeight:1.12},
+    styles:{brand:{fontSize:9,bold:true,color:"#1F5135",margin:[0,1,0,4]},subtitle:{fontSize:10,bold:true,color:"#344054"},title:{fontSize:16,bold:true,color:"#1F5135",margin:[0,4,0,5]},finding:{fontSize:11,bold:true,color:"#B45309",margin:[0,2,0,5]},section:{fontSize:11,bold:true,color:"#1F5135",margin:[0,10,0,5]}},
+    content:body,
+    footer:(page,pages)=>({columns:[{text:"Report ref: "+ref,margin:[28,0,0,0],fontSize:7,color:"#667085"},{text:"Page "+page+" of "+pages,alignment:"right",margin:[0,0,28,0],fontSize:7,color:"#667085"}],margin:[0,12,0,0]})
+  };
+  return await new Promise((resolve,reject)=>{try{window.pdfMake.createPdf(def).getBlob(blob=>blob?resolve(blob):reject(new Error("PDF renderer returned an empty file.")));}catch(error){reject(error);}});
+}
+async function s1PdfGenerateSelectedField() {
+  const button=document.getElementById("s1AuditorSinglePdf"),status=document.getElementById("s1AuditorStatus");
+  const setStatus=m=>{if(status)status.textContent=m;};
+  if(!window.pdfMake){setStatus("PDF library did not load. Refresh the page and try again.");return;}
+  if(!window.supabaseClient||!window.activeCompanyId){setStatus("An authenticated company session is required to generate the report.");return;}
+  const id=window.s1BackscatterState?.selectedIds?.[0],record=window.s1BackscatterFields().find(f=>String(f.id)===String(id));
+  if(!id||!record){setStatus("Select one eligible paddy/rice field first.");return;}
+  const from=document.getElementById("s1From")?.value||s1BackscatterState.from,to=document.getElementById("s1To")?.value||s1BackscatterState.to;
+  const bufferM=Number(document.getElementById("s1Buffer")?.value||s1BackscatterState.bufferM||50);
+  const orbitText=document.getElementById("s1Orbit")?.value||s1BackscatterState.relativeOrbit||"",direction=document.getElementById("s1Direction")?.value||s1BackscatterState.orbitDirection||"AUTO";
+  if(!from||!to||from>to){setStatus("Choose a valid acquisition date range.");return;}
+  if(button)button.disabled=true;
+  try{
+    setStatus("Retrieving saved Sentinel-1 observations for PDF report…");
+    let query=supabaseClient.from("s1_backscatter_observations")
+      .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method,source_metadata")
+      .eq("company_id",activeCompanyId).eq("field_record_id",id).gte("acquired_at",from+"T00:00:00.000Z").lte("acquired_at",to+"T23:59:59.999Z").eq("buffer_m",bufferM).order("acquired_at",{ascending:true});
+    if(orbitText)query=query.eq("relative_orbit",Number(orbitText));
+    if(direction!=="AUTO")query=query.eq("orbit_direction",direction);
+    const {data,error}=await query;if(error)throw new Error("Could not retrieve observations: "+error.message);
+    const {data:anns,error:annError}=await supabaseClient.from("s1_backscatter_annotations").select("field_record_id,field_no,event_type,event_date,notes,created_at").eq("company_id",activeCompanyId).eq("field_record_id",id).gte("event_date",from).lte("event_date",to).order("event_date",{ascending:true});
+    if(annError)throw new Error("Could not retrieve annotations: "+annError.message);
+    const rawRows=data||[],observations=rawRows.map(r=>({acquisitionId:r.acquisition_id,date:String(r.acquired_at).slice(0,10),acquiredAt:r.acquired_at,relativeOrbit:Number(r.relative_orbit),orbitDirection:r.orbit_direction,vvDb:Number(r.vv_db),vhDb:Number(r.vh_db),vvMinusVhDb:Number(r.vv_minus_vh_db),pixelCount:Number(r.pixel_count)}));
+    const meta=rawRows[0]||{},field={fieldId:String(record.id),fieldNo:record.fieldNo,bufferM,center:{latitude:meta.center_lat==null?null:Number(meta.center_lat),longitude:meta.center_lon==null?null:Number(meta.center_lon),method:meta.center_method||"No saved observation centre"},observations,rawRows};
+    const context={from,to,bufferM,relativeOrbit:orbitText,orbitDirection:direction,annotations:anns||[],generatedAt:new Date().toISOString()};
+    context.observationHash=await s1PdfObservationHash(field);
+    setStatus("Rendering PDF report, base map and observation graphs…");
+    const blob=await s1PdfBuildReport(field,record,context);
+    const pdfHash=window.crypto?.subtle?Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await blob.arrayBuffer())),b=>b.toString(16).padStart(2,"0")).join(""):"Not available";
+    s1BackscatterDownload("SageHarvest_dMRV_Sentinel1_"+s1AuditorFieldLabel(record)+"_"+from+"_to_"+to+".pdf",blob);
+    setStatus("PDF generated. Observation-data SHA-256: "+context.observationHash+" · Final PDF SHA-256: "+pdfHash+". The final PDF hash is calculated after file creation and is shown here for independent verification.");
+  }catch(error){setStatus("PDF report generation failed: "+(error?.message||"Unknown error"));}
+  finally{if(button)button.disabled=false;}
+}
+document.addEventListener("click",event=>{if(event.target?.closest?.("#s1AuditorSinglePdf"))s1PdfGenerateSelectedField();});
