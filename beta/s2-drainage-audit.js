@@ -36,7 +36,7 @@
         rows + '</tbody></table></div></section>';
     }).join("");
     target.innerHTML = '<section class="satellite-result-summary"><div class="satellite-result-title"><div><p class="eyebrow">SENTINEL-2 · OPTICAL OBSERVATIONS</p><h3>Vegetation-index statistics</h3><p>Provider: ' +
-      escapeHtml(result.provider || "not supplied") + ' · ' + escapeHtml(result.measuredAt || "measurement time not supplied") +
+      escapeHtml(result.provider || "not supplied") + ' · ' + escapeHtml(result.measuredAt || "provider measurement time not supplied") + (result.providerResponseTimestamp ? " · Worker response: " + escapeHtml(result.providerResponseTimestamp) : "") +
       '</p></div><span class="status-chip ok">Indices parsed</span></div><p class="satellite-readonly-note">Read-only provider statistics for the complete imported KML polygon. Not a crop-health diagnosis.</p>' +
       '<div class="satellite-summary-metrics"><div><small>Intervals returned</small><b>' + result.intervalCount +
       '</b></div><div><small>Indices found</small><b>' + result.indicesAvailable.length + ' / 5</b></div><div><small>Geometry pixels</small><b>' +
