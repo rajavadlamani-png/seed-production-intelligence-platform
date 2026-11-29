@@ -1,11 +1,11 @@
 # SDE Copernicus Edge Functions — deployment snapshot
 
-This directory records the SDE Edge Function source retrieved from the dedicated SDE Supabase project on 2026-11-29. During repository review, the Sentinel-1 snapshot received two source-control corrections: a duplicate top-level constant was removed, and the final run update no longer rewrites immutable worker_versions metadata. Provider attribution was also corrected to describe the direct Sentinel Hub call. These repository corrections have not been deployed to Supabase; the table below records the original deployed versions and hashes. The files do not deploy anything by themselves.
+This directory records the SDE Edge Function source retrieved from the dedicated SDE Supabase project on 2026-11-29. During review, both extraction functions were corrected to type-check, preserve immutable run metadata, attribute the direct Copernicus provider accurately, and send only the documented input/aggregation/calculation payload to Sentinel Hub. The audit interface now displays Sentinel-2 aggregation dates and numeric index values. The corrected functions were deployed to the dedicated SDE Supabase project on 2026-11-29.
 
 | Function | Supabase version | Status at capture | verify_jwt | Deployment source SHA-256 |
 |---|---:|---|---|---|
-| `sde-sentinel1-extract` | 9 | ACTIVE | true | `aede2a8f4a1bce3501ef5bfea0311c66f4800bf61ec9e10a35b0a0bc1bbf6a9d` |
-| `sde-sentinel2-extract` | 7 | ACTIVE | true | `c670b78dac678b6ad9bcee217c1f6e6d52d0b2bf6660df427d101e18889eadb5` |
+| `sde-sentinel1-extract` | 10 | ACTIVE | true | `4071fa256849dbec344ad9d89652e833b3ffee4c755307b78deb36b6a1a65154` |
+| `sde-sentinel2-extract` | 8 | ACTIVE | true | `b6aad711926888099558dc78417e154b1e1c9c3eca33cea508355b17707831c2` |
 
 ## Credentials
 
@@ -15,5 +15,5 @@ The functions read `COPERNICUS_CLIENT_ID` and `COPERNICUS_CLIENT_SECRET` from Su
 
 - Dedicated SDE Supabase project only.
 - No changes to Beta or Production.
-- No database migrations, secrets, or deployments are performed by this source sync.
-- This snapshot does not assert that a live Sentinel-1/Sentinel-2 extraction test has passed. Runtime verification remains separate.
+- No Beta or Production function, database, secret, or deployment was changed.
+- SDE extraction runtime still requires a live authenticated run from the Audit interface; CI and deployment status alone do not prove provider observations were returned.
