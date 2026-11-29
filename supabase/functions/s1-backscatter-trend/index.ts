@@ -398,7 +398,9 @@ async function processField(admin: any, field: any, from: string, to: string,
       vvDb: row.vv_db,
       vhDb: row.vh_db,
       vvMinusVhDb: row.vv_minus_vh_db,
-      pixelCount: row.pixel_count
+      pixelCount: row.pixel_count,
+      geometryPixelCount: row.source_metadata.geometry_pixel_count,
+      validCoveragePct: row.source_metadata.valid_coverage_pct
     }))
   };
 }
