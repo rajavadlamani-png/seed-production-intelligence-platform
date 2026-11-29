@@ -73,6 +73,15 @@ async function s1PdfBuildReport(field,record,context) {
   if(svg){const png=await s1AuditorSvgToPng(svg);body.push({image:s1PdfImageData(png),fit:[760,430],alignment:"center",margin:[0,2,0,4]});}
   else p("No graph can be plotted because no valid acquisition observations were returned.");
   p("VV, VH and VV−VH are plotted at actual acquisition dates. Gaps are not interpolated. Red shading is the candidate 10-calendar-day display estimate.");
+  h("3A. Sentinel-2 complementary optical evidence");
+  const s2=context.sentinel2;
+  if(s2?.observations?.length){
+    p("Sentinel-2 contextual evidence retrieved from the Seed Intelligence EO Worker. The Worker request uses the field bounding box; these values are contextual and are not represented as exact imported-KML-polygon statistics.");
+    t(["Acquisition date","NDVI","NDMI","NDRE","EVI","SAVI","Cloud cover (%)","Valid pixels"],s2.observations.map(o=>[o.date,o.ndvi,o.ndmi,o.ndre,o.evi,o.savi,o.cloudCoverPct??"Not supplied",o.validPixelCount??"Not supplied"]),6.2);
+    t(["Sentinel-2 provenance","Value"],[["Worker",s2.worker||"seed-intelligence-eo"],["Worker version",s2.version||"Not supplied"],["Spatial scope","Bounding-box contextual evidence; not exact KML polygon statistics"],["Requested range",s2.from+" to "+s2.to],["Observation count",s2.observations.length],["Cloud filtering",s2.cloudFiltering||"Worker-reported filtering; details not supplied"]]);
+  } else {
+    p(s2?.error ? "Sentinel-2 evidence was requested but could not be included: "+s2.error : "Sentinel-2 evidence was not requested or was unavailable for this report. Sentinel-1 findings remain independently reportable.");
+  }
   h("4. Interpretation and screening findings");
   p(s1AuditorInterpretation(field));
   if(events.length)t(["Event","Previous acquisition","Following acquisition","Signal basis","Confidence","10-day display estimate","Gap (days)"],events.map((e,i)=>["Event "+(i+1),e.before.date,e.after.date,e.signalBasis,e.confidence,e.start+" to "+e.end,e.gapDays.toFixed(0)]),6.2);
