@@ -18,7 +18,7 @@
   }
   function buildTrendChartSvg(result) {
     const rows=(result?.observations||[]).slice().sort((a,b)=>String(a.intervalFrom||a.date).localeCompare(String(b.intervalFrom||b.date)));
-    const W=1000,H=520,pw=470,ph=190,gx=28,gy=24;
+    const W=1000,H=630,pw=470,ph=190,gx=28,gy=24;
     const colors={ndvi:"#15803d",ndmi:"#0f766e",ndre:"#7c3aed",evi:"#2563eb",savi:"#b45309"};
     const charts=INDEX_KEYS.map((key,index)=>{
       const col=index%2,row=Math.floor(index/2),x0=22+col*(pw+gx),y0=12+row*(ph+gy);
@@ -38,7 +38,7 @@
       const dates=values.map((v,i)=>'<text x="'+xp(i).toFixed(1)+'" y="'+(bottom+18)+'" text-anchor="middle" font-size="9" fill="#475569">'+v.date.slice(5)+'</text>').join("");
       return '<g><rect x="'+x0+'" y="'+y0+'" width="'+pw+'" height="'+ph+'" rx="10" fill="#ffffff" stroke="#dce5df"/><text x="'+(x0+12)+'" y="'+(y0+22)+'" font-size="14" font-weight="700" fill="#20352b">'+INDEX_LABELS[key]+' · mean / median</text>'+grid+lines+medians+dots+dates+'</g>';
     }).join("");
-    return '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="520" viewBox="0 0 1000 520">'+charts+'</svg>';
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="520" viewBox="0 0 1000 630">'+charts+'</svg>';
   }
   window.s2DrainageAuditBuildChartSvg=buildTrendChartSvg;
   function renderObservations(result) {
@@ -46,7 +46,7 @@
     if (!target) return;
     const fmt = value => value == null ? "—" : Number(value).toFixed(4);
     const ordered = (result.observations || []).slice().sort((a,b) => String(a.intervalFrom || a.date).localeCompare(String(b.intervalFrom || b.date)));
-    const chartW = 1000, chartH = 520, panelW = 470, panelH = 190, gapX = 28, gapY = 24;
+    const chartW = 1000, chartH = 630, panelW = 470, panelH = 190, gapX = 28, gapY = 24;
     const chartColors = { ndvi:"#15803d", ndmi:"#0f766e", ndre:"#7c3aed", evi:"#2563eb", savi:"#b45309" };
     const charts = INDEX_KEYS.map((key, index) => {
       const col = index % 2, row = Math.floor(index / 2);
