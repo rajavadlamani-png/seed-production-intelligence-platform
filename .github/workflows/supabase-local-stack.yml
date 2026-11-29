@@ -35,6 +35,7 @@ jobs:
         run: deno check supabase/functions/s1-backscatter-trend/index.ts
 
       - name: Set up Supabase CLI
+        id: supabase_cli
         uses: supabase/setup-cli@v3
         with:
           version: latest
@@ -94,5 +95,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/operational_transition_smoke.sql
 
       - name: Stop local stack
-        if: always()
+        if: always() && steps.supabase_cli.outcome == 'success'
         run: supabase stop
