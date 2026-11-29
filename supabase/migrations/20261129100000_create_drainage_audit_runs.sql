@@ -33,7 +33,7 @@ comment on table public.drainage_audit_runs is
 comment on column public.drainage_audit_runs.requested_at is
   'Platform timestamp when this audit run was requested; distinct from satellite acquisition/measurement timestamps.';
 comment on column public.drainage_audit_runs.evidence_sha256 is
-  'SHA-256 of the canonicalized evidence payload stored in this row.';
+  'SHA-256 of the serialized evidence payload stored in this row.';
 
 create index if not exists drainage_audit_runs_company_field_date_idx
   on public.drainage_audit_runs (company_id, field_record_id, date_from, date_to, created_at desc);
