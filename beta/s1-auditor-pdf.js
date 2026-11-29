@@ -55,9 +55,8 @@ async function s1PdfBuildReport(field,record,context) {
   p("Candidate transition timing is bounded by the preceding and following actual acquisition dates. The red 10-day chart highlight remains a display estimate only.");
   const c=field.center||{};
   t(["Field","Value"],[
-    ["Beta field record reference",field.fieldNo],["Registered KML field code",field.boundary?.fieldCode||"Not available"],["KML source file",field.boundary?.sourceReference||"Not available"],["Crop",record?.crop||"Paddy/Rice"],
-    ["Stored GPS",String(record?.latitude??record?.gpsLat??record?.lat??"Not available")+", "+String(record?.longitude??record?.gpsLon??record?.lon??"Not available")],
-    ["Observation centre",String(c.latitude??"Not available")+", "+String(c.longitude??"Not available")],
+    ["Beta field record reference",field.fieldNo],["Registered KML field code",field.boundary?.fieldCode||"Not available"],["KML source file",field.boundary?.sourceReference||"Not available"],["Crop (Beta record)",record?.crop||"Not available"],
+    ["KML point-on-surface",String(c.latitude??"Not available")+", "+String(c.longitude??"Not available")],
     ["Reference-point method",c.method||"Not available"],["Extraction footprint","Complete imported KML polygon"],
     ["Extraction period",context.from+" to "+context.to],["Relative orbit",context.relativeOrbit||"All saved orbits"],
     ["Pass direction",context.orbitDirection==="AUTO"?"All saved directions":context.orbitDirection]
