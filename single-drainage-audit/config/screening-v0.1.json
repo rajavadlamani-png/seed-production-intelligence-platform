@@ -1,0 +1,95 @@
+{
+  "config_id": "sde-screening",
+  "config_version": "0.1.0-draft",
+  "status": "ENGINEERING_DRAFT_NOT_PREREGISTERED",
+  "methodology_reference": {
+    "program": "Verra Verified Carbon Standard",
+    "methodology_id": "VM0051",
+    "methodology_version": "1.1",
+    "title": "Improved Management in Rice Production Systems",
+    "status_as_checked": "Active",
+    "active_since": "2026-07-14",
+    "project_applicability": "NOT_ASSESSED",
+    "vvb_acceptance": "NOT_ASSESSED"
+  },
+  "screening_window_days": {
+    "minimum": 7,
+    "maximum": 14,
+    "basis": "Internal pilot screening choice only; not a Verra-prescribed threshold"
+  },
+  "target_condition": {
+    "name": "non_inundated_surface_signature",
+    "meaning": "Satellite-derived signature compatible with reduced detectable surface water",
+    "does_not_establish": ["subsurface soil dryness", "soil below saturation", "water-table depth", "farmer drainage action", "methodology compliance"]
+  },
+  "sentinel1": {
+    "permitted_mode": "IW_GRD",
+    "polarizations": ["VV", "VH"],
+    "combine_relative_orbits": false,
+    "combine_pass_directions": false,
+    "cross_orbit_normalization": "NOT_IMPLEMENTED",
+    "require_actual_sensing_timestamp": true,
+    "retain_product_identity": true,
+    "retain_incidence_angle_when_available": true,
+    "retain_valid_pixel_count_and_distribution": true,
+    "effective_resolution_reference_m": [20, 22],
+    "pixel_spacing_reference_m": [10, 10],
+    "resolution_note": "Reference values for Sentinel-1 IW GRD high-resolution products; actual product metadata must be retained"
+  },
+  "sentinel2": {
+    "collection": "sentinel-2-l2a",
+    "indices_to_evaluate": ["NDVI", "NDMI", "NDRE", "EVI", "SAVI", "NDWI", "MNDWI"],
+    "field_level_cloud_shadow_mask_required": true,
+    "scene_cloud_filter_is_not_field_mask": true,
+    "water_index_thresholds": null,
+    "threshold_status": "REQUIRES_LOCAL_CALIBRATION"
+  },
+  "rainfall": {
+    "primary_candidate": "CHIRPS v3",
+    "secondary_candidate": "GPM IMERG Final",
+    "status": "SOURCE_CANDIDATE_ONLY",
+    "daily_threshold_mm": null,
+    "field_gauge_equivalence": false,
+    "license_review": "CHIRPS v3 documentation states CC BY 4.0; verify citation and version at ingestion"
+  },
+  "classification": {
+    "observation_model": "CALIBRATED_STATE_PROBABILITIES_REQUIRED",
+    "minimum_state_probability": null,
+    "minimum_top_two_probability_margin": null,
+    "borderline_tolerance": null,
+    "fixed_legacy_backscatter_bands_enabled": false,
+    "unvalidated_directional_hypothesis_enabled": false,
+    "grade_cap": "Possible",
+    "higher_grades_require": "Independent reference validation and project-specific VVB/methodology mapping"
+  },
+  "sequence": {
+    "require_preceding_wet_compatible_observation": true,
+    "require_one_or_more_dry_compatible_observations": true,
+    "require_following_wet_or_explicit_crop_cycle_end": true,
+    "allow_unclassified_transition_as_dry": false,
+    "allow_vegetation_only_as_dry": false,
+    "interpolate_daily_observations": false,
+    "single_dry_observation_proves_continuity": false
+  },
+  "geometry": {
+    "preserve_original_kml": true,
+    "sha256_original_file_required": true,
+    "complete_polygon_primary": true,
+    "inward_buffer_sensitivity": true,
+    "valid_pixel_minimum": null,
+    "valid_pixel_percentage_minimum": null,
+    "coverage_threshold_status": "REQUIRES_VALIDATION"
+  },
+  "location": {
+    "required_statuses": ["MATCH", "DISTRICT_MISMATCH", "STATE_MISMATCH", "UNABLE_TO_VERIFY"],
+    "mismatch_blocks_evidence_suitability": true,
+    "synthetic_watermark": "DEMO - NOT FOR AUDIT USE"
+  },
+  "provenance": {
+    "canonical_config_sha256_required": true,
+    "raw_provider_payload_sha256_required": true,
+    "source_code_version_required": true,
+    "actual_acquisition_metadata_required": true,
+    "immutable_run_snapshots": true
+  }
+}
