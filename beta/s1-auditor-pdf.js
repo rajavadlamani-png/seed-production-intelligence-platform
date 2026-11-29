@@ -184,4 +184,69 @@ async function s1PdfGenerateSelectedField() {
   }catch(error){setStatus("PDF report generation failed: "+(error?.message||"Unknown error"));}
   finally{if(button)button.disabled=false;}
 }
-document.addEventListener("click",event=>{if(event.target?.closest?.("#s1AuditorSinglePdf"))s1PdfGenerateSelectedField();});
+document.addEventListener("click",event=>{
+  if(event.target?.closest?.("#s1AuditorSinglePdf"))s1PdfGenerateSelectedField();
+  if(event.target?.closest?.("#s1AuditorPdfs"))s1PdfGenerateAllFields();
+});
+
+async function s1PdfGenerateAllFields() {
+  const button=document.getElementById("s1AuditorPdfs"),status=document.getElementById("s1AuditorStatus");
+  const setStatus=m=>{if(status)status.textContent=m;};
+  if(!window.pdfMake||!window.JSZip){setStatus("PDF or ZIP library did not load. Refresh the page and try again.");return;}
+  if(typeof supabaseClient==="undefined"||!activeCompanyId){setStatus("An authenticated company session is required to generate reports.");return;}
+  const fields=s1BackscatterFields();
+  if(!fields.length){setStatus("No eligible mapped paddy/rice fields are available.");return;}
+  const from=document.getElementById("s1From")?.value||s1BackscatterState.from,to=document.getElementById("s1To")?.value||s1BackscatterState.to;
+  const bufferM=Number(document.getElementById("s1Buffer")?.value||s1BackscatterState.bufferM||50);
+  const orbitText=document.getElementById("s1Orbit")?.value||s1BackscatterState.relativeOrbit||"",direction=document.getElementById("s1Direction")?.value||s1BackscatterState.orbitDirection||"AUTO";
+  if(!from||!to||from>to){setStatus("Choose a valid acquisition date range.");return;}
+  if(button)button.disabled=true;
+  try{
+    const ids=fields.map(f=>String(f.id)),allRows=[],annotations=[];
+    setStatus("Retrieving saved observations for "+fields.length+" field reports…");
+    for(let i=0;i<ids.length;i+=40){
+      const batch=ids.slice(i,i+40);let offset=0;
+      while(true){
+        let q=supabaseClient.from("s1_backscatter_observations")
+          .select("field_record_id,field_no,acquisition_id,acquired_at,relative_orbit,orbit_direction,vv_db,vh_db,vv_minus_vh_db,pixel_count,buffer_m,center_lat,center_lon,center_method,source_metadata")
+          .eq("company_id",activeCompanyId).in("field_record_id",batch)
+          .gte("acquired_at",from+"T00:00:00.000Z").lte("acquired_at",to+"T23:59:59.999Z")
+          .eq("buffer_m",bufferM).order("acquired_at",{ascending:true}).range(offset,offset+999);
+        if(orbitText)q=q.eq("relative_orbit",Number(orbitText));
+        if(direction!=="AUTO")q=q.eq("orbit_direction",direction);
+        const {data,error}=await q;if(error)throw new Error("Could not retrieve observations: "+error.message);
+        const page=data||[];allRows.push(...page);if(page.length<1000)break;offset+=1000;
+      }
+      const {data:annRows,error:annError}=await supabaseClient.from("s1_backscatter_annotations")
+        .select("field_record_id,field_no,event_type,event_date,notes,created_at")
+        .eq("company_id",activeCompanyId).in("field_record_id",batch)
+        .gte("event_date",from).lte("event_date",to).order("event_date",{ascending:true});
+      if(annError)throw new Error("Could not retrieve field activity annotations: "+annError.message);
+      annotations.push(...(annRows||[]));
+    }
+    const grouped=new Map();
+    allRows.forEach(row=>{const key=String(row.field_record_id),list=grouped.get(key)||[];list.push(row);grouped.set(key,list);});
+    const zip=new window.JSZip();let complete=0;
+    for(const record of fields){
+      const rawRows=(grouped.get(String(record.id))||[]).slice().sort((a,b)=>String(a.acquired_at).localeCompare(String(b.acquired_at)));
+      const pairs=new Map();
+      rawRows.forEach(row=>{const key=row.relative_orbit+"|"+row.orbit_direction,list=pairs.get(key)||[];list.push(row);pairs.set(key,list);});
+      const selected=[...pairs.values()].sort((a,b)=>b.length-a.length)[0]||[];
+      const meta=selected[0]||rawRows[0]||{};
+      const observations=rawRows.map(r=>({acquisitionId:r.acquisition_id,date:String(r.acquired_at).slice(0,10),acquiredAt:r.acquired_at,relativeOrbit:Number(r.relative_orbit),orbitDirection:r.orbit_direction,vvDb:Number(r.vv_db),vhDb:Number(r.vh_db),vvMinusVhDb:Number(r.vv_minus_vh_db),pixelCount:Number(r.pixel_count)}));
+      const field={fieldId:String(record.id),fieldNo:record.fieldNo,bufferM,center:{latitude:meta.center_lat==null?null:Number(meta.center_lat),longitude:meta.center_lon==null?null:Number(meta.center_lon),method:meta.center_method||"No saved observation centre"},observations,rawRows};
+      const context={from,to,bufferM,relativeOrbit:orbitText,orbitDirection:direction,annotations:annotations.filter(a=>String(a.field_record_id)===String(record.id)),generatedAt:new Date().toISOString()};
+      context.observationHash=await s1PdfObservationHash(field);
+      setStatus("Building PDF "+(complete+1)+" of "+fields.length+" · "+record.fieldNo+"…");
+      const blob=await s1PdfBuildReport(field,record,context);
+      zip.file("Sentinel1_Auditor_Report_"+s1AuditorFieldLabel(record)+".pdf",blob);
+      complete++;
+    }
+    setStatus("Packaging "+complete+" PDF field reports…");
+    const archive=await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}});
+    s1BackscatterDownload("Sentinel1_Auditor_PDF_Reports_"+from+"_to_"+to+".zip",archive);
+    setStatus("Created "+complete+" separate PDF field reports. Each PDF contains its observation-data SHA-256. The final ZIP is not a substitute for retaining each PDF's own file hash.");
+  }catch(error){setStatus("Batch PDF report generation failed: "+(error?.message||"Unknown error"));}
+  finally{if(button)button.disabled=false;}
+}
+
