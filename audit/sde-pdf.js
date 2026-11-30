@@ -337,7 +337,7 @@
         metaLabel:{fontSize:7,bold:true,color:GREEN,fillColor:"#EEF2ED",margin:[3,2,3,2]},
         metaValue:{fontSize:8,bold:true,color:INK,fillColor:IVORY,margin:[3,2,3,2]}
       },
-      background:(pageSize)=>({canvas:[{type:"rect",x:0,y:0,w:pageSize.width,h:pageSize.height,color:IVORY}]}),
+      background:(currentPage,pageSize)=>({canvas:[{type:"rect",x:0,y:0,w:pageSize.width,h:pageSize.height,color:IVORY}]}),
       content:body,
       footer:(page,pages)=>({
         stack:[
