@@ -62,19 +62,21 @@
   function lineChartSvg(rows, keys, labels, title, events=[]) {
     const ordered=rows.slice().sort((a,b)=>a.date.localeCompare(b.date));
     if(!ordered.length)return null;
-    const W=1100,H=650,left=95,right=35,top=62,panelH=160,gap=30;
+    const W=1100,H=660,left=100,right=35,top=68,panelH=145,gap=52;
     const dates=ordered.map(r=>Date.parse(r.date+"T00:00:00Z")).filter(Number.isFinite);
     if(!dates.length)return null;
     const minT=Math.min(...dates),maxT=Math.max(...dates),span=Math.max(1,maxT-minT);
     const x=date=>left+(Date.parse(date+"T00:00:00Z")-minT)/span*(W-left-right);
     const colors=["#2563eb","#0f766e","#b45309"];
-    let body="<rect width='"+W+"' height='"+H+"' fill='#ffffff'/><text x='"+(W/2)+"' y='28' text-anchor='middle' font-family='Arial' font-size='18' font-weight='700' fill='#172033'>"+esc(title)+"</text>";
+    const tickCount=Math.min(6,ordered.length);
+    const tickIndexes=new Set(Array.from({length:tickCount},(_,i)=>Math.round(i*(ordered.length-1)/(tickCount-1||1))));
+    let body="<rect width='"+W+"' height='"+H+"' fill='#ffffff'/><text x='"+(W/2)+"' y='30' text-anchor='middle' font-family='Arial' font-size='18' font-weight='700' fill='#172033'>"+esc(title)+"</text>";
     keys.forEach((key,index)=>{
       const y0=top+index*(panelH+gap),vals=ordered.map(r=>Number(r[key])).filter(Number.isFinite);
       if(!vals.length)return;
       const lo=Math.min(...vals),hi=Math.max(...vals),pad=Math.max(.8,(hi-lo)*.15),low=lo-pad,high=hi+pad;
       const y=v=>y0+((high-v)/(high-low||1))*panelH;
-      body+="<text x='"+left+"' y='"+(y0-12)+"' font-family='Arial' font-size='15' font-weight='700' fill='"+colors[index]+"'>"+esc(labels[index])+"</text>";
+      body+="<text x='"+left+"' y='"+(y0-17)+"' font-family='Arial' font-size='16' font-weight='700' fill='"+colors[index]+"'>"+esc(labels[index])+"</text>";
       for(let t=0;t<5;t++){
         const value=high-(high-low)*t/4,py=y(value);
         body+="<line x1='"+left+"' y1='"+py+"' x2='"+(W-right)+"' y2='"+py+"' stroke='#d9dee7'/><text x='"+(left-12)+"' y='"+(py+4)+"' text-anchor='end' font-family='Arial' font-size='11' fill='#344054'>"+value.toFixed(1)+"</text>";
@@ -96,20 +98,24 @@
         body+="<circle cx='"+x(row.date).toFixed(1)+"' cy='"+y(value).toFixed(1)+"' r='4.5' fill='"+colors[index]+"'><title>"+esc(row.date+" · "+labels[index]+" "+value.toFixed(2))+"</title></circle>";
       });
       body+="<line x1='"+left+"' y1='"+(y0+panelH)+"' x2='"+(W-right)+"' y2='"+(y0+panelH)+"' stroke='#667085'/>";
-      ordered.forEach((row,i)=>{if(i===0||i===ordered.length-1||i%Math.ceil(ordered.length/7)===0)body+="<text x='"+x(row.date)+"' y='"+(y0+panelH+18)+"' text-anchor='middle' font-family='Arial' font-size='10' fill='#344054'>"+esc(row.date)+"</text>";});
-      if(events.length)body+="<text x='"+(W-right-4)+"' y='"+(y0+14)+"' text-anchor='end' font-family='Arial' font-size='10' font-weight='700' fill='#b91c1c'>Red shade: acquisition-bounded candidate transition interval</text>";
+      if(index===keys.length-1){
+        ordered.forEach((row,i)=>{
+          if(tickIndexes.has(i))body+="<text x='"+x(row.date)+"' y='"+(y0+panelH+23)+"' text-anchor='middle' font-family='Arial' font-size='11' fill='#344054'>"+esc(row.date)+"</text>";
+        });
+      }
+      if(events.length)body+="<text x='"+(W-right-4)+"' y='"+(y0+15)+"' text-anchor='end' font-family='Arial' font-size='10' font-weight='700' fill='#b91c1c'>Red shade: acquisition-bounded candidate transition interval</text>";
     });
     body+="<text x='"+(W/2)+"' y='"+(H-12)+"' text-anchor='middle' font-family='Arial' font-size='12' fill='#344054'>Actual acquisition dates only · no daily interpolation</text>";
     return "<svg xmlns='http://www.w3.org/2000/svg' width='"+W+"' height='"+H+"' viewBox='0 0 "+W+" "+H+"'>"+body+"</svg>";
   }
   function s2ChartSvg(rows) {
     const keys=["ndvi","ndmi","ndre","evi","savi"],names=["NDVI","NDMI","NDRE","EVI","SAVI"];
-    const W=900,H=keys.length*150+20,left=48,right=875;
+    const W=900,H=keys.length*102+20,left=55,right=875;
     const panels=keys.map((key,k)=>{
       const vals=rows.map(o=>({d:Date.parse(o.aggregation_start||""),mean:Number(o.indices?.[key]?.mean),median:Number(o.indices?.[key]?.median)})).filter(x=>Number.isFinite(x.d)&&(Number.isFinite(x.mean)||Number.isFinite(x.median)));
       if(!vals.length)return "";
-      const all=vals.flatMap(v=>[v.mean,v.median]).filter(Number.isFinite),lo=Math.min(...all),hi=Math.max(...all),mn=Math.min(...vals.map(v=>v.d)),mx=Math.max(...vals.map(v=>v.d)),top=25+k*150,bottom=top+105;
-      const x=v=>left+(v-mn)/(mx-mn||1)*(right-left),y=v=>bottom-(v-lo)/(hi-lo||1)*75;
+      const all=vals.flatMap(v=>[v.mean,v.median]).filter(Number.isFinite),lo=Math.min(...all),hi=Math.max(...all),mn=Math.min(...vals.map(v=>v.d)),mx=Math.max(...vals.map(v=>v.d)),top=15+k*102,bottom=top+68;
+      const x=v=>left+(v-mn)/(mx-mn||1)*(right-left),y=v=>bottom-(v-lo)/(hi-lo||1)*48;
       const path=field=>vals.filter(v=>Number.isFinite(v[field])).map((v,i)=>(i?"L":"M")+x(v.d).toFixed(1)+","+y(v[field]).toFixed(1)).join(" ");
       return "<text x='8' y='"+(top+12)+"' font-size='13' font-weight='700' fill='"+GREEN+"'>"+names[k]+" · mean / median</text><line x1='"+left+"' y1='"+bottom+"' x2='"+right+"' y2='"+bottom+"' stroke='#CBD5CE'/><path d='"+path("mean")+"' fill='none' stroke='#167C68' stroke-width='2.5'/><path d='"+path("median")+"' fill='none' stroke='#167C68' stroke-width='2' stroke-dasharray='5 4' opacity='.65'/>"+vals.map(v=>"<circle cx='"+x(v.d)+"' cy='"+y(v.mean)+"' r='3' fill='#167C68'/>").join("")+vals.map(v=>"<text x='"+x(v.d)+"' y='"+(bottom+17)+"' font-size='9' text-anchor='middle' fill='#52645A'>"+new Date(v.d).toISOString().slice(5,10)+"</text>").join("");
     }).join("");
@@ -155,12 +161,12 @@
     section("3. Satellite observation graphs");
     para("Sentinel-1 · VV, VH and VV−VH backscatter","subhead");
     const s1Svg=lineChartSvg(s1Rows,["vvDb","vhDb","vvMinusVhDb"],["VV (dB)","VH (dB)","VV − VH (dB)"],"Sentinel-1 field backscatter · "+field.field_code,events);
-    if(s1Svg)body.push({svg:s1Svg,fit:[760,330],alignment:"center",margin:[0,2,0,5]});else para("No Sentinel-1 acquisitions were saved in this run.");
+    if(s1Svg)body.push({svg:s1Svg,fit:[760,455],alignment:"center",margin:[0,2,0,5]});else para("No Sentinel-1 acquisitions were saved in this run.");
     para("VV, VH and VV−VH are plotted at actual acquisition dates. Red shading marks each candidate detection interval between the preceding water-related acquisition and the next acquisition outside both water-related bands. Gaps are not interpolated; line segments are broken when the gap exceeds 18 days.");
     section("3A. Sentinel-2 complementary optical evidence");
-    para("Sentinel-2 values are five-day aggregation composites (P5D). Interval start and end dates are not individual scene acquisition timestamps. Provider sampleCount, noDataCount and geometryPixelCount are retained as separate fields and are not assumed to reconcile arithmetically.");
+    body.push({text:"Sentinel-2 values are five-day aggregation composites (P5D). Interval start and end dates are not individual scene acquisition timestamps. Provider sampleCount, noDataCount and geometryPixelCount are retained as separate fields and are not assumed to reconcile arithmetically.",style:"body",margin:[0,1,0,5],keepWithNext:true});
     const s2Svg=s2ChartSvg(s2);
-    if(s2Svg)body.push({svg:s2Svg,fit:[760,520],alignment:"center",margin:[0,2,0,5]});else para("No Sentinel-2 composites were saved in this run.");
+    if(s2Svg)body.push({svg:s2Svg,fit:[760,440],alignment:"center",margin:[0,2,0,5]});else para("No Sentinel-2 composites were saved in this run.");
     const idx=["ndvi","ndmi","ndre","evi","savi"];
     addTable(["Observation interval (UTC)","NDVI mean","NDVI P50","NDMI mean","NDMI P50","NDRE mean","NDRE P50","EVI mean","EVI P50","SAVI mean","SAVI P50","Sample count","No-data count","Geometry pixels","Quality flags"],
       s2.map(o=>{const v=o.indices||{},pm=o.provider_metadata||{};return [dateOnly(o.aggregation_start)+" to "+dateOnly(o.aggregation_end),...idx.flatMap(k=>[fmt(v[k]?.mean),fmt(v[k]?.median)]),pm.sample_count??pm.sampleCount??"Not supplied",pm.no_data_count??pm.noDataCount??"Not supplied",pm.geometry_pixel_count??pm.geometryPixelCount??"Not supplied",(o.quality_flags||[]).join(", ")||"—"];}),5.2);
