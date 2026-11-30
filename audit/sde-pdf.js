@@ -1,6 +1,6 @@
 /* SDE Beta-style PDF report generator.
    Uses the Beta report's pdfMake document architecture and visual system, adapted to
-   immutable, run-scoped SDE evidence. SDE validation-only status is preserved. */
+   immutable, run-scoped SDE evidence. Beta-aligned candidate-event screening is shown as an indirect radar proxy, not field confirmation. */
 (() => {
   const GREEN = "#1F5135", PALE = "#EAF0EB", INK = "#202939", MUTED = "#667085";
   const esc = v => String(v ?? "—").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -233,7 +233,7 @@
       ["S2 unique intervals",new Set(s2.map(o=>String(o.aggregation_start)+"|"+String(o.aggregation_end))).size,"Check against saved row count"],
       ["Quality flags",observations.reduce((n,o)=>n+(o.quality_flags||[]).length,0),"Review flagged observations"],
       ["Largest S2 interval gap",gapDays.length?Math.max(...gapDays)+" days":"Not calculable","Inspect temporal continuity"],
-      ["Boundary geometry",boundary?.geometry_geojson?.type||"Not available","Registered geometry only"],["Scientific interpretation","NOT PERFORMED","VALIDATION ONLY"]
+      ["Boundary geometry",boundary?.geometry_geojson?.type||"Not available","Registered geometry only"],["Scientific interpretation","BETA-ALIGNED RADAR SCREENING ONLY","NOT FIELD CONFIRMATION"]
     ],7);
     body.push({text:"11. Independent auditor verification and review record",style:"section",pageBreak:"before"});
     para("To be completed by the reviewing auditor. This page is not completed or approved by Sage Harvest Agro.");
