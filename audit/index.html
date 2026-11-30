@@ -138,6 +138,7 @@
         <p id="audit-run-message" class="message" role="status">Run a field-level evidence extraction. Interpretations remain disabled until independent validation.</p>
         <div id="audit-field-summary" class="subnotice">Select a field to view its latest registered boundary and verification status.</div>
         <div id="audit-run-reports" class="audit-run-reports"></div>
+        <p class="muted small">Select <strong>Export PDF</strong> beside a saved audit run. The report opens for that run and the browser print dialog lets you save it as a PDF.</p>
         <div class="table-wrap">
           <table><thead><tr><th>Audit run</th><th>Acquisition date / interval</th><th>Sensor</th><th>Product / orbit</th><th>Observation</th><th>Coverage basis / quality</th></tr></thead>
           <tbody id="audit-observation-rows"><tr><td colspan="5" class="muted">No satellite observations loaded.</td></tr></tbody></table>
@@ -179,5 +180,6 @@
   </main>
   <footer>Satellite observations are screening evidence only. This application does not certify drainage, soil dryness, methodology compliance or carbon-credit eligibility.</footer>
   <script type="module" src="./app.js?v=sde-audit-20261130-v1"></script>
+  <script type="module" src="./pdf-export.js?v=sde-pdf-export-20261130-v1"></script>
 </body>
 </html>
