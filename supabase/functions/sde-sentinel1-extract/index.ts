@@ -6,42 +6,40 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("S
 const ADMIN_ID = "3ea28d32-2c4c-4a95-8918-d80c71b0234a";
 const CONFIG_ID = "9463103f-5b3d-4bd8-8cd7-ce437fe9e607";
 const TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token";
-const STATS_URL = "https://sh.dataspace.copernicus.eu/statistics/v1";
-async function copernicusToken(){
-  const id=Deno.env.get("COPERNICUS_CLIENT_ID")||"", secret=Deno.env.get("COPERNICUS_CLIENT_SECRET")||"";
-  if(!id||!secret) throw new Error("SDE Copernicus credentials are not configured.");
-  const form=new URLSearchParams({grant_type:"client_credentials",client_id:id,client_secret:secret});
-  const r=await fetch(TOKEN_URL,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:form.toString()});
-  const t=await r.text(); let v:any={}; try{v=t?JSON.parse(t):{};}catch{}
-  if(!r.ok||!v.access_token) throw new Error("Copernicus OAuth authentication failed (HTTP "+r.status+"). Check the SDE credentials and Sentinel Hub access.");
-  return v.access_token as string;
+const CONNECTOR_URL = "https://anvora-eo-connector.raja-vadlamani.workers.dev/api/sentinel1";
+async function requestStatistics(geometry:any,from:string,to:string){
+  const fromTime=new Date(from+"T00:00:00.000Z"),toTime=new Date(to+"T23:59:59.999Z");
+  const lat=(geometry.bbox[1]+geometry.bbox[3])/2;
+  const evalscript=`//VERSION=3
+function setup() {
+  return {
+    input: [{ bands: ["VV", "VH", "dataMask"] }],
+    output: [
+      { id: "backscatter", bands: 2, sampleType: "FLOAT32" },
+      { id: "dataMask", bands: 1 }
+    ]
+  };
 }
-async function callStatistics(payload:any):Promise<any>{
-  const token=await copernicusToken();
-  const r=await fetch(STATS_URL,{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json"},body:JSON.stringify(payload)});
-  const t=await r.text(); let data:any={}; try{data=t?JSON.parse(t):{};}catch{data={message:t.slice(0,1500)};}
-  if(!r.ok) throw new Error("Copernicus Statistical API HTTP "+r.status+": "+String(data.error||data.message||"request failed").slice(0,400));
-  return {status:"OK",provider:"copernicus-sentinel-hub",version:"SDE direct connector v1.0.0",measuredAt:new Date().toISOString(),satellite:payload.input.data[0].type,data};
+function evaluatePixel(samples) {
+  return { backscatter: [samples.VV, samples.VH], dataMask: [samples.dataMask] };
+}`;
+  const payload={
+    operation:"sentinel1-statistics",
+    input:{bounds:{bbox:geometry.bbox,geometry,properties:{crs:"http://www.opengis.net/def/crs/OGC/1.3/CRS84"}},
+      data:[{type:"sentinel-1-grd",dataFilter:{},processing:{orthorectify:true,backCoeff:"GAMMA0_TERRAIN"}}]},
+    aggregation:{timeRange:{from:fromTime.toISOString(),to:toTime.toISOString()},aggregationInterval:{of:"P1D"},evalscript,
+      resx:10/(111320*Math.max(.01,Math.cos(lat*Math.PI/180))),resy:10/110574},
+    calculations:{default:{statistics:{default:{percentiles:{k:[10,50,90]}}}}},
+    providerEndpoint:"https://sh.dataspace.copernicus.eu/statistics/v1",
+    requestedAt:new Date().toISOString(),clientVersion:"SEED-PRODUCTION-MONITOR-EO-0.1"
+  };
+  const response=await fetchJson(CONNECTOR_URL,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(payload)},90000);
+  return {payload,response};
 }
-const ODATA_URL = "https://catalogue.dataspace.copernicus.eu/odata/v1/Products";
-const VERSION = "SDE-S1-ACQUISITION-POLYGON-GAMMA0-TERRAIN-1.0.0";
-const CORS = { "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods":"POST, OPTIONS", "Content-Type":"application/json" };
-const json = (body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:CORS});
-const validDate=(v:unknown)=>typeof v==="string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v+"T00:00:00Z"));
-async function digest(value:unknown){const bytes=typeof value==="string"?new TextEncoder().encode(value):new TextEncoder().encode(JSON.stringify(value));const d=await crypto.subtle.digest("SHA-256",bytes);return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("");}
-function coordinatePairs(g:any){const out:number[][]=[];const visit=(v:any)=>{if(!Array.isArray(v))return;if(v.length>=2&&typeof v[0]==="number"&&typeof v[1]==="number"){out.push([v[0],v[1]]);return;}v.forEach(visit);};visit(g?.coordinates);return out;}
-function bboxOf(g:any){if(!["Polygon","MultiPolygon"].includes(g?.type))throw new Error("Boundary must be a Polygon or MultiPolygon.");const p=coordinatePairs(g);if(!p.length)throw new Error("Boundary contains no coordinates.");const xs=p.map(x=>x[0]),ys=p.map(x=>x[1]);const b=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];if(b[0]>=b[2]||b[1]>=b[3])throw new Error("Boundary bounding box is degenerate.");return b;}
-async function fetchJson(url:string,init:RequestInit={},timeout=90000){const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);try{const r=await fetch(url,{...init,signal:c.signal});const txt=await r.text();let v:any={};try{v=txt?JSON.parse(txt):{};}catch{v={message:txt.slice(0,400)};}if(!r.ok)throw new Error("Provider HTTP "+r.status+": "+String(v.error||v.message||v.detail||"request failed").slice(0,300));return v;}catch(e){if((e as Error).name==="AbortError")throw new Error("Provider request timed out.");throw e;}finally{clearTimeout(t);}}
-function attr(item:any,name:string){const a=Array.isArray(item?.Attributes)?item.Attributes:[];const x=a.find((z:any)=>String(z?.Name||"").toLowerCase()===name.toLowerCase());return x?.Value??x?.["OData.CSC.IntegerAttribute"]?.Value??x?.["OData.CSC.StringAttribute"]?.Value??x?.["OData.CSC.DoubleAttribute"]?.Value??x?.["OData.CSC.DateTimeOffsetAttribute"]?.Value??null;}
-function orbitOf(item:any){const n=Number(attr(item,"relativeOrbitNumber"));const d=String(attr(item,"orbitDirection")||"").toUpperCase();const direction=d.includes("ASC")?"ASCENDING":d.includes("DESC")?"DESCENDING":"";return Number.isInteger(n)&&n>=1&&n<=175&&direction?{orbit:n,direction}:null;}
-async function catalogue(g:any,from:string,to:string){const [a,b,c,d]=bboxOf(g);const wkt="POLYGON(("+a+" "+b+","+c+" "+b+","+c+" "+d+","+a+" "+d+","+a+" "+b+"))";const filter="Collection/Name eq 'SENTINEL-1' and contains(Name,'IW_GRDH') and contains(Name,'DV') and OData.CSC.Intersects(area=geography'SRID=4326;"+wkt+"') and ContentDate/Start ge "+from+"T00:00:00.000Z and ContentDate/Start le "+to+"T23:59:59.999Z";let next:string|null=ODATA_URL+"?"+new URLSearchParams({"$filter":filter,"$expand":"Attributes","$orderby":"ContentDate/Start asc","$top":"1000"});const all:any[]=[];let pages=0;while(next&&pages++<5){const v=await fetchJson(next,{headers:{Accept:"application/json"}});if(Array.isArray(v.value))all.push(...v.value);next=typeof v["@odata.nextLink"]==="string"?v["@odata.nextLink"]:null;}if(!all.length)throw new Error("Copernicus catalogue returned zero Sentinel-1 IW dual-polarisation products for the field search envelope and selected date range.");const items=all.map(x=>{const o=orbitOf(x),at=String(x?.ContentDate?.Start||""),date=at.slice(0,10);if(!o||!validDate(date)||date<from||date>to)return null;return{id:String(x.Id||""),name:String(x.Name||""),at,end:String(x?.ContentDate?.End||""),date,orbit:o.orbit,direction:o.direction,platform:String(x.Name||"").split("_")[0]};}).filter((x:any)=>x?.id);if(!items.length)throw new Error("Copernicus returned "+all.length+" candidate product(s), but none contained usable relative-orbit, orbit-direction and acquisition-date metadata.");return items;}
-function choose(items:any[],requestedOrbit:number|null,requestedDirection:string|null){const f=items.filter(x=>(requestedOrbit===null||x.orbit===requestedOrbit)&&(!requestedDirection||x.direction===requestedDirection));if(!f.length)throw new Error("No acquisitions match the requested orbit filter.");const counts=new Map<string,any>();for(const x of f){const k=x.orbit+"|"+x.direction;const v=counts.get(k)||{orbit:x.orbit,direction:x.direction,dates:new Set<string>()};v.dates.add(x.date);counts.set(k,v);}const options=[...counts.values()].map(x=>({orbit:x.orbit,direction:x.direction,count:x.dates.size})).sort((a,b)=>b.count-a.count||a.orbit-b.orbit);const selected=options[0];const groups=new Map<string,any[]>();for(const x of f.filter(x=>x.orbit===selected.orbit&&x.direction===selected.direction)){const k=x.date+"|"+x.platform;const v=groups.get(k)||[];v.push(x);groups.set(k,v);}const acquisitions=[...groups.values()].map(g=>({date:g[0].date,at:g.map(x=>x.at).sort()[0],end:g.map(x=>x.end).sort().slice(-1)[0],ids:g.map(x=>x.id).sort(),names:g.map(x=>x.name).sort(),platform:g[0].platform})).sort((a,b)=>a.at.localeCompare(b.at));for(let i=0;i<acquisitions.length;i++)for(let j=0;j<i;j++){const x=acquisitions[i],y=acquisitions[j];if(x.platform!==y.platform&&new Date(x.at)<=new Date(y.end)&&new Date(y.at)<=new Date(x.end))throw new Error("Overlapping platform acquisition windows cannot be separated reliably; extraction stopped.");}return{selected,options,acquisitions};}
-const EVALSCRIPT=`//VERSION=3
-function setup(){return{input:[{bands:["VV","VH","dataMask"],units:["LINEAR_POWER","LINEAR_POWER","DN"]}],output:[{id:"vvDb",bands:1,sampleType:"FLOAT32"},{id:"vhDb",bands:1,sampleType:"FLOAT32"},{id:"differenceDb",bands:1,sampleType:"FLOAT32"},{id:"dataMask",bands:1}]};}
-function evaluatePixel(s){if(s.dataMask===0||s.VV<=0||s.VH<=0)return{vvDb:[0],vhDb:[0],differenceDb:[0],dataMask:[0]};var vv=10*Math.log(s.VV)/Math.LN10;var vh=10*Math.log(s.VH)/Math.LN10;return{vvDb:[vv],vhDb:[vh],differenceDb:[vv-vh],dataMask:[s.dataMask]};}`;
-function stats(outputs:string,stats:any){return stats?.[outputs]?.bands?.B0?.stats??stats?.[outputs]?.bands?.default?.stats??null;}
-function percentile(s:any,p:string){const v=s?.percentiles?.[p];return v===null||v===undefined||!Number.isFinite(Number(v))?null:Number(v);}
-async function requestStats(g:any,bbox:number[],acq:any,direction:string){const from=new Date(acq.at),to=new Date(acq.end);if(!Number.isFinite(from.getTime())||!Number.isFinite(to.getTime())||to<from)throw new Error("Invalid product sensing interval; refusing to infer one.");const lat=(bbox[1]+bbox[3])/2;const payload={operation:"sentinel1-statistics",input:{bounds:{bbox,geometry:g,properties:{crs:"http://www.opengis.net/def/crs/OGC/1.3/CRS84"}},data:[{type:"sentinel-1-grd",dataFilter:{acquisitionMode:"IW",polarization:"DV",orbitDirection:direction},processing:{orthorectify:true,backCoeff:"GAMMA0_TERRAIN",demInstance:"COPERNICUS_30"}}]},aggregation:{timeRange:{from:from.toISOString(),to:to.toISOString()},aggregationInterval:{of:"P1D"},lastIntervalBehavior:"SHORTEN",evalscript:EVALSCRIPT,resx:10/(111320*Math.max(.01,Math.cos(lat*Math.PI/180))),resy:10/110574},calculations:{vvDb:{statistics:{default:{percentiles:{k:[25,50,75]}}}},vhDb:{statistics:{default:{percentiles:{k:[25,50,75]}}}},differenceDb:{statistics:{default:{percentiles:{k:[50]}}}}},providerEndpoint:"https://sh.dataspace.copernicus.eu/statistics/v1",requestedAt:new Date().toISOString(),clientVersion:VERSION};const providerPayload={input:payload.input,aggregation:payload.aggregation,calculations:payload.calculations};const response=await callStatistics(providerPayload);return{payload,providerPayload,response};}
+function linearPowerToDb(value:any){const n=Number(value);return Number.isFinite(n)&&n>0?10*Math.log10(n):null;}
+function backscatterBandStats(interval:any,band:"B0"|"B1"){
+  return interval?.outputs?.backscatter?.bands?.[band]?.stats??interval?.outputs?.backscatter?.bands?.[band]??null;
+}
 Deno.serve(async(req:Request)=>{if(req.method==="OPTIONS")return new Response("ok",{headers:CORS});if(req.method!=="POST")return json({error:"Use POST."},405);if(!SUPABASE_URL||!ANON_KEY||!SERVICE_KEY)return json({error:"SDE server configuration is incomplete."},500);const authorization=req.headers.get("Authorization")||"";if(!authorization.startsWith("Bearer "))return json({error:"Sign in required."},401);const authClient=createClient(SUPABASE_URL,ANON_KEY,{global:{headers:{Authorization:authorization}},auth:{persistSession:false,autoRefreshToken:false}});const {data:authData,error:authError}=await authClient.auth.getUser();if(authError||!authData?.user)return json({error:"Session invalid or expired."},401);if(authData.user.id!==ADMIN_ID)return json({error:"This account is not authorized for the SDE audit workspace."},403);let body:any;try{body=await req.json();}catch{return json({error:"Request body must be valid JSON."},400);}const fieldId=String(body.fieldId||""),from=body.from,to=body.to;const requestedOrbit=body.relativeOrbit===null||body.relativeOrbit===undefined||body.relativeOrbit===""?null:Number(body.relativeOrbit);const requestedDirection=["ASCENDING","DESCENDING"].includes(body.orbitDirection)?body.orbitDirection:null;if(!fieldId||!validDate(from)||!validDate(to)||from>to)return json({error:"Select a field and valid date range."},400);if((Date.parse(to+"T00:00:00Z")-Date.parse(from+"T00:00:00Z"))/86400000>365)return json({error:"Date range cannot exceed 365 days."},400);if(requestedOrbit!==null&&(!Number.isInteger(requestedOrbit)||requestedOrbit<1||requestedOrbit>175))return json({error:"Relative orbit must be an integer from 1 to 175."},400);
 const admin=createClient(SUPABASE_URL,SERVICE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
 const {data:field,error:fieldErr}=await admin.from("audit_fields").select("id,field_code,crop,is_synthetic,project_id").eq("id",fieldId).maybeSingle();if(fieldErr||!field)return json({error:"SDE field not found."},404);
