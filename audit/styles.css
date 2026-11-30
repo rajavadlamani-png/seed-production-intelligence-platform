@@ -60,3 +60,139 @@ table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;
 
 .audit-run-reports{margin-top:12px}
 .audit-run-reports .button{font-size:11px}
+
+
+/* Sage Harvest platform identity — aligned with the SDE PDF report */
+:root{
+  --green:#1f3d2e;
+  --green2:#315c43;
+  --ink:#202a23;
+  --muted:#69766d;
+  --line:#e1e7df;
+  --paper:#f3f5f1;
+  --white:#fffefa;
+  --gold:#b39a62;
+  --red:#9d3b32;
+  --sage:#e9eee7;
+  --ivory:#faf9f4;
+}
+body{
+  background:linear-gradient(180deg,#edf1eb 0,#f5f6f2 240px,var(--paper) 100%);
+  color:var(--ink);
+  letter-spacing:.002em;
+}
+.topbar{
+  min-height:88px;height:auto;
+  background:var(--green);
+  border-bottom:3px solid var(--gold);
+  padding:13px max(24px,calc((100vw - 1180px)/2));
+  gap:18px;
+  box-shadow:0 5px 20px #142d2018;
+}
+.brand-lockup{display:flex;align-items:center;flex:0 0 auto;text-decoration:none}
+.brand-logo{display:block;width:154px;height:56px;object-fit:contain;filter:brightness(0) invert(1);opacity:.96}
+.brand-divider{height:42px;width:1px;background:#b39a6280}
+.product-title{min-width:0}
+.eyebrow{color:#d4c49c;font-size:9px;letter-spacing:.19em}
+h1{font:600 20px/1.2 Georgia,serif;letter-spacing:.01em}
+.session-label{color:#e0e8e0;font-size:12px}
+.layout{max-width:1220px;margin:38px auto;padding:0 24px}
+.panel{
+  background:var(--white);
+  border:1px solid #e0e5dc;
+  border-radius:15px;
+  padding:27px;
+  box-shadow:0 8px 24px #203c2b0a;
+}
+.login-panel{
+  max-width:470px;
+  margin:7vh auto;
+  padding:34px 32px 30px;
+  border-top:3px solid var(--gold);
+  box-shadow:0 16px 42px #203c2b12;
+}
+.login-panel:before{
+  content:"SAGE HARVEST  /  ANVORA";
+  display:block;
+  color:var(--green2);
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:.2em;
+  margin-bottom:17px;
+}
+.panel-kicker{color:var(--green2);letter-spacing:.17em}
+h2{font-size:30px;color:#202a23}
+h3{font-size:20px;color:#26392d}
+.muted{color:#69766d}
+input[type=text],input[type=email],input[type=password],input[type=file],
+#audit-workflow select,#audit-workflow input[type=date]{
+  border:1px solid #d5ddd3;
+  border-radius:8px;
+  background:#fffefa;
+  transition:border-color .16s ease,box-shadow .16s ease;
+}
+input:focus,#audit-workflow select:focus,#audit-workflow input[type=date]:focus{
+  outline:0;
+  border-color:#8da58f;
+  box-shadow:0 0 0 3px #315c4318;
+}
+.button{border-radius:8px;transition:background .16s ease,transform .16s ease,box-shadow .16s ease}
+.button:focus-visible{outline:3px solid #b39a62;outline-offset:2px}
+.primary{background:var(--green);box-shadow:0 2px 5px #1f3d2e1c}
+.primary:hover{background:#315c43;transform:translateY(-1px)}
+.secondary{background:#e9eee7;color:var(--green);border:1px solid #dce5dc}
+.secondary:hover{background:#dfe8df}
+.hero{
+  padding:25px 28px;
+  margin-bottom:20px;
+  border:1px solid #dfe6dc;
+  border-left:4px solid var(--gold);
+  border-radius:14px;
+  background:linear-gradient(115deg,#fffefa 0%,#f1f4ee 100%);
+}
+.hero h2{margin-top:5px}
+.hero-status{background:#edf3ec;border-color:#dbe5d9;color:#315c43}
+.notice{border-color:#e4d7b8;background:#faf6ec;color:#665332}
+.content-grid{gap:20px}
+.panel h3{margin-top:7px}
+.table-wrap{border:1px solid #e6ebe4;border-radius:10px}
+table{min-width:650px}
+th{background:#f1f4ef;color:#526257}
+th,td{border-bottom:1px solid #e9ede7}
+tbody tr:hover{background:#f8f9f5}
+.metrics div{border-bottom-color:#e9ede7}
+.empty-state{background:#fafbf8;border-color:#d5dfd5}
+.subnotice{background:#f1f4ef;color:#647168;border:1px solid #e5ebe3}
+.source-metadata{background:#f8f9f5;border-color:#e0e7de}
+.metadata-heading{color:var(--green2)}
+.status-panel{border-top:3px solid #e8e1d0}
+.module-state.done{background:#e8efe7;color:#315c43}
+.module-state.pending{background:#f5f0e5;color:#826b3d}
+.message{color:#315c43}
+footer{
+  max-width:1220px;
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px 18px;
+  align-items:center;
+  border-top:1px solid #dfe5dc;
+  padding:17px 24px 0;
+  color:#78837a;
+  font-size:10px;
+}
+.footer-brand{color:var(--green);font-size:9px;font-weight:800;letter-spacing:.16em}
+.footer-brand span{color:var(--gold)}
+@media(max-width:760px){
+  .topbar{min-height:76px;padding:10px 15px;gap:11px}
+  .brand-logo{width:112px;height:43px}
+  .brand-divider{height:34px}
+  h1{font-size:16px}
+  .layout{padding:0 14px;margin:22px auto}
+  .panel{padding:20px}
+  .login-panel{margin:5vh auto;padding:27px 22px}
+  .hero{padding:20px}
+  footer{padding-left:15px;padding-right:15px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;transition:none!important}
+}
