@@ -17,6 +17,13 @@
     return {table:{headerRows:1,keepWithHeaderRows:1,dontBreakRows:true,widths:headers.map(()=>"*"),body},layout:{hLineColor:() => "#CBD5CE",vLineColor:() => "#D7DFD9",paddingLeft:()=>4,paddingRight:()=>4,paddingTop:()=>3,paddingBottom:()=>3},margin:[0,4,0,9]};
   }
   function svgData(svg) { return svg; }
+  function pngData(value) {
+    if(!value)return null;
+    const bytes=value instanceof Uint8Array?value:new Uint8Array(value);
+    let binary="";
+    for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));
+    return "data:image/png;base64,"+btoa(binary);
+  }
   const referenceBands = [
     {key:"flooded",label:"Open / potentially flooded",vv:[-18,-15],vh:[-24,-21]},
     {key:"dry",label:"Dry-like bare-soil signature",vv:[-16,-13],vh:[-22,-19]},
@@ -46,18 +53,45 @@
     }
     return events;
   }
-  function polygonSvg(boundary) {
-    const g=boundary?.geometry_geojson;
-    if(!g || !["Polygon","MultiPolygon"].includes(g.type)) return null;
-    const polys=g.type==="Polygon"?[g.coordinates]:g.coordinates;
-    const points=polys.flat(2).filter(p=>Array.isArray(p)&&Number.isFinite(Number(p[0]))&&Number.isFinite(Number(p[1])));
-    if(!points.length)return null;
-    const xs=points.map(p=>Number(p[0])),ys=points.map(p=>Number(p[1]));
-    const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
-    const W=900,H=400,P=30,scale=Math.min((W-2*P)/(maxX-minX||1),(H-2*P)/(maxY-minY||1));
-    const ox=(W-(maxX-minX)*scale)/2,oy=(H-(maxY-minY)*scale)/2;
-    const paths=polys.map(poly=>poly.map(ring=>ring.map((p,i)=>((i?"L":"M")+(ox+(Number(p[0])-minX)*scale).toFixed(1)+","+(H-oy-(Number(p[1])-minY)*scale).toFixed(1))).join(" ")+" Z").join(" ")).join(" ");
-    return "<svg xmlns='http://www.w3.org/2000/svg' width='900' height='400' viewBox='0 0 900 400'><rect width='900' height='400' fill='#F5F7F4'/><path d='"+paths+"' fill='#E6C56A' fill-opacity='.38' stroke='#B58A2B' stroke-width='3' fill-rule='evenodd'/><text x='18' y='24' font-size='14' fill='#52645A'>Registered KML polygon · geometry only · no basemap</text><text x='18' y='386' font-size='12' fill='#52645A'>Not a cadastral survey</text></svg>";
+  async function buildEsriBoundaryMap(boundary) {
+    const geometry=boundary?.geometry_geojson,type=geometry?.type;
+    const polygons=type==="Polygon"?[geometry.coordinates]:type==="MultiPolygon"?geometry.coordinates:[];
+    const validPosition=p=>Array.isArray(p)&&Number.isFinite(Number(p[0]))&&Number.isFinite(Number(p[1]))&&Math.abs(Number(p[1]))<=90&&Math.abs(Number(p[0]))<=180;
+    const positions=polygons.flatMap(poly=>(Array.isArray(poly)?poly:[]).flatMap(ring=>Array.isArray(ring)?ring.filter(validPosition):[]));
+    if(!polygons.length||positions.length<3)return {image:null,imageryLoaded:false,status:"Registered KML polygon geometry is unavailable; no basemap was generated."};
+    const lons=positions.map(p=>Number(p[0])),lats=positions.map(p=>Number(p[1]));
+    const west=Math.min(...lons),east=Math.max(...lons),south=Math.min(...lats),north=Math.max(...lats);
+    if(!(east>west&&north>south))return {image:null,imageryLoaded:false,status:"Registered KML polygon has no plottable geographic extent."};
+    const centre={lat:(south+north)/2,lon:(west+east)/2};
+    const padLat=Math.max(0.0005,(north-south)*0.2),padLon=Math.max(0.0005,(east-west)*0.2);
+    const bounds={west:west-padLon,east:east+padLon,south:Math.max(-84,south-padLat),north:Math.min(84,north+padLat)};
+    const W=1500,H=940,top=42,bottom=105,left=38,right=38,usableW=W-left-right,usableH=H-top-bottom;
+    const merc=(lat,lon,z)=>{const n=256*Math.pow(2,z),x=(lon+180)/360*n,rad=Math.max(-85.05112878,Math.min(85.05112878,lat))*Math.PI/180,y=(1-Math.asinh(Math.tan(rad))/Math.PI)/2*n;return{x,y};};
+    let zoom=18;
+    for(let z=19;z>=10;z--){const a=merc(bounds.north,bounds.west,z),b=merc(bounds.south,bounds.east,z);if(b.x-a.x<=usableW*.92&&b.y-a.y<=usableH*.92){zoom=z;break;}}
+    const nw=merc(bounds.north,bounds.west,zoom),se=merc(bounds.south,bounds.east,zoom);
+    const scale=Math.min(usableW/Math.max(1,se.x-nw.x),usableH/Math.max(1,se.y-nw.y));
+    const usedW=(se.x-nw.x)*scale,usedH=(se.y-nw.y)*scale,ox=left+(usableW-usedW)/2,oy=top+(usableH-usedH)/2;
+    const project=(lat,lon)=>{const p=merc(lat,lon,zoom);return{x:ox+(p.x-nw.x)*scale,y:oy+(p.y-nw.y)*scale};};
+    const canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;
+    const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Canvas unavailable for SDE geospatial report map.");
+    const drawGrid=()=>{ctx.fillStyle="#eef2ed";ctx.fillRect(0,0,W,H);ctx.strokeStyle="#cbd5cf";ctx.lineWidth=1;for(let x=left;x<W-right;x+=70){ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,H-bottom);ctx.stroke();}for(let y=top;y<H-bottom;y+=70){ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(W-right,y);ctx.stroke();}ctx.fillStyle="#344054";ctx.font="bold 22px Arial";ctx.fillText("Satellite basemap unavailable · registered boundary shown",left+20,top+42);};
+    ctx.fillStyle="#f2f4f1";ctx.fillRect(0,0,W,H);
+    let imageryLoaded=true;
+    const minX=Math.floor(nw.x/256),maxX=Math.floor(se.x/256),minY=Math.floor(nw.y/256),maxY=Math.floor(se.y/256),tileCount=(maxX-minX+1)*(maxY-minY+1);
+    if(tileCount>100)imageryLoaded=false;
+    else {const jobs=[];for(let x=minX;x<=maxX;x++)for(let y=minY;y<=maxY;y++){jobs.push(new Promise(resolve=>{const img=new Image();img.crossOrigin="anonymous";const timer=setTimeout(()=>{imageryLoaded=false;resolve();},9000);img.onload=()=>{clearTimeout(timer);try{ctx.drawImage(img,ox+(x*256-nw.x)*scale,oy+(y*256-nw.y)*scale,256*scale,256*scale);}catch(e){imageryLoaded=false;}resolve();};img.onerror=()=>{clearTimeout(timer);imageryLoaded=false;resolve();};img.src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"+zoom+"/"+y+"/"+x;}));}await Promise.all(jobs);}
+    if(!imageryLoaded)drawGrid();
+    polygons.forEach(poly=>{ctx.beginPath();(Array.isArray(poly)?poly:[]).forEach(ring=>{const pts=(Array.isArray(ring)?ring:[]).filter(validPosition).map(p=>project(Number(p[1]),Number(p[0])));if(pts.length<3)return;pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();});ctx.fillStyle="rgba(227,179,78,0.22)";ctx.strokeStyle="#f2c14e";ctx.lineWidth=4;ctx.fill("evenodd");ctx.stroke();});
+    const cp=project(centre.lat,centre.lon);ctx.beginPath();ctx.arc(cp.x,cp.y,10,0,Math.PI*2);ctx.fillStyle="#e5484d";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.stroke();
+    ctx.fillStyle="#fff";ctx.font="bold 22px Arial";ctx.strokeStyle="#1f2937";ctx.lineWidth=4;ctx.strokeText("Map centre · reference only",cp.x+16,cp.y-15);ctx.fillText("Map centre · reference only",cp.x+16,cp.y-15);
+    ctx.fillStyle="#1f2937";ctx.font="bold 20px Arial";ctx.fillText("N",W-82,top+38);ctx.beginPath();ctx.moveTo(W-72,top+50);ctx.lineTo(W-72,top+95);ctx.lineTo(W-84,top+77);ctx.moveTo(W-72,top+50);ctx.lineTo(W-60,top+77);ctx.strokeStyle="#1f2937";ctx.lineWidth=4;ctx.stroke();
+    const mpp=Math.cos(centre.lat*Math.PI/180)*2*Math.PI*6378137/(256*Math.pow(2,zoom))/Math.max(.001,scale),scaleM=Math.max(10,Math.pow(10,Math.floor(Math.log10(Math.max(1,usableW*mpp*.22))))),scalePx=scaleM/mpp;
+    ctx.fillStyle="#fff";ctx.fillRect(left+20,H-bottom+12,scalePx+24,48);ctx.strokeStyle="#1f2937";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(left+32,H-bottom+35);ctx.lineTo(left+32+scalePx,H-bottom+35);ctx.stroke();ctx.font="bold 18px Arial";ctx.fillStyle="#1f2937";ctx.fillText(scaleM+" m",left+32,H-bottom+61);
+    ctx.fillStyle="#fff";ctx.fillRect(W-700,H-bottom+5,660,72);ctx.fillStyle="#1f2937";ctx.font="bold 18px Arial";ctx.fillText("Legend",W-680,H-bottom+28);ctx.fillStyle="#f2c14e";ctx.fillRect(W-680,H-bottom+40,25,14);ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText("Registered KML extraction polygon",W-645,H-bottom+53);ctx.fillStyle="#e5484d";ctx.beginPath();ctx.arc(W-390,H-bottom+47,6,0,Math.PI*2);ctx.fill();ctx.fillStyle="#1f2937";ctx.fillText("Map centre · reference only",W-375,H-bottom+53);
+    ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText("Basemap: Esri World Imagery · Coordinate reference: WGS84 (EPSG:4326)",left,H-17);
+    let blob;try{blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));}catch(e){drawGrid();blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));imageryLoaded=false;}if(!blob){drawGrid();blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));imageryLoaded=false;}if(!blob)throw new Error("Could not encode SDE geospatial map image.");
+    return {image:new Uint8Array(await blob.arrayBuffer()),imageryLoaded,zoom,centre,status:imageryLoaded?"Esri World Imagery tiles loaded.":"Satellite tiles unavailable; registered KML polygon shown on coordinate-grid fallback."};
   }
   function lineChartSvg(rows, keys, labels, title, events=[]) {
     const ordered=rows.slice().sort((a,b)=>a.date.localeCompare(b.date));
@@ -151,10 +185,10 @@
     addTable(["MONITORING PERIOD","BOUNDARY VERSION","BOUNDARY SHA-256"],[[(run.monitoring_start||"—")+" to "+(run.monitoring_end||"—"),boundary?.version_no??summary.boundary_version??"Not recorded",boundary?.source_sha256||summary.boundary_sha256||"Not recorded"]],6.5);
     addTable(["RUN STATUS","SENTINEL-1 OBSERVATIONS","SENTINEL-2 P5D COMPOSITES"],[[String(run.status||"unknown").toUpperCase(),s1.length,s2.length]],7);
     section("2. Geospatial field identification and observation footprint");
-    const polygon=polygonSvg(boundary);
-    if(polygon)body.push({svg:svgData(polygon),fit:[760,350],alignment:"center",margin:[0,3,0,5]});
-    else para("Registered polygon geometry is not available in the selected boundary record. No substitute point buffer is drawn.","muted");
-    para("Extraction footprint: complete registered KML polygon. The point-on-surface is a reference only and is not used as an extraction buffer. This report displays the retained polygon geometry without substituting an unverified basemap or cadastral layer.");
+    const geospatialMap=await buildEsriBoundaryMap(boundary);
+    if(geospatialMap.image)body.push({image:pngData(geospatialMap.image),fit:[760,430],alignment:"center",margin:[0,3,0,5]});
+    else para(geospatialMap.status,"muted");
+    para("Map overlay: the complete registered KML Polygon/MultiPolygon is shaded in gold, including interior rings. The red marker indicates the map centre derived from the polygon extent and is for visual reference only; it is not a surveyed point-on-surface or a cadastral boundary. Basemap: Esri World Imagery. If imagery tiles cannot be loaded, the report retains the registered boundary on a coordinate-grid fallback.");
     addTable(["Geospatial evidence","Recorded value"],[
       ["Geometry type",boundary?.geometry_geojson?.type||"Not retained"],["Boundary version",boundary?.version_no??"Not recorded"],
       ["Area",boundary?.area_m2?Number(boundary.area_m2).toLocaleString("en-IN")+" m²":"Not recorded"],["Vertices",boundary?.vertex_count??"Not recorded"],
