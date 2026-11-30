@@ -573,7 +573,7 @@ async function generateAuditEvidenceReport(run,field,boundary){
     const s1Chart=()=>{
       if(!s1.length)return "<p class='muted'>No Sentinel-1 acquisitions were saved in this run.</p>";
       const w=1000,h=390,left=75,right=965,dates=s1.map(o=>Date.parse(o.acquired_at)),min=Math.min(...dates),max=Math.max(...dates),series=[["VV (dB)","vv_median_db","#2563a6"],["VH (dB)","vh_median_db","#167c68"],["VV−VH (dB)","diff","#a45b20"]];
-      return "<svg viewBox='0 0 "+w+" "+h+"' role='img' aria-label='Sentinel-1 backscatter time series'>"+series.map((z,k)=>{const y0=25+k*120,vals=s1.map(o=>z[1]==="diff"?Number(o.vv_median_db)-Number(o.vh_median_db):Number(o[z[1]])),valid=vals.map((v,i)=>({v,i})).filter(x=>Number.isFinite(x.v)),lo=Math.min(...valid.map(x=>x.v)),hi=Math.max(...valid.map(x=>x.v)),x=i=>left+(dates[i]-min)/(max-min||1)*(right-left),y=v=>y0+80-(v-lo)/(hi-lo||1)*58,poly=valid.map(x=>x(x.i)+","+y(x.v)).join(" ");return "<text x='12' y='"+(y0+14)+"' font-size='14' font-weight='700' fill='"+z[2]+"'>"+z[0]+"</text><line x1='"+left+"' y1='"+(y0+80)+"' x2='"+right+"' y2='"+(y0+80)+"' stroke='#cbd5ce'/><polyline points='"+poly+"' fill='none' stroke='"+z[2]+"' stroke-width='3'/>"+valid.map(q=>"<circle cx='"+x(q.i)+"' cy='"+y(q.v)+"' r='4' fill='"+z[2]+"'><title>"+date(s1[q.i].acquired_at)+" · "+q.v.toFixed(3)+"</title></circle>").join("")+valid.map(q=>"<text x='"+x(q.i)+"' y='"+(y0+101)+"' font-size='10' text-anchor='middle' fill='#52645a'>"+date(s1[q.i].acquired_at).slice(5)+"</text>").join("");}).join("")+"</svg><p class='muted'>Actual acquisition dates only; gaps are not interpolated. No drainage transition is inferred in this validation-only report.</p>";
+      return "<svg viewBox='0 0 "+w+" "+h+"' role='img' aria-label='Sentinel-1 backscatter time series'>"+series.map((z,k)=>{const y0=25+k*120,vals=s1.map(o=>z[1]==="diff"?Number(o.vv_median_db)-Number(o.vh_median_db):Number(o[z[1]])),valid=vals.map((v,i)=>({v,i})).filter(x=>Number.isFinite(x.v)),lo=Math.min(...valid.map(x=>x.v)),hi=Math.max(...valid.map(x=>x.v)),x=i=>left+(dates[i]-min)/(max-min||1)*(right-left),y=v=>y0+80-(v-lo)/(hi-lo||1)*58,poly=valid.map(q=>x(q.i)+","+y(q.v)).join(" ");return "<text x='12' y='"+(y0+14)+"' font-size='14' font-weight='700' fill='"+z[2]+"'>"+z[0]+"</text><line x1='"+left+"' y1='"+(y0+80)+"' x2='"+right+"' y2='"+(y0+80)+"' stroke='#cbd5ce'/><polyline points='"+poly+"' fill='none' stroke='"+z[2]+"' stroke-width='3'/>"+valid.map(q=>"<circle cx='"+x(q.i)+"' cy='"+y(q.v)+"' r='4' fill='"+z[2]+"'><title>"+date(s1[q.i].acquired_at)+" · "+q.v.toFixed(3)+"</title></circle>").join("")+valid.map(q=>"<text x='"+x(q.i)+"' y='"+(y0+101)+"' font-size='10' text-anchor='middle' fill='#52645a'>"+date(s1[q.i].acquired_at).slice(5)+"</text>").join("");}).join("")+"</svg><p class='muted'>Actual acquisition dates only; gaps are not interpolated. No drainage transition is inferred in this validation-only report.</p>";
     };
     const indexKeys=["ndvi","ndmi","ndre","evi","savi"],indexLabels={ndvi:"NDVI",ndmi:"NDMI",ndre:"NDRE",evi:"EVI",savi:"SAVI"};
     const s2Charts=()=>{
@@ -671,7 +671,7 @@ async function loadAuditFieldEvidence(fieldId) {
     const allObs = [];
     for (const run of runs || []) {
       const observations = await restRequest("audit_observations?run_id=eq." + encodeURIComponent(run.id) + "&select=sensor,acquisition_key,product_name,provider,acquired_at,aggregation_start,aggregation_end,relative_orbit,orbit_direction,vv_median_db,vh_median_db,indices,valid_pixel_count,no_data_pixel_count,valid_pixel_fraction,quality_flags&order=acquired_at.asc&limit=1000");
-      for (const observation of observations || []) allObs.push(observation);
+      for (const observation of observations || []) allObs.push({...observation,audit_run_id:run.id,audit_run_requested_at:run.requested_at,audit_run_status:run.status});
     }
     allObs.sort((a,b)=>String(a.acquired_at||a.aggregation_start||"").localeCompare(String(b.acquired_at||b.aggregation_start||"")));
     if (!allObs.length) {
@@ -685,9 +685,14 @@ async function loadAuditFieldEvidence(fieldId) {
         const values=observation.sensor==="S1"
           ? "VV " + (observation.vv_median_db ?? "—") + " dB · VH " + (observation.vh_median_db ?? "—") + " dB"
           : Object.entries(observation.indices||{}).map(([k,v])=>{const x=v&&typeof v==="object"?v.mean??v.median??"—":v;return k.toUpperCase()+" "+x;}).join(" · ") || "Indices unavailable";
-        const quality=Array.isArray(observation.quality_flags)&&observation.quality_flags.length?observation.quality_flags.join(", "):
-          observation.valid_pixel_fraction===null||observation.valid_pixel_fraction===undefined?"Not reported":(Number(observation.valid_pixel_fraction)*100).toFixed(1)+"% valid pixels"+(observation.valid_pixel_count!==null&&observation.valid_pixel_count!==undefined?" · "+observation.valid_pixel_count+" valid":"");
+        const pm=observation.provider_metadata||{};
+        const denominator=pm.geometry_pixel_count??pm.geometryPixelCount??pm.provider_sample_count??pm.sample_count??pm.sampleCount??null;
+        const basis=denominator!==null?(pm.geometry_pixel_count!==undefined||pm.geometryPixelCount!==undefined?"geometry pixels": "provider sample count"):"basis unavailable";
+        const coverage=observation.valid_pixel_fraction===null||observation.valid_pixel_fraction===undefined?"Coverage not reported":(Number(observation.valid_pixel_fraction)*100).toFixed(1)+"% · "+basis;
+        const quality=[...(Array.isArray(observation.quality_flags)?observation.quality_flags:[]),coverage,observation.valid_pixel_count!==null&&observation.valid_pixel_count!==undefined?"valid "+observation.valid_pixel_count:""].filter(Boolean).join(" · ");
+        const runLabel=(observation.audit_run_requested_at?new Date(observation.audit_run_requested_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"Run date unavailable")+" · "+String(observation.audit_run_id||"").slice(0,8)+" · "+(observation.audit_run_status||"");
         for (const value of [
+          runLabel,
           observation.acquired_at ? new Date(observation.acquired_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}) : (observation.aggregation_start ? new Date(observation.aggregation_start).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})+" – "+new Date(observation.aggregation_end).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})+" (5-day composite)" : "Date unavailable"),
           observation.sensor || "—",
           [product,observation.relative_orbit?"R"+observation.relative_orbit:"",observation.orbit_direction||""].filter(Boolean).join(" · "),
