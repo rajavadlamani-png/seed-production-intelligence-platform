@@ -50,10 +50,70 @@ const {data:model,error:modelErr}=await admin.from("audit_model_registry").selec
 const {data:run,error:runErr}=await admin.from("audit_runs").insert({field_id:field.id,boundary_id:boundary.id,config_id:config.id,model_id:model.id,project_id:field.project_id,requested_by:authData.user.id,monitoring_start:from,monitoring_end:to,status:"running",app_version:"SDA-WORKBENCH-0.2.0",worker_versions:{sentinel1:VERSION,connector:"sde-direct-copernicus",provider:"Copernicus Data Space direct"},program_applicability:{status:"NOT_ASSESSED"},summary:{stage:"S1 acquisition extraction",scientific_status:"VALIDATION_ONLY",boundary_version:boundary.version_no,boundary_sha256:boundary.source_sha256,config_sha256:config.config_sha256,interpretation:"not_performed"}}).select("id").single();if(runErr||!run)return json({error:"Could not create SDE audit run: "+(runErr?.message||"unknown error")},500);
 let saved=0,missing:string[]=[];const rawHashes:string[]=[];const errors:string[]=[];const acquisitionDiagnostics:any[]=[];let selected:any=null,options:any[]=[];try{
 const items=await catalogue(boundary.geometry_geojson,from,to);const chosen=choose(items,requestedOrbit,requestedDirection);selected=chosen.selected;options=chosen.options;
-for(const acq of chosen.acquisitions){try{const result=await requestStats(boundary.geometry_geojson,bbox,acq,selected.direction);const raw=result.response;const payload=raw?.data&&!Array.isArray(raw.data)?raw.data:raw;const intervals=Array.isArray(payload?.data)?payload.data:Array.isArray(raw?.data)?raw.data:[];const returnedIntervals=intervals.map((x:any)=>({from:x?.interval?.from??null,to:x?.interval?.to??null,outputs:Object.keys(x?.outputs||{})}));const rawText=JSON.stringify({request:result.payload,providerRequest:result.providerPayload,response:raw,productIds:acq.ids,productNames:acq.names,processingVersion:VERSION,boundaryId:boundary.id,boundarySha256:boundary.source_sha256,diagnostic:{expectedAcquisitionDate:acq.date,returnedIntervals}});const rawHash=await digest(rawText);const rawPath=run.id+"/S1/diagnostics/"+acq.date+"-"+acq.platform+"-"+rawHash.slice(0,12)+".json";const {error:rawUploadError}=await admin.storage.from("audit-evidence").upload(rawPath,new Blob([rawText],{type:"application/json"}),{contentType:"application/json",upsert:false});if(rawUploadError)throw new Error("Raw provider response could not be retained: "+rawUploadError.message);rawHashes.push(rawHash);const interval=intervals[0];if(intervals.length>1){acquisitionDiagnostics.push({date:acq.date,status:"MULTIPLE_INTERVALS",returnedIntervals,rawResponsePath:rawPath,rawResponseSha256:rawHash});throw new Error("Provider returned multiple intervals for one acquisition window.");}if(!interval){missing.push(acq.date);acquisitionDiagnostics.push({date:acq.date,status:"NO_PROVIDER_INTERVAL",returnedIntervals,rawResponsePath:rawPath,rawResponseSha256:rawHash,providerResponseKeys:Object.keys(payload||{})});continue;}if(String(interval?.interval?.from||"").slice(0,10)!==acq.date){acquisitionDiagnostics.push({date:acq.date,status:"INTERVAL_DATE_MISMATCH",returnedIntervals,rawResponsePath:rawPath,rawResponseSha256:rawHash});missing.push(acq.date);continue;}acquisitionDiagnostics.push({date:acq.date,status:"INTERVAL_RETURNED",returnedIntervals,rawResponsePath:rawPath,rawResponseSha256:rawHash});const outputs=interval.outputs||{};const vv=stats("vvDb",interval)?.sampleCount;const vvs=stats("vvDb",interval),vhs=stats("vhDb",interval),ds=stats("differenceDb",interval);const sample=Number(vvs?.sampleCount),nodata=Number(vvs?.noDataCount),geometryPixels=Number(payload?.geometryPixelCount??payload?.geometry_pixel_count??raw?.geometryPixelCount??raw?.geometry_pixel_count);if(!Number.isFinite(sample)||!Number.isFinite(nodata)||!Number.isFinite(geometryPixels)||geometryPixels<=0||sample<nodata||sample-nodata<=0)throw new Error("Provider pixel counts are missing or inconsistent.");const valid=sample-nodata;if(valid>geometryPixels)throw new Error("Valid pixel count exceeds geometry pixel count.");const vv50=percentile(vvs,"50.0"),vh50=percentile(vhs,"50.0"),d50=percentile(ds,"50.0");if(vv50===null||vh50===null||d50===null)throw new Error("Provider did not return VV, VH and VV−VH medians.");const path=rawPath;
-const observation={run_id:run.id,sensor:"S1",acquisition_key:acq.ids.join("|"),product_name:acq.names.join(" | "),provider:"Copernicus Data Space Sentinel-1 direct",acquired_at:acq.at,aggregation_start:result.payload.aggregation.timeRange.from,aggregation_end:result.payload.aggregation.timeRange.to,platform:acq.platform,relative_orbit:selected.orbit,orbit_direction:selected.direction,processing_version:VERSION,vv_median_db:Number(vv50.toFixed(4)),vh_median_db:Number(vh50.toFixed(4)),vv_iqr_db:percentile(vvs,"75.0")!==null&&percentile(vvs,"25.0")!==null?Number((percentile(vvs,"75.0")!-percentile(vvs,"25.0")!).toFixed(4)):null,vh_iqr_db:percentile(vhs,"75.0")!==null&&percentile(vhs,"25.0")!==null?Number((percentile(vhs,"75.0")!-percentile(vhs,"25.0")!).toFixed(4)):null,valid_pixel_count:valid,no_data_pixel_count:Math.max(0,geometryPixels-valid),valid_pixel_fraction:Number((valid/geometryPixels).toFixed(6)),indices:{vv_minus_vh_median_db:Number(d50.toFixed(4))},quality_flags:[],provider_metadata:{catalogue_product_ids:acq.ids,catalogue_product_names:acq.names,platform:acq.platform,geometry_pixel_count:geometryPixels,sample_count:sample,no_data_count:nodata,valid_pixel_count:valid,valid_coverage_fraction:valid/geometryPixels,spatial_scope:"complete_registered_kml_polygon",catalogue_search_geometry:"boundary_bbox_only",acquisition_interval:result.payload.aggregation.timeRange,config_sha256:config.config_sha256},raw_response_path:path,raw_response_sha256:rawHash};
-const {error:insertErr}=await admin.from("audit_observations").insert(observation);if(insertErr)throw new Error("Observation persistence failed: "+insertErr.message);saved++;
-}catch(e){errors.push(acq.date+": "+String((e as Error).message||e).slice(0,400));}}
+const geometry={...boundary.geometry_geojson,bbox};
+const statsResult=await requestStatistics(geometry,from,to);
+const statsResponse=statsResult.response;
+if(statsResponse?.status&&statsResponse.status!=="OK")throw new Error("ANVORA Worker returned status "+String(statsResponse.status)+".");
+const intervals=Array.isArray(statsResponse?.data?.data)?statsResponse.data.data:[];
+if(!intervals.length)throw new Error("ANVORA Worker returned HTTP success but no Sentinel-1 observation intervals for this field and date range.");
+const selectedByDate=new Map<string,any[]>();
+chosen.acquisitions.forEach((acq:any)=>{const list=selectedByDate.get(acq.date)||[];list.push(acq);selectedByDate.set(acq.date,list);});
+const rawText=JSON.stringify({request:statsResult.payload,response:statsResponse,processingVersion:VERSION,boundaryId:boundary.id,boundarySha256:boundary.source_sha256,diagnostic:{expectedAcquisitionDates:chosen.acquisitions.map((x:any)=>x.date),returnedIntervals:intervals.map((x:any)=>({from:x?.interval?.from??null,to:x?.interval?.to??null,outputs:Object.keys(x?.outputs||{})}))}});
+const rawHash=await digest(rawText);
+const rawPath=run.id+"/S1/worker-response-"+rawHash.slice(0,12)+".json";
+const {error:rawUploadError}=await admin.storage.from("audit-evidence").upload(rawPath,new Blob([rawText],{type:"application/json"}),{contentType:"application/json",upsert:false});
+if(rawUploadError)throw new Error("ANVORA Worker raw response could not be retained: "+rawUploadError.message);
+rawHashes.push(rawHash);
+const seenDates=new Set<string>();
+for(const interval of intervals){
+  const intervalStart=String(interval?.interval?.from||"");
+  const date=intervalStart.slice(0,10);
+  if(!validDate(date)||date<from||date>to)continue;
+  const candidates=selectedByDate.get(date)||[];
+  if(!candidates.length)continue;
+  if(candidates.length>1)throw new Error("More than one Sentinel-1 catalogue acquisition maps to "+date+"; refusing to attribute a daily Worker interval to a single orbit/platform.");
+  if(seenDates.has(date))throw new Error("ANVORA Worker returned duplicate daily intervals for "+date+"; refusing duplicate observations.");
+  seenDates.add(date);
+  const acq=candidates[0];
+  const vvs=backscatterBandStats(interval,"B0"),vhs=backscatterBandStats(interval,"B1");
+  const vv=linearPowerToDb(vvs?.percentiles?.["50.0"]??vvs?.percentiles?.["50"]);
+  const vh=linearPowerToDb(vhs?.percentiles?.["50.0"]??vhs?.percentiles?.["50"]);
+  const diff=vv===null||vh===null?null:vv-vh;
+  const geometryPixelRaw=statsResponse?.data?.geometryPixelCount??statsResponse?.geometryPixel_count??statsResponse?.geometry_pixel_count??statsResponse?.data?.geometry_pixel_count??null;
+  const geometryPixels=geometryPixelRaw===null||geometryPixelRaw===undefined?null:Number(geometryPixelRaw);
+  const sample=Number(vvs?.sampleCount),nodata=Number(vvs?.noDataCount);
+  const countsValid=geometryPixels!==null&&Number.isFinite(geometryPixels)&&geometryPixels>0&&Number.isFinite(sample)&&Number.isFinite(nodata)&&sample>=nodata&&nodata>=0;
+  if(!countsValid)throw new Error("ANVORA Worker response did not contain consistent geometryPixelCount, sampleCount and noDataCount values for "+date+".");
+  const valid=sample-nodata;
+  if(valid>geometryPixels!)throw new Error("Valid pixel count exceeds the polygon geometry pixel count for "+date+".");
+  if(vv===null||vh===null||diff===null||valid<1){missing.push(date);acquisitionDiagnostics.push({date,status:"NO_VALID_BACKSCATTER_STATISTICS",rawResponsePath:rawPath,rawResponseSha256:rawHash});continue;}
+  const observation={
+    run_id:run.id,sensor:"S1",acquisition_key:acq.ids.join("|"),product_name:acq.names.join(" | "),
+    provider:statsResponse?.provider||"ANVORA Earth Observation Worker",acquired_at:intervalStart,
+    aggregation_start:intervalStart,aggregation_end:String(interval?.interval?.to||""),
+    platform:acq.platform,relative_orbit:selected.orbit,orbit_direction:selected.direction,
+    processing_version:"S1-FIELD-APP-WORKER-KML-POLYGON-1.0",
+    vv_median_db:Number(vv.toFixed(4)),vh_median_db:Number(vh.toFixed(4)),
+    vv_iqr_db:null,vh_iqr_db:null,valid_pixel_count:valid,no_data_pixel_count:Math.max(0,geometryPixels!-valid),
+    valid_pixel_fraction:Number((valid/geometryPixels!).toFixed(6)),
+    indices:{vv_minus_vh_median_db:Number(diff.toFixed(4))},quality_flags:[],
+    provider_metadata:{catalogue_product_ids:acq.ids,catalogue_product_names:acq.names,platform:acq.platform,
+      geometry_pixel_count:geometryPixels,sample_count:sample,no_data_count:nodata,valid_pixel_count:valid,
+      valid_coverage_fraction:valid/geometryPixels!,spatial_scope:"complete_registered_kml_polygon",
+      catalogue_search_geometry:"boundary_bbox_only",statistics:"daily 50th percentile of valid pixels within complete imported KML polygon; linear-power medians converted to dB",
+      acquisition_interval:{from:intervalStart,to:String(interval?.interval?.to||"")},
+      worker_provider:statsResponse?.provider||null,worker_measured_at:statsResponse?.measuredAt||null,
+      worker_elapsed_ms:statsResponse?.elapsedMs??null,raw_response_path:rawPath,raw_response_sha256:rawHash,
+      config_sha256:config.config_sha256},
+    raw_response_path:rawPath,raw_response_sha256:rawHash
+  };
+  const {error:insertErr}=await admin.from("audit_observations").insert(observation);
+  if(insertErr)throw new Error("Observation persistence failed for "+date+": "+insertErr.message);
+  saved++;
+  acquisitionDiagnostics.push({date,status:"OBSERVATION_SAVED",rawResponsePath:rawPath,rawResponseSha256:rawHash});
+}
+for(const acq of chosen.acquisitions){if(!seenDates.has(acq.date)&&!missing.includes(acq.date)){missing.push(acq.date);acquisitionDiagnostics.push({date:acq.date,status:"NO_MATCHING_WORKER_INTERVAL",rawResponsePath:rawPath,rawResponseSha256:rawHash});}}
+if(saved===0)throw new Error("ANVORA Worker returned "+intervals.length+" interval(s), but none matched the selected Copernicus catalogue acquisition dates with valid VV/VH statistics.");
 const status=errors.length===0?"running":"failed";const summary={stage:"S1 acquisition extraction",scientific_status:"VALIDATION_ONLY",interpretation:"not_performed",boundary_version:boundary.version_no,boundary_sha256:boundary.source_sha256,config_sha256:config.config_sha256,processing_version:VERSION,orbit:selected,orbit_options:options,catalogue_candidate_count:items.length,acquisition_count:chosen.acquisitions.length,saved_observation_count:saved,missing_dates:missing,acquisition_errors:errors,acquisition_diagnostics:acquisitionDiagnostics,raw_response_hashes:rawHashes,full_polygon_used:true,centroid_or_buffer_used:false};const dataHash=await digest({run_id:run.id,summary,observation_hashes:rawHashes});const {error:updateErr}=await admin.from("audit_runs").update({status,completed_at:new Date().toISOString(),summary,data_sha256:dataHash}).eq("id",run.id);if(updateErr)throw new Error("Run status could not be finalized: "+updateErr.message);
 return json({ok:status==="running",runId:run.id,status,fieldCode:field.field_code,monitoring:{from,to},boundary:{id:boundary.id,version:boundary.version_no,sha256:boundary.source_sha256,areaM2:boundary.area_m2,vertexCount:boundary.vertex_count},orbit:selected,orbitOptions:options,catalogueCandidateCount:items.length,acquisitionCount:chosen.acquisitions.length,savedObservations:saved,missingDates:missing,errors,scientificStatus:"VALIDATION_ONLY",interpretationPerformed:false,note:"S1 raw evidence extraction only. No drainage-event finding, calibrated moisture claim or methodology-compliance conclusion is produced."},status==="running"?200:502);
 }catch(e){const message=String((e as Error).message||e).slice(0,700);await admin.from("audit_runs").update({status:"failed",completed_at:new Date().toISOString(),summary:{stage:"S1 acquisition extraction",scientific_status:"VALIDATION_ONLY",error:message,boundary_version:boundary.version_no,config_sha256:config.config_sha256}}).eq("id",run.id);return json({ok:false,runId:run.id,error:message,scientificStatus:"VALIDATION_ONLY"},502);}
