@@ -1,6 +1,6 @@
 /* SDE Beta-style PDF report generator.
    Uses the Beta report's pdfMake document architecture and visual system, adapted to
-   immutable, run-scoped SDE evidence. SDE validation-only status is preserved. */
+   immutable, run-scoped SDE evidence. Beta-aligned candidate-event screening is shown as an indirect radar proxy, not field confirmation. */
 (() => {
   const GREEN = "#1F5135", PALE = "#EAF0EB", INK = "#202939", MUTED = "#667085";
   const esc = v => String(v ?? "—").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -17,6 +17,35 @@
     return {table:{headerRows:1,keepWithHeaderRows:1,dontBreakRows:true,widths:headers.map(()=>"*"),body},layout:{hLineColor:() => "#CBD5CE",vLineColor:() => "#D7DFD9",paddingLeft:()=>4,paddingRight:()=>4,paddingTop:()=>3,paddingBottom:()=>3},margin:[0,4,0,9]};
   }
   function svgData(svg) { return svg; }
+  const referenceBands = [
+    {key:"flooded",label:"Open / potentially flooded",vv:[-18,-15],vh:[-24,-21]},
+    {key:"dry",label:"Dry-like bare-soil signature",vv:[-16,-13],vh:[-22,-19]},
+    {key:"wet",label:"Wet / potentially saturated soil",vv:[-12,-8],vh:[-18,-15]},
+    {key:"vegetated",label:"Vegetation-influenced rice signature",vv:[-10,-6],vh:[-16,-12]}
+  ];
+  function classifyS1(row) {
+    const vv=Number(row.vvDb),vh=Number(row.vhDb);
+    if(!Number.isFinite(vv)||!Number.isFinite(vh))return null;
+    const matches=referenceBands.filter(b=>vv>=b.vv[0]&&vv<=b.vv[1]&&vh>=b.vh[0]&&vh<=b.vh[1]);
+    return matches.length===1?matches[0]:null;
+  }
+  function singleDrainageEvents(rows) {
+    const ordered=(rows||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)),events=[];
+    for(let i=1;i<ordered.length;i++){
+      const before=ordered[i-1],after=ordered[i],bc=classifyS1(before),ac=classifyS1(after);
+      const gapDays=(Date.parse(after.date+"T00:00:00Z")-Date.parse(before.date+"T00:00:00Z"))/86400000;
+      const valid=[before.vvDb,before.vhDb,after.vvDb,after.vhDb].every(v=>Number.isFinite(Number(v)));
+      const waterBefore=["flooded","wet"].includes(bc?.key),waterAfter=["flooded","wet"].includes(ac?.key);
+      if(valid&&waterBefore&&!waterAfter&&gapDays>0&&gapDays<=18){
+        events.push({before,after,start:before.date,end:after.date,gapDays,
+          signalBasis:bc.key==="flooded"?"Open-water-like signature exit":"Wet/saturated signature exit",
+          confidence:bc.key==="flooded"?"Moderate screening signal":"Low screening signal",
+          vvChange:Number(after.vvDb)-Number(before.vvDb),vhChange:Number(after.vhDb)-Number(before.vhDb),
+          differenceChange:Number(after.vvMinusVhDb)-Number(before.vvMinusVhDb)});
+      }
+    }
+    return events;
+  }
   function polygonSvg(boundary) {
     const g=boundary?.geometry_geojson;
     if(!g || !["Polygon","MultiPolygon"].includes(g.type)) return null;
@@ -30,22 +59,48 @@
     const paths=polys.map(poly=>poly.map(ring=>ring.map((p,i)=>((i?"L":"M")+(ox+(Number(p[0])-minX)*scale).toFixed(1)+","+(H-oy-(Number(p[1])-minY)*scale).toFixed(1))).join(" ")+" Z").join(" ")).join(" ");
     return "<svg xmlns='http://www.w3.org/2000/svg' width='900' height='400' viewBox='0 0 900 400'><rect width='900' height='400' fill='#F5F7F4'/><path d='"+paths+"' fill='#E6C56A' fill-opacity='.38' stroke='#B58A2B' stroke-width='3' fill-rule='evenodd'/><text x='18' y='24' font-size='14' fill='#52645A'>Registered KML polygon · geometry only · no basemap</text><text x='18' y='386' font-size='12' fill='#52645A'>Not a cadastral survey</text></svg>";
   }
-  function lineChartSvg(rows, keys, labels, title) {
-    if(!rows.length)return null;
-    const W=900,H=Math.max(190,keys.length*145),left=78,right=870,colors=["#2563A6","#167C68","#A45B20"];
-    const dates=rows.map(o=>Date.parse(o.acquired_at||o.aggregation_start||"")).filter(Number.isFinite);
+  function lineChartSvg(rows, keys, labels, title, events=[]) {
+    const ordered=rows.slice().sort((a,b)=>a.date.localeCompare(b.date));
+    if(!ordered.length)return null;
+    const W=1100,H=650,left=95,right=35,top=62,panelH=160,gap=30;
+    const dates=ordered.map(r=>Date.parse(r.date+"T00:00:00Z")).filter(Number.isFinite);
     if(!dates.length)return null;
-    const min=Math.min(...dates),max=Math.max(...dates);
-    const panels=keys.map((key,k)=>{
-      const values=rows.map(o=>key==="difference"?Number(o.vv_median_db)-Number(o.vh_median_db):Number(o[key])).map((v,i)=>({v,i})).filter(x=>Number.isFinite(x.v));
-      if(!values.length)return "";
-      const lo=Math.min(...values.map(x=>x.v)),hi=Math.max(...values.map(x=>x.v)),y0=25+k*145;
-      const x=i=>left+(Date.parse(rows[i].acquired_at||rows[i].aggregation_start||"")-min)/(max-min||1)*(right-left);
-      const y=v=>y0+85-(v-lo)/(hi-lo||1)*58;
-      const path=values.map((q,i)=>(i?"L":"M")+x(q.i).toFixed(1)+","+y(q.v).toFixed(1)).join(" ");
-      return "<text x='8' y='"+(y0+14)+"' font-size='14' font-weight='700' fill='"+colors[k%3]+"'>"+labels[k]+"</text><line x1='"+left+"' y1='"+(y0+86)+"' x2='"+right+"' y2='"+(y0+86)+"' stroke='#CBD5CE'/><path d='"+path+"' fill='none' stroke='"+colors[k%3]+"' stroke-width='2.5'/>"+values.map(q=>"<circle cx='"+x(q.i)+"' cy='"+y(q.v)+"' r='4' fill='"+colors[k%3]+"'><title>"+dateOnly(rows[q.i].acquired_at||rows[q.i].aggregation_start)+" · "+q.v.toFixed(4)+"</title></circle>").join("")+values.map(q=>"<text x='"+x(q.i)+"' y='"+(y0+105)+"' font-size='9' text-anchor='middle' fill='#52645A'>"+dateOnly(rows[q.i].acquired_at||rows[q.i].aggregation_start).slice(5)+"</text>").join("");
-    }).join("");
-    return "<svg xmlns='http://www.w3.org/2000/svg' width='900' height='"+H+"' viewBox='0 0 900 "+H+"'><text x='8' y='15' font-size='10' fill='#667085'>"+title+"</text>"+panels+"</svg>";
+    const minT=Math.min(...dates),maxT=Math.max(...dates),span=Math.max(1,maxT-minT);
+    const x=date=>left+(Date.parse(date+"T00:00:00Z")-minT)/span*(W-left-right);
+    const colors=["#2563eb","#0f766e","#b45309"];
+    let body="<rect width='"+W+"' height='"+H+"' fill='#ffffff'/><text x='"+(W/2)+"' y='28' text-anchor='middle' font-family='Arial' font-size='18' font-weight='700' fill='#172033'>"+esc(title)+"</text>";
+    keys.forEach((key,index)=>{
+      const y0=top+index*(panelH+gap),vals=ordered.map(r=>Number(r[key])).filter(Number.isFinite);
+      if(!vals.length)return;
+      const lo=Math.min(...vals),hi=Math.max(...vals),pad=Math.max(.8,(hi-lo)*.15),low=lo-pad,high=hi+pad;
+      const y=v=>y0+((high-v)/(high-low||1))*panelH;
+      body+="<text x='"+left+"' y='"+(y0-12)+"' font-family='Arial' font-size='15' font-weight='700' fill='"+colors[index]+"'>"+esc(labels[index])+"</text>";
+      for(let t=0;t<5;t++){
+        const value=high-(high-low)*t/4,py=y(value);
+        body+="<line x1='"+left+"' y1='"+py+"' x2='"+(W-right)+"' y2='"+py+"' stroke='#d9dee7'/><text x='"+(left-12)+"' y='"+(py+4)+"' text-anchor='end' font-family='Arial' font-size='11' fill='#344054'>"+value.toFixed(1)+"</text>";
+      }
+      events.forEach(event=>{
+        const sx=Math.max(left,x(event.start)),ex=Math.min(W-right,x(event.end));
+        if(ex>sx)body+="<rect x='"+sx+"' y='"+y0+"' width='"+(ex-sx)+"' height='"+panelH+"' fill='#dc2626' opacity='.16'><title>Candidate single drainage transition: "+esc(event.start)+" to "+esc(event.end)+"</title></rect>";
+      });
+      let segment=[];
+      const flush=()=>{if(segment.length>1)body+="<polyline points='"+segment.map(r=>x(r.date).toFixed(1)+","+y(Number(r[key])).toFixed(1)).join(" ")+"' fill='none' stroke='"+colors[index]+"' stroke-width='3' stroke-linejoin='round'/>";segment=[];};
+      ordered.forEach(row=>{
+        const value=Number(row[key]);
+        if(!Number.isFinite(value)){flush();return;}
+        if(segment.length&&(Date.parse(row.date+"T00:00:00Z")-Date.parse(segment[segment.length-1].date+"T00:00:00Z"))/86400000>18)flush();
+        segment.push(row);
+      });flush();
+      ordered.forEach(row=>{
+        const value=Number(row[key]);if(!Number.isFinite(value))return;
+        body+="<circle cx='"+x(row.date).toFixed(1)+"' cy='"+y(value).toFixed(1)+"' r='4.5' fill='"+colors[index]+"'><title>"+esc(row.date+" · "+labels[index]+" "+value.toFixed(2))+"</title></circle>";
+      });
+      body+="<line x1='"+left+"' y1='"+(y0+panelH)+"' x2='"+(W-right)+"' y2='"+(y0+panelH)+"' stroke='#667085'/>";
+      ordered.forEach((row,i)=>{if(i===0||i===ordered.length-1||i%Math.ceil(ordered.length/7)===0)body+="<text x='"+x(row.date)+"' y='"+(y0+panelH+18)+"' text-anchor='middle' font-family='Arial' font-size='10' fill='#344054'>"+esc(row.date)+"</text>";});
+      if(events.length)body+="<text x='"+(W-right-4)+"' y='"+(y0+14)+"' text-anchor='end' font-family='Arial' font-size='10' font-weight='700' fill='#b91c1c'>Red shade: acquisition-bounded candidate transition interval</text>";
+    });
+    body+="<text x='"+(W/2)+"' y='"+(H-12)+"' text-anchor='middle' font-family='Arial' font-size='12' fill='#344054'>Actual acquisition dates only · no daily interpolation</text>";
+    return "<svg xmlns='http://www.w3.org/2000/svg' width='"+W+"' height='"+H+"' viewBox='0 0 "+W+" "+H+"'>"+body+"</svg>";
   }
   function s2ChartSvg(rows) {
     const keys=["ndvi","ndmi","ndre","evi","savi"],names=["NDVI","NDMI","NDRE","EVI","SAVI"];
@@ -64,6 +119,9 @@
     if(!window.pdfMake)throw new Error("PDF library did not load. Refresh the page and try again.");
     const generatedAt=new Date().toISOString(),summary=run.summary||{};
     const s1=observations.filter(o=>o.sensor==="S1"),s2=observations.filter(o=>o.sensor==="S2");
+    const s1Rows=s1.map(o=>({date:dateOnly(o.acquired_at),vvDb:Number(o.vv_median_db),vhDb:Number(o.vh_median_db),vvMinusVhDb:Number(o.vv_median_db)-Number(o.vh_median_db),source:o}));
+    const events=singleDrainageEvents(s1Rows);
+    const classified=s1Rows.map(o=>({row:o,classification:classifyS1(o)}));
     const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(observations))).then(b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""));
     const ref="SH-dMRV-"+generatedAt.slice(0,10).replaceAll("-","")+"-"+safe(field.field_code||"FIELD")+"-"+String(run.id).slice(0,8).toUpperCase();
     const body=[];
@@ -77,9 +135,9 @@
     para("Intellectual property attribution: Original dMRV concept, framework, analytical methodology and report architecture attributed to Raja Vadlamani. See the Intellectual Property and Attribution Notice at the end of this report.");
     para("Report reference: "+ref,"brand"); para("Generated: "+generatedAt+" UTC"); para("Observation-data SHA-256: "+hash);
     section("1. Executive summary and field identification");
-    para("Finding: Screening interpretation not performed in SDE validation-only workflow","finding");
-    para("Scientific status: VALIDATION ONLY · No drainage event determination is made.");
-    para("Interpretation status: NOT PERFORMED. This report reproduces extracted satellite evidence and provenance. It does not classify drainage, infer soil moisture, establish farmer action, or assess methodology compliance. Candidate-event screening remains disabled pending independent model validation.","warning");
+    para("Finding: "+(events.length?events.length+" candidate single drainage transition(s) identified":"No candidate single drainage transition identified"),"finding");
+    para("Scientific status: BETA-ALIGNED RADAR SCREENING ONLY · Not field confirmation.");
+    para("A candidate transition is flagged when one actual acquisition matches a paired open-water-like or wet/saturated reference band and the next acquisition matches neither water-related band, within an observation gap of 18 days or less. The red chart band spans the two actual acquisition dates. It is not a confirmed drainage date, a continuous observation window, or proof of farmer action. Indicative bands are not locally calibrated.","warning");
     addTable(["FIELD REFERENCE","CROP","RUN ID"],[[field.field_code,field.crop,run.id]],7);
     addTable(["MONITORING PERIOD","BOUNDARY VERSION","BOUNDARY SHA-256"],[[(run.monitoring_start||"—")+" to "+(run.monitoring_end||"—"),boundary?.version_no??summary.boundary_version??"Not recorded",boundary?.source_sha256||summary.boundary_sha256||"Not recorded"]],6.5);
     addTable(["RUN STATUS","SENTINEL-1 OBSERVATIONS","SENTINEL-2 P5D COMPOSITES"],[[String(run.status||"unknown").toUpperCase(),s1.length,s2.length]],7);
@@ -96,9 +154,9 @@
     ],7);
     section("3. Satellite observation graphs");
     para("Sentinel-1 · VV, VH and VV−VH backscatter","subhead");
-    const s1Svg=lineChartSvg(s1,["vv_median_db","vh_median_db","difference"],["VV (dB)","VH (dB)","VV−VH (dB)"],"Sentinel-1 actual acquisition dates");
+    const s1Svg=lineChartSvg(s1Rows,["vvDb","vhDb","vvMinusVhDb"],["VV (dB)","VH (dB)","VV − VH (dB)"],"Sentinel-1 field backscatter · "+field.field_code,events);
     if(s1Svg)body.push({svg:s1Svg,fit:[760,330],alignment:"center",margin:[0,2,0,5]});else para("No Sentinel-1 acquisitions were saved in this run.");
-    para("Actual acquisition dates only; gaps are not interpolated. No drainage transition is inferred in this validation-only report.");
+    para("VV, VH and VV−VH are plotted at actual acquisition dates. Red shading marks each candidate detection interval between the preceding water-related acquisition and the next acquisition outside both water-related bands. Gaps are not interpolated; line segments are broken when the gap exceeds 18 days.");
     section("3A. Sentinel-2 complementary optical evidence");
     para("Sentinel-2 values are five-day aggregation composites (P5D). Interval start and end dates are not individual scene acquisition timestamps. Provider sampleCount, noDataCount and geometryPixelCount are retained as separate fields and are not assumed to reconcile arithmetically.");
     const s2Svg=s2ChartSvg(s2);
@@ -107,11 +165,21 @@
     addTable(["Observation interval (UTC)","NDVI mean","NDVI P50","NDMI mean","NDMI P50","NDRE mean","NDRE P50","EVI mean","EVI P50","SAVI mean","SAVI P50","Sample count","No-data count","Geometry pixels","Quality flags"],
       s2.map(o=>{const v=o.indices||{},pm=o.provider_metadata||{};return [dateOnly(o.aggregation_start)+" to "+dateOnly(o.aggregation_end),...idx.flatMap(k=>[fmt(v[k]?.mean),fmt(v[k]?.median)]),pm.sample_count??pm.sampleCount??"Not supplied",pm.no_data_count??pm.noDataCount??"Not supplied",pm.geometry_pixel_count??pm.geometryPixelCount??"Not supplied",(o.quality_flags||[]).join(", ")||"—"];}),5.2);
     section("3B. Sentinel-2 trend takeaways and relationship to candidate events");
-    para("Trend interpretation: NOT PERFORMED. The SDE run stores optical statistics but does not apply the Beta drainage screening logic. Missing intervals are not interpolated. No relationship to a candidate drainage event is asserted.");
+    para("Sentinel-2 provides complementary optical context. Its P5D intervals are not individual acquisition dates and are not used to create, move or confirm the Sentinel-1 candidate event dates. Event-specific optical corroboration is reported only where an actual P5D interval overlaps the radar detection interval.");
     section("4. Integrated evidence synthesis and preliminary screening conclusion");
-    para("Sentinel-1 extraction saved "+s1.length+" acquisition-level observation(s); Sentinel-2 extraction saved "+s2.length+" P5D interval(s). These are complementary sensor records. No integrated event screening or event attribution was performed in this SDE run. Independent water-management logs, field registers, geotagged photographs and auditor field checks are required before any compliance conclusion.");
+    para("Sentinel-1 extraction saved "+s1.length+" acquisition-level observation(s) and flagged "+events.length+" candidate transition(s) under the Beta single-event screening rule. Sentinel-2 saved "+s2.length+" P5D interval(s) as complementary evidence. These results are screening outputs only. Independent water-management logs, field registers, geotagged photographs and auditor field checks are required before any compliance conclusion.");
     section("5. Interpretation and screening findings");
-    para("Not performed. The current SDE model configuration is validation-only and is not a locally calibrated drainage classifier. No candidate transition, dry-like interval, drainage date or confidence level is assigned by this report.");
+    para(classified.filter(x=>x.classification).length+" of "+s1Rows.length+" Sentinel-1 observation(s) matched exactly one paired reference band; "+classified.filter(x=>!x.classification).length+" did not match exactly one band. The indicative reference ranges are not locally calibrated. A candidate single drainage transition requires a preceding open-water-like or wet/saturated paired-band match followed by an acquisition outside both water-related bands; complete moisture depletion and a second dry-like acquisition are not required.");
+    if(events.length){
+      addTable(["Candidate","Last water-related acquisition","First subsequent acquisition outside water-related bands","Detection interval","Signal basis","Screening signal","Gap (days)"],
+        events.map((e,i)=>["Candidate "+(i+1),e.before.date,e.after.date,e.start+" to "+e.end,e.signalBasis,e.confidence,e.gapDays.toFixed(0)]),5.8);
+      events.forEach((e,i)=>{
+        para("Candidate single drainage event "+(i+1)+": "+e.start+" to "+e.end+". Previous acquisition "+e.before.date+" matched the "+classifyS1(e.before)?.label+" reference band; acquisition "+e.after.date+" no longer matched either water-related band ("+e.gapDays+"-day observation gap). VV change: "+e.vvChange.toFixed(2)+" dB; VH change: "+e.vhChange.toFixed(2)+" dB; VV−VH change: "+e.differenceChange.toFixed(2)+" dB. This is a candidate transition consistent with recession of a water-related radar signature, not proof of the farmer physically opening a drain.","body");
+      });
+    }else{
+      para("No candidate single drainage transition was identified under the Beta rule for the available acquisition sequence.");
+    }
+    para("The legacy persistent dry-like period view is separate and requires at least two consecutive dry-like reference-band matches. A single dry-like match is not treated as a persistent period.");
     section("5A. Complete extracted Sentinel-1 observation records");
     para("Field-level median backscatter statistics; these are not original full-resolution Sentinel-1 GRD raster pixels.");
     addTable(["Acquired at (UTC)","Orbit","Pass","VV dB","VH dB","VV−VH dB","Valid pixels","Geometry pixels","Raw response SHA-256"],
@@ -120,11 +188,13 @@
     addTable(["Interval start (UTC)","Interval end (UTC)","NDVI mean / P50","NDMI mean / P50","NDRE mean / P50","EVI mean / P50","SAVI mean / P50","Valid pixels","No-data pixels","Quality flags"],
       s2.map(o=>[dateOnly(o.aggregation_start),dateOnly(o.aggregation_end),...idx.map(k=>fmt(o.indices?.[k]?.mean)+" / "+fmt(o.indices?.[k]?.median)),o.valid_pixel_count??"Not reported",o.no_data_pixel_count??"Not reported",(o.quality_flags||[]).join(", ")||"—"]),6);
     section("6. Reference bands and classification rule");
-    para("Indicative paired reference bands from the Beta dMRV framework are shown for methodological context only. They have not been calibrated or applied by this SDE validation-only run; no observation is classified against them.");
+    para("The following paired reference ranges are the same indicative screening bands used by the Beta single-event rule. A match is assigned only when both VV and VH fall within the same paired band. Overlapping or unmatched observations are not forced into a class.");
     addTable(["Reference label","VV range (dB)","VH range (dB)"],[
       ["Open / potentially flooded","−18 to −15","−24 to −21"],["Dry-like bare-soil signature","−16 to −13","−22 to −19"],
       ["Wet / potentially saturated soil","−12 to −8","−18 to −15"],["Vegetation-influenced rice signature","−10 to −6","−16 to −12"]
     ],7);
+    addTable(["Acquisition date","VV (dB)","VH (dB)","VV−VH (dB)","Paired reference classification"],
+      classified.map(x=>[x.row.date,fmt(x.row.vvDb),fmt(x.row.vhDb),fmt(x.row.vvMinusVhDb),x.classification?.label||"No direct paired reference-band match"]),6);
     section("7. Field activity annotations");
     para("No SDE field-activity annotation source is currently connected to this report. Planting, drainage and harvest actions are therefore unavailable here and are not inferred from satellite data.");
     section("8. Processing and evidence provenance");
@@ -163,7 +233,7 @@
       ["S2 unique intervals",new Set(s2.map(o=>String(o.aggregation_start)+"|"+String(o.aggregation_end))).size,"Check against saved row count"],
       ["Quality flags",observations.reduce((n,o)=>n+(o.quality_flags||[]).length,0),"Review flagged observations"],
       ["Largest S2 interval gap",gapDays.length?Math.max(...gapDays)+" days":"Not calculable","Inspect temporal continuity"],
-      ["Boundary geometry",boundary?.geometry_geojson?.type||"Not available","Registered geometry only"],["Scientific interpretation","NOT PERFORMED","VALIDATION ONLY"]
+      ["Boundary geometry",boundary?.geometry_geojson?.type||"Not available","Registered geometry only"],["Scientific interpretation","BETA-ALIGNED RADAR SCREENING ONLY","NOT FIELD CONFIRMATION"]
     ],7);
     body.push({text:"11. Independent auditor verification and review record",style:"section",pageBreak:"before"});
     para("To be completed by the reviewing auditor. This page is not completed or approved by Sage Harvest Agro.");
