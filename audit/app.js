@@ -646,10 +646,10 @@ async function loadAuditFieldEvidence(fieldId) {
   try {
     const [fields, boundaries, runs] = await Promise.all([
       restRequest("audit_fields?id=eq." + encodeURIComponent(fieldId) + "&select=id,field_code,crop,village,district,state,location_verified_status,is_synthetic&limit=1"),
-      restRequest("audit_boundaries?field_id=eq." + encodeURIComponent(fieldId) + "&select=id,version_no,original_filename,area_m2,vertex_count,source_sha256,uploaded_at,geometry_geojson,geometry_bbox,geometry_validation&order=version_no.desc&limit=1"),
+      restRequest("audit_boundaries?field_id=eq." + encodeURIComponent(fieldId) + "&select=id,version_no,original_filename,area_m2,vertex_count,source_sha256,uploaded_at,geometry_geojson,geometry_bbox,geometry_validation&order=version_no.desc&limit=50"),
       restRequest("audit_runs?field_id=eq." + encodeURIComponent(fieldId) + "&select=id,monitoring_start,monitoring_end,status,finding,summary,requested_at,completed_at&order=requested_at.desc&limit=10")
     ]);
-    const field = fields?.[0], boundary = boundaries?.[0];
+    const field = fields?.[0], boundaryList = boundaries || [], boundary = boundaryList[0];
     if (!field) throw new Error("The selected field is no longer available in the SDE register.");
     summary.textContent = [
       "Field: " + field.field_code,
@@ -665,7 +665,7 @@ async function loadAuditFieldEvidence(fieldId) {
       for(const run of runs){
         const button=document.createElement("button");button.type="button";button.className="button secondary";button.style.margin="0 8px 8px 0";
         button.textContent="Report · "+new Date(run.requested_at).toLocaleString("en-IN")+" · "+run.status;
-        button.addEventListener("click",()=>generateAuditEvidenceReport(run,field,boundary));reportHost.append(button);
+        button.addEventListener("click",()=>{const runBoundary=boundaryList.find(b=>Number(b.version_no)===Number(run.summary?.boundary_version))||boundary;generateAuditEvidenceReport(run,field,runBoundary);});reportHost.append(button);
       }
     }
     const allObs = [];
