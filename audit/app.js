@@ -322,7 +322,9 @@ function renderPreviewMap(parsed) {
 function showPreview(parsed, hash) {
   $("preview-empty").classList.add("hidden");
   $("preview-map").classList.remove("hidden");
-  $("preview-map").innerHTML = renderPreviewMap(parsed);
+  $("preview-map").innerHTML = renderPreviewMap(parsed) +
+    '<div class="preview-map-status" role="status">Loading Esri World Imagery…</div>' +
+    '<div class="preview-map-attribution">Basemap: Esri World Imagery · Boundary: uploaded KML · WGS84</div>';
   $("geometry-preview").classList.remove("hidden");
   $("preview-type").textContent = parsed.type;
   $("preview-polygons").textContent = String(parsed.polygonCount);
@@ -330,6 +332,110 @@ function showPreview(parsed, hash) {
   $("preview-area").textContent = `${parsed.areaM2.toLocaleString("en-IN", { maximumFractionDigits: 1 })} m² (approx.)`;
   $("preview-bbox").textContent = parsed.bbox.map((n) => n.toFixed(6)).join(", ");
   $("preview-hash").textContent = hash;
+  enhancePreviewWithImagery(parsed);
+}
+
+async function enhancePreviewWithImagery(parsed) {
+  const host = $("preview-map");
+  const status = host.querySelector(".preview-map-status");
+  const polygons = parsed.type === "Polygon" ? [parsed.coordinates] : parsed.coordinates;
+  const points = polygons.flatMap((polygon) => polygon.flatMap((ring) => ring))
+    .filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]));
+  if (!points.length) return;
+  const project = (lon, lat, zoom) => {
+    const size = 256 * Math.pow(2, zoom);
+    const safeLat = Math.max(-85.05112878, Math.min(85.05112878, lat));
+    const sin = Math.sin(safeLat * Math.PI / 180);
+    return {
+      x: (lon + 180) / 360 * size,
+      y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * size
+    };
+  };
+  const west = Math.min(...points.map((p) => p[0]));
+  const east = Math.max(...points.map((p) => p[0]));
+  const south = Math.min(...points.map((p) => p[1]));
+  const north = Math.max(...points.map((p) => p[1]));
+  const width = 720, height = 420, padding = 42;
+  let zoom = 10, centre = null;
+  for (let candidate = 19; candidate >= 10; candidate--) {
+    const nw = project(west, north, candidate), se = project(east, south, candidate);
+    if (se.x - nw.x <= width - padding * 2 && se.y - nw.y <= height - padding * 2) {
+      zoom = candidate;
+      centre = { x: (nw.x + se.x) / 2, y: (nw.y + se.y) / 2 };
+      break;
+    }
+  }
+  if (!centre) {
+    const nw = project(west, north, zoom), se = project(east, south, zoom);
+    centre = { x: (nw.x + se.x) / 2, y: (nw.y + se.y) / 2 };
+  }
+  const canvas = document.createElement("canvas");
+  canvas.className = "preview-map-imagery";
+  canvas.width = width;
+  canvas.height = height;
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", "Esri satellite imagery with the uploaded KML field boundary overlaid");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    if (status) status.textContent = "Satellite imagery is unavailable; showing the KML geometry preview.";
+    return;
+  }
+  const left = centre.x - width / 2, top = centre.y - height / 2;
+  const minTileX = Math.floor(left / 256), maxTileX = Math.floor((left + width) / 256);
+  const minTileY = Math.floor(top / 256), maxTileY = Math.floor((top + height) / 256);
+  const tileCount = (maxTileX - minTileX + 1) * (maxTileY - minTileY + 1);
+  if (tileCount > 100) {
+    if (status) status.textContent = "Field extent is too large for this preview scale; showing the KML geometry preview.";
+    return;
+  }
+  const loadTile = (x, y) => new Promise((resolve, reject) => {
+    const image = new Image();
+    const timeout = window.setTimeout(() => reject(new Error("Imagery tile request timed out.")), 9000);
+    image.crossOrigin = "anonymous";
+    image.onload = () => { window.clearTimeout(timeout); resolve({ image, x, y }); };
+    image.onerror = () => { window.clearTimeout(timeout); reject(new Error("Imagery tile could not be loaded.")); };
+    image.src = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/" + zoom + "/" + y + "/" + x;
+  });
+  try {
+    const jobs = [];
+    for (let x = minTileX; x <= maxTileX; x++) {
+      for (let y = minTileY; y <= maxTileY; y++) jobs.push(loadTile(x, y));
+    }
+    const tiles = await Promise.all(jobs);
+    if (state.parsed !== parsed || !host.isConnected) return;
+    ctx.fillStyle = "#eef2ed";
+    ctx.fillRect(0, 0, width, height);
+    tiles.forEach(({ image, x, y }) => {
+      ctx.drawImage(image, x * 256 - left, y * 256 - top, 256, 256);
+    });
+    const toCanvas = (point) => {
+      const p = project(point[0], point[1], zoom);
+      return [p.x - left, p.y - top];
+    };
+    polygons.forEach((polygon) => {
+      ctx.beginPath();
+      polygon.forEach((ring) => {
+        ring.forEach((point, index) => {
+          const [x, y] = toCanvas(point);
+          if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+      });
+      ctx.fillStyle = "rgba(242, 193, 78, 0.22)";
+      ctx.fill("evenodd");
+      ctx.strokeStyle = "#f2c14e";
+      ctx.lineWidth = 3;
+      ctx.lineJoin = "round";
+      ctx.stroke();
+    });
+    const fallback = host.querySelector(".preview-map-svg");
+    if (fallback) fallback.replaceWith(canvas);
+    if (status) status.textContent = "Satellite basemap loaded. The outlined polygon is the boundary from the uploaded KML.";
+  } catch (error) {
+    if (state.parsed === parsed && status) {
+      status.textContent = "Satellite imagery could not be loaded. The KML geometry preview remains available.";
+    }
+  }
 }
 
 $("login-form").addEventListener("submit", async (event) => {
