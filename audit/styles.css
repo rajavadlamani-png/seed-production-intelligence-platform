@@ -437,3 +437,13 @@ footer{
 .consent-row input{flex:0 0 auto;width:17px;height:17px;margin:2px 0 0;accent-color:#315c43}
 .consent-row a{color:#24583a;font-weight:750;text-decoration:underline;text-underline-offset:2px}
 .consent-row a:hover{color:#173d2c}
+
+
+/* Cleaner satellite field preview and compact map controls */
+.preview-map{position:relative;background:#e9eee9}
+.preview-map-imagery{display:block;width:100%;height:auto;max-height:440px;object-fit:contain;background:#e9eee9}
+.preview-map-controls{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#f8faf7;border-top:1px solid #dce5de}
+.preview-map-controls button{min-width:34px;height:30px;padding:0 10px;border:1px solid #cbd8ce;border-radius:7px;background:#fff;color:#244b35;font:600 13px ui-sans-serif,system-ui,sans-serif;cursor:pointer}
+.preview-map-controls button:hover{background:#edf4ee;border-color:#789681}
+.preview-map-controls button:focus-visible{outline:2px solid #b9974b;outline-offset:2px}
+.preview-map-controls button[data-map-zoom="in"],.preview-map-controls button[data-map-zoom="out"]{font-size:19px;line-height:1}
