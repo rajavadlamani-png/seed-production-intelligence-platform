@@ -428,3 +428,10 @@ footer{
 .contact-methods a:hover{text-decoration:underline;color:#1f3d2e}
 .contact-methods a span{display:inline-flex;justify-content:center;min-width:24px;margin-right:7px;color:#9b8654;font-weight:800}
 @media(max-width:600px){.contact-person{align-items:flex-start;gap:14px}.contact-portrait{width:104px;height:124px}.contact-person-details h3{font-size:19px}}
+
+
+/* Required acknowledgement for permanent KML evidence intake */
+.consent-row{display:flex;align-items:flex-start;gap:11px;padding:14px 15px;border:1px solid #d9cba9;border-radius:10px;background:#fbf8ef;color:#4d493c;font-size:12px;line-height:1.6;font-weight:500}
+.consent-row input{flex:0 0 auto;width:17px;height:17px;margin:2px 0 0;accent-color:#315c43}
+.consent-row a{color:#24583a;font-weight:750;text-decoration:underline;text-underline-offset:2px}
+.consent-row a:hover{color:#173d2c}
