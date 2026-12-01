@@ -11,7 +11,7 @@ const workspaceViewTitles = {
   faqs: "Frequently Asked Questions",
   science: "Scientific References & Methodology",
   contact: "Contact & Support",
-  privacy: "Privacy & Data Handling",
+  privacy: "Data Governance & Privacy",
   confidentiality: "Confidentiality & Disclaimer",
   licences: "Licences & Attributions",
 };
