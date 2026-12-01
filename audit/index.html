@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#173d2c">
   <title>Single Drainage Audit Workbench</title>
   <link rel="icon" type="image/svg+xml" href="../assets/sage-harvest-logo.svg">
-  <link rel="stylesheet" href="./styles.css?v=sage-harvest-platform-branding-20261130">
+  <link rel="stylesheet" href="./styles.css?v=anvora-sidebar-navigation-20261201">
 </head>
 <body>
   <header class="topbar">
@@ -19,6 +19,7 @@
     <div class="topbar-spacer"></div>
     <span id="session-label" class="session-label">Not signed in</span>
     <button id="signout" class="button secondary hidden" type="button">Sign out</button>
+    <button id="mobile-nav-toggle" class="mobile-nav-toggle hidden" type="button" aria-label="Open navigation" aria-expanded="false">☰</button>
   </header>
 
   <main class="layout">
@@ -34,8 +35,33 @@
       <p id="login-message" class="message" role="status"></p>
     </section>
 
-    <section id="workspace" class="hidden">
-      <div class="hero">
+    <section id="workspace" class="hidden workspace-shell">
+      <aside class="sidebar" id="workspace-sidebar" aria-label="Main navigation">
+        <div class="sidebar-heading">WORKSPACE</div>
+        <button class="nav-item active" type="button" data-view="dashboard" aria-current="page"><span class="nav-icon">⌂</span><span>Dashboard</span></button>
+        <button class="nav-item" type="button" data-view="projects"><span class="nav-icon">▤</span><span>Project Register</span></button>
+        <button class="nav-item" type="button" data-view="fields"><span class="nav-icon">⌖</span><span>Field Register</span></button>
+        <button class="nav-item" type="button" data-view="satellite"><span class="nav-icon">◉</span><span>Satellite Evidence</span></button>
+        <div class="sidebar-heading">GUIDANCE & SUPPORT</div>
+        <button class="nav-item" type="button" data-view="how-to"><span class="nav-icon">▣</span><span>How to Use</span></button>
+        <button class="nav-item" type="button" data-view="faqs"><span class="nav-icon">?</span><span>FAQs</span></button>
+        <button class="nav-item" type="button" data-view="science"><span class="nav-icon">⌁</span><span>Scientific References</span></button>
+        <button class="nav-item" type="button" data-view="contact"><span class="nav-icon">✉</span><span>Contact & Support</span></button>
+        <div class="sidebar-heading">POLICIES & INFORMATION</div>
+        <button class="nav-item" type="button" data-view="privacy"><span class="nav-icon">◈</span><span>Privacy Policy</span></button>
+        <button class="nav-item" type="button" data-view="confidentiality"><span class="nav-icon">◇</span><span>Confidentiality & Disclaimer</span></button>
+        <button class="nav-item" type="button" data-view="licences"><span class="nav-icon">©</span><span>Licences & Attributions</span></button>
+      </aside>
+      <div class="workspace-main">
+        <div class="workspace-toolbar">
+          <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Open navigation" aria-expanded="false">☰</button>
+          <div><div class="panel-kicker">SAGE HARVEST · ANVORA</div><div class="toolbar-title" id="current-view-title">Dashboard</div></div>
+          <div class="toolbar-spacer"></div>
+          <span class="workspace-status"><span class="status-dot"></span> Secure workspace</span>
+        </div>
+        <div class="workspace-pages">
+          <section class="workspace-view active" data-page="dashboard">
+            <div class="hero">
         <div>
           <div class="panel-kicker">EVIDENCE INTAKE · PHASE 1</div>
           <h2>Register an original field boundary</h2>
@@ -43,8 +69,30 @@
         </div>
         <div class="hero-status"><span class="status-dot"></span> Private evidence store</div>
       </div>
-
-      <section class="panel project-panel">
+            <div class="dashboard-grid">
+              <button class="dashboard-card" type="button" data-go-view="projects"><span class="dashboard-card-icon">▤</span><strong>Project Register</strong><span>Register carbon projects and review their current applicability status.</span><em>Open project register →</em></button>
+              <button class="dashboard-card" type="button" data-go-view="fields"><span class="dashboard-card-icon">⌖</span><strong>Field Register</strong><span>Preserve original KML boundaries, metadata and version history.</span><em>Open field register →</em></button>
+              <button class="dashboard-card" type="button" data-go-view="satellite"><span class="dashboard-card-icon">◉</span><strong>Satellite Evidence</strong><span>Retrieve Sentinel observations and review saved audit runs.</span><em>Open satellite evidence →</em></button>
+            </div>
+            <section class="panel status-panel">
+        <div>
+          <div class="panel-kicker">AUDIT WORKFLOW</div>
+          <h3>KML-to-evidence audit</h3>
+          <p class="muted">Register the original KML, run Sentinel-1 acquisition extraction and Sentinel-2 five-day composites, review the observation register, and generate the evidence report for the selected run.</p>
+        </div>
+        <div class="module-list">
+          <div><span class="module-state done">Step 1</span> Preserve KML, boundary geometry and source hash</div>
+          <div><span class="module-state done">Step 2</span> Select field and monitoring period</div>
+          <div><span class="module-state done">Step 3</span> Extract Sentinel-1 observations</div>
+          <div><span class="module-state done">Step 4</span> Extract Sentinel-2 five-day composites</div>
+          <div><span class="module-state done">Step 5</span> Review evidence and generate report</div>
+        </div>
+      </section>
+            <div class="notice dashboard-note"><strong>Scientific limitation:</strong> Satellite observations are screening evidence. They do not independently establish farmer drainage, soil moisture, methodology compliance or carbon-credit eligibility.</div>
+          </section>
+          <section class="workspace-view" data-page="projects">
+            <div class="page-intro"><div class="panel-kicker">WORKSPACE · PROJECTS</div><h2>Project Register</h2><p class="muted">Register and review project references associated with field-level evidence.</p></div>
+            <section class="panel project-panel">
         <div class="panel-kicker">PROJECT REGISTER</div>
         <h3>Register the carbon project (optional at intake)</h3>
         <p class="muted small">Project start date and monitoring-plan details are needed before methodology and VCS transition applicability can be assessed. VM0051 v1.1 is a reference only until the project's documents and VVB requirements are checked.</p>
@@ -68,8 +116,10 @@
           </table>
         </div>
       </section>
-
-      <div class="notice">
+          </section>
+          <section class="workspace-view" data-page="fields">
+            <div class="page-intro"><div class="panel-kicker">WORKSPACE · FIELD METADATA</div><h2>Field Register</h2><p class="muted">Register original KML boundaries, record source metadata and review boundary versions.</p></div>
+            <div class="notice">
         <strong>Important:</strong> A KML filename is not a verified grower or field identity. Enter the field code and administrative location from the source record. Location verification remains <em>UNABLE TO VERIFY</em> until an approved administrative-boundary source is configured.
       </div>
 
@@ -119,8 +169,26 @@
           </div>
         </section>
       </div>
-
-      <section class="panel" id="audit-workflow">
+            <section class="panel registry-panel">
+        <div class="registry-heading">
+          <div>
+            <div class="panel-kicker">EVIDENCE REGISTER</div>
+            <h3>Registered fields and boundary versions</h3>
+          </div>
+          <button id="refresh-register" class="button secondary" type="button">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field code / report</th><th>Crop / location</th><th>Boundary versions</th><th>Location status</th><th>Type</th></tr></thead>
+            <tbody id="registry-rows"><tr><td colspan="5" class="muted">Sign in to load the register.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+          </section>
+          <section class="workspace-view" data-page="satellite">
+            <div class="page-intro"><div class="panel-kicker">WORKSPACE · SATELLITE EVIDENCE</div><h2>Satellite Evidence</h2><p class="muted">Retrieve Sentinel-1 and Sentinel-2 observations for a registered field and monitoring period.</p></div>
+            <section class="panel" id="audit-workflow">
         <div class="panel-kicker">SATELLITE EVIDENCE · PHASE 2</div>
         <h3>Single Drainage Event screening</h3>
         <p class="muted small">Select one registered SDE field and a monitoring period. Extraction will use the complete registered KML polygon; a point-on-surface is for map reference only.</p>
@@ -147,43 +215,94 @@
         </div>
         <p class="muted small">Scientific limitation: radar backscatter is not a direct soil-moisture measurement and cannot, by itself, establish that a farmer drained a field. Candidate transition windows require independent field evidence.</p>
       </section>
-
-      <section class="panel status-panel">
-        <div>
-          <div class="panel-kicker">AUDIT WORKFLOW</div>
-          <h3>KML-to-evidence audit</h3>
-          <p class="muted">Register the original KML, run Sentinel-1 acquisition extraction and Sentinel-2 five-day composites, review the observation register, and generate the evidence report for the selected run.</p>
+          </section>
+          <section class="workspace-view" data-page="how-to">
+            <div class="page-intro"><div class="panel-kicker">GUIDANCE & SUPPORT</div><h2>How to Use This Platform</h2><p class="muted">The current operating sequence for the Single Drainage Audit workspace.</p></div>
+            <section class="panel guide-panel"><ol class="guide-steps">
+              <li><strong>Sign in</strong><span>Use the authorised administrator account. New account registration is disabled.</span></li>
+              <li><strong>Register a project (where applicable)</strong><span>Enter the project reference, name and available project details. Applicability is not assessed automatically.</span></li>
+              <li><strong>Register a field boundary</strong><span>Enter the field code and administrative details, select the project if applicable, and upload the original KML. Review the geometry preview and source-file hash before registration.</span></li>
+              <li><strong>Retrieve satellite evidence</strong><span>Select the registered field and monitoring period, then run the Sentinel-1 and Sentinel-2 extraction workflow. Keep the page open while extraction runs.</span></li>
+              <li><strong>Review observations and audit history</strong><span>Check acquisition dates, sensor, product, orbit, coverage and quality information. Review saved runs for the selected field.</span></li>
+              <li><strong>Export the evidence report</strong><span>Use the report action for a completed run. The report is generated from saved evidence and can be saved through the browser print dialog.</span></li>
+            </ol><div class="subnotice">Use source-record field details. A KML filename or satellite signal is not proof of farmer identity or drainage. Location remains UNABLE TO VERIFY until an approved administrative-boundary source is configured.</div></section>
+          </section>
+          <section class="workspace-view" data-page="faqs">
+            <div class="page-intro"><div class="panel-kicker">GUIDANCE & SUPPORT</div><h2>Frequently Asked Questions</h2></div>
+            <section class="panel faq-panel">
+              <details><summary>Does the platform certify that a farmer drained a field?</summary><p>No. Satellite observations are screening evidence only. A candidate transition requires independent field evidence and review.</p></details>
+              <details><summary>Does radar backscatter directly measure soil moisture?</summary><p>No. Sentinel-1 backscatter is an indirect radar signal affected by surface and vegetation conditions. It is not a direct soil-moisture measurement.</p></details>
+              <details><summary>Why is location verification shown as UNABLE TO VERIFY?</summary><p>The platform has not yet configured an approved administrative-boundary source for independent location verification. Entered village, district and state values are source-record metadata, not independently verified locations.</p></details>
+              <details><summary>Can I upload a KMZ file?</summary><p>Not in this intake release. The current browser intake accepts KML files only, with a 25 MB limit.</p></details>
+              <details><summary>Are observations interpolated to daily values?</summary><p>No. Actual satellite acquisition dates are retained. Sentinel-2 observations are represented as five-day composites; the platform does not create daily satellite observations by interpolation.</p></details>
+              <details><summary>When can I export a PDF?</summary><p>A report can be generated for a saved audit run only when its status is completed.</p></details>
+              <details><summary>Does project registration establish methodology applicability?</summary><p>No. VM0051 v1.1 is currently stored as a reference only. Project applicability and any methodology transition require project documentation and VVB review.</p></details>
+            </section>
+          </section>
+          <section class="workspace-view" data-page="science">
+            <div class="page-intro"><div class="panel-kicker">GUIDANCE & SUPPORT</div><h2>Scientific References & Methodology</h2><p class="muted">Reference framework and interpretation limits for the current evidence workflow.</p></div>
+            <section class="panel reference-panel">
+              <h3>Data and observation sources</h3>
+              <ul><li><strong>Sentinel-1:</strong> C-band Synthetic Aperture Radar (SAR) observations; the platform retains acquisition-level VV/VH backscatter statistics where returned by the extraction service.</li><li><strong>Sentinel-2:</strong> optical multispectral observations represented in this workflow as five-day composites.</li><li><strong>Copernicus data:</strong> satellite observations are retrieved through the configured extraction services. Product identifiers, provider metadata and acquisition dates are retained where available.</li></ul>
+              <h3>Current screening interpretation</h3>
+              <p>The SDE screening logic uses paired VV/VH backscatter reference bands and actual adjacent acquisition dates to flag a candidate transition. The red interval in the report is bounded by those acquisitions; it is not a precise event timestamp. Sentinel-2 is complementary evidence and does not independently create or move the radar event dates.</p>
+              <p>Backscatter can be influenced by vegetation structure, surface roughness, incidence geometry, water conditions and other factors. A radar transition is not direct proof of field drainage or soil dryness.</p>
+              <h3>Methodology status</h3>
+              <p>VM0051 v1.1 is currently displayed as a reference only. This platform does not determine project eligibility, methodology compliance, verified emission reductions or carbon-credit issuance.</p>
+              <div class="notice">This page describes the platform's present screening design. A formal bibliography with versioned papers, official product guides and methodology documents should be added only after source URLs and applicable versions have been checked.</div>
+            </section>
+          </section>
+          <section class="workspace-view" data-page="privacy">
+            <div class="page-intro"><div class="panel-kicker">POLICIES & INFORMATION</div><h2>Privacy & Data Handling</h2><p class="muted">Operational summary — owner and legal review required before treating this as a formal privacy policy.</p></div>
+            <section class="panel policy-panel">
+              <h3>Information handled by this workspace</h3>
+              <p>The workspace uses administrator authentication and processes project details, field metadata, uploaded KML boundary files, geometry and audit evidence. The exact personal-data categories and retention periods should be confirmed by the platform owner.</p>
+              <h3>Authentication and access</h3>
+              <p>Access is restricted to the configured authorised administrator account. Session tokens are held in browser session storage for the active session. Database and evidence access are performed through the configured backend using the signed-in session.</p>
+              <h3>Storage and retention</h3>
+              <p>Uploaded KML originals and associated audit records are stored in the configured backend services. Retention, deletion, backup and data-subject request procedures must be defined by the data controller and platform operator.</p>
+              <h3>Questions or requests</h3>
+              <p>Contact the platform administrator through the organisation's approved support channel. Do not submit passwords, authentication tokens or unnecessary personal information through support requests.</p>
+              <div class="notice">Draft operational summary only. It does not state a verified hosting jurisdiction, retention schedule, legal basis or third-party processor list. Those details require confirmation before publication as a formal policy.</div>
+            </section>
+          </section>
+          <section class="workspace-view" data-page="confidentiality">
+            <div class="page-intro"><div class="panel-kicker">POLICIES & INFORMATION</div><h2>Confidentiality & Disclaimer</h2></div>
+            <section class="panel policy-panel">
+              <h3>Confidential handling</h3><p>Project records, field identifiers, submitted boundary files and audit evidence may be commercially or operationally sensitive. Access should be limited to authorised users and information should be shared only through approved channels.</p>
+              <h3>Evidence limitations</h3><p>Satellite observations are screening evidence only. Radar backscatter is not a direct soil-moisture measurement and cannot, by itself, establish farmer drainage, soil dryness or field-level management actions.</p>
+              <h3>No certification or assurance</h3><p>The platform does not certify drainage events, soil-moisture conditions, methodology compliance, project eligibility, emission reductions or carbon-credit issuance. Independent validation and the applicable methodology and verifier requirements remain necessary.</p>
+              <h3>Location and geometry</h3><p>Submitted KML geometry is preserved and analysed as supplied. Geometry previews, approximate area calculations and contextual map markers are not cadastral surveys or legal boundary determinations. Location status remains UNABLE TO VERIFY unless an approved verification source is configured.</p>
+            </section>
+          </section>
+          <section class="workspace-view" data-page="licences">
+            <div class="page-intro"><div class="panel-kicker">POLICIES & INFORMATION</div><h2>Licences & Attributions</h2><p class="muted">Third-party services and software used in the current application.</p></div>
+            <section class="panel reference-panel">
+              <ul>
+                <li><strong>Copernicus Sentinel-1 and Sentinel-2:</strong> satellite data products are sourced through the configured Copernicus data services. Applicable Copernicus data use and attribution terms should accompany redistributed products.</li>
+                <li><strong>Esri World Imagery:</strong> contextual basemap imagery is attributed to Esri and its imagery contributors in the map/report output. Use is subject to the applicable Esri terms and attribution requirements.</li>
+                <li><strong>pdfMake:</strong> client-side PDF document generation library, loaded from the jsDelivr CDN. Refer to the library's distribution licence and version-specific notices.</li>
+                <li><strong>Supabase:</strong> authentication, database and private object-storage services are configured for the audit workspace.</li>
+              </ul>
+              <div class="notice">This is an initial service inventory, not a complete software bill of materials. Exact versions, transitive dependencies, licence texts and current third-party terms should be verified before formal publication.</div>
+            </section>
+          </section>
+          <section class="workspace-view" data-page="contact">
+            <div class="page-intro"><div class="panel-kicker">GUIDANCE & SUPPORT</div><h2>Contact & Support</h2></div>
+            <section class="panel policy-panel">
+              <h3>Platform support</h3><p>For access, evidence extraction or report-generation issues, contact the designated Sage Harvest platform administrator through your organisation's approved communication channel.</p>
+              <h3>When reporting an issue</h3><ul><li>Include the audit run ID or field reference where appropriate.</li><li>Describe the action being performed and the approximate time.</li><li>Share the error message or a screenshot with sensitive information removed.</li><li>Do not send passwords, session tokens or confidential farmer information through unapproved channels.</li></ul>
+              <p class="muted small">A named support email address and service-level commitment have not been configured in this application.</p>
+            </section>
+          </section>
         </div>
-        <div class="module-list">
-          <div><span class="module-state done">Step 1</span> Preserve KML, boundary geometry and source hash</div>
-          <div><span class="module-state done">Step 2</span> Select field and monitoring period</div>
-          <div><span class="module-state done">Step 3</span> Extract Sentinel-1 observations</div>
-          <div><span class="module-state done">Step 4</span> Extract Sentinel-2 five-day composites</div>
-          <div><span class="module-state done">Step 5</span> Review evidence and generate report</div>
-        </div>
-      </section>
-
-      <section class="panel registry-panel">
-        <div class="registry-heading">
-          <div>
-            <div class="panel-kicker">EVIDENCE REGISTER</div>
-            <h3>Registered fields and boundary versions</h3>
-          </div>
-          <button id="refresh-register" class="button secondary" type="button">Refresh</button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Field code / report</th><th>Crop / location</th><th>Boundary versions</th><th>Location status</th><th>Type</th></tr></thead>
-            <tbody id="registry-rows"><tr><td colspan="5" class="muted">Sign in to load the register.</td></tr></tbody>
-          </table>
-        </div>
-      </section>
+      </div>
     </section>
   </main>
   <footer><span class="footer-brand">SAGE HARVEST <span>·</span> ANVORA</span><span>Satellite observations are screening evidence only. This application does not certify drainage, soil dryness, methodology compliance or carbon-credit eligibility.</span></footer>
   <script defer src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.23/build/pdfmake.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.23/build/vfs_fonts.js"></script>
   <script defer src="./sde-pdf.js?v=beta-pdfmake-port-20261130-v1"></script>
-  <script type="module" src="./app.js?v=beta-pdfmake-port-20261130-v1"></script>
+  <script type="module" src="./app.js?v=anvora-sidebar-navigation-20261201"></script>
 </body>
 </html>
