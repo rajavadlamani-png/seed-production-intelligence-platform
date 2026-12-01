@@ -365,3 +365,47 @@ footer{
   .workspace-toolbar{margin:0 0 17px;padding:5px 0 14px}
   .workspace-pages{padding:0}
 }
+
+
+/* Remove artificial viewport-height stretching so each tab starts immediately below its toolbar. */
+.workspace-shell{
+  min-height:0;
+  align-items:start;
+}
+.workspace-main{
+  display:block;
+  min-height:0;
+  padding:0 0 0 26px;
+}
+.workspace-pages{
+  display:block;
+  flex:0 0 auto;
+  min-height:0;
+  height:auto;
+}
+.workspace-view,
+.workspace-view.active{
+  display:block;
+  min-height:0;
+  height:auto;
+  margin:0;
+  padding:0;
+}
+.workspace-view:not(.active){
+  display:none;
+}
+.sidebar{
+  height:auto;
+  min-height:0;
+  max-height:calc(100vh - 170px);
+  align-self:start;
+}
+@media(max-width:1050px){
+  .workspace-main{padding-left:20px}
+}
+@media(max-width:760px){
+  .workspace-shell{min-height:0}
+  .workspace-main{display:block;min-height:0;padding:0}
+  .workspace-pages{flex:none;min-height:0;height:auto}
+  .sidebar{height:100dvh;min-height:0;max-height:none}
+}
