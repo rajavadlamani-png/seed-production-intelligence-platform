@@ -186,9 +186,16 @@ function extractKmlMetadata(xml) {
     if (key && value && values[key] === undefined) values[key] = value;
   }
 
+  const normalizedValues = Object.fromEntries(Object.entries(values).map(([key, value]) => [key.toLowerCase().replace(/[^a-z0-9]/g, ""), value]));
+  const farmerNameKeys = ["farmername", "growername", "cultivatorname", "ownername", "landownername", "beneficiaryname", "farmer", "grower", "cultivator", "owner"];
+  const farmerNameKey = farmerNameKeys.find((key) => normalizedValues[key]);
+  const farmerName = farmerNameKey ? normalizedValues[farmerNameKey] : "";
+
   return {
     documentName,
     placemarkName,
+    farmerName,
+    farmerNameSource: farmerNameKey ? "KML attribute: " + farmerNameKey : "",
     fieldName: values.field_name || "",
     featureId: values.fid || "",
     sourceFilename: values.filename || "",
@@ -204,6 +211,7 @@ function renderKmlMetadata(metadata) {
   const entries = [
     ["KML document name", metadata.documentName],
     ["Placemark name", metadata.placemarkName],
+    ["Farmer / grower name", metadata.farmerName],
     ["Field label (source metadata)", metadata.fieldName],
     ["Source feature ID", metadata.featureId],
     ["Source filename attribute", metadata.sourceFilename],
@@ -329,7 +337,8 @@ function showPreview(parsed, hash) {
   $("preview-type").textContent = parsed.type;
   $("preview-polygons").textContent = String(parsed.polygonCount);
   $("preview-vertices").textContent = parsed.vertexCount.toLocaleString("en-IN");
-  $("preview-area").textContent = `${parsed.areaM2.toLocaleString("en-IN", { maximumFractionDigits: 1 })} m² (approx.)`;
+  const areaAcres = parsed.areaM2 / 4046.8564224;
+  $("preview-area").textContent = `${areaAcres.toLocaleString("en-IN", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} acres (${parsed.areaM2.toLocaleString("en-IN", { maximumFractionDigits: 1 })} m²; approx.)`;
   $("preview-bbox").textContent = parsed.bbox.map((n) => n.toFixed(6)).join(", ");
   $("preview-hash").textContent = hash;
   enhancePreviewWithImagery(parsed);
@@ -485,6 +494,8 @@ $("signout").addEventListener("click", async () => {
   $("session-label").textContent = "Not signed in";
 });
 
+$("farmer-name").addEventListener("input", () => { $("farmer-name").dataset.userEdited = "true"; });
+
 $("kml-file").addEventListener("change", async () => {
   const file = $("kml-file").files?.[0];
   state.file = file || null;
@@ -503,6 +514,7 @@ $("kml-file").addEventListener("change", async () => {
     const parsed = parseKml(text);
     const hash = await sha256(file);
     state.parsed = parsed;
+    if (!$("farmer-name").dataset.userEdited) $("farmer-name").value = parsed.metadata.farmerName || "";
     showPreview(parsed, hash);
     renderKmlMetadata(parsed.metadata);
     showMessage("upload-message", "KML geometry parsed. Original file is unchanged and ready for upload.");
@@ -552,6 +564,8 @@ $("upload-form").addEventListener("submit", async (event) => {
     district: $("district").value.trim(),
     state: $("state").value.trim(),
     isSynthetic: $("synthetic").checked,
+    farmerName: $("farmer-name").value.trim(),
+    farmerNameSource: $("farmer-name").dataset.userEdited === "true" ? "MANUAL_ENTRY" : (state.parsed.metadata.farmerName ? state.parsed.metadata.farmerNameSource : "MANUAL_ENTRY"),
   };
   if (!fieldMetadata.village || !fieldMetadata.district || !fieldMetadata.state) {
     showMessage("upload-message", "Village, District and State are required. Please complete all three fields.", true);
@@ -648,7 +662,7 @@ $("upload-form").addEventListener("submit", async (event) => {
           geometry_validity: "structural_checks_only_not_topological_validation",
           location_status: "UNABLE_TO_VERIFY",
           area_method: "spherical_ring_area_approximation",
-          source_metadata: state.parsed.metadata,
+          source_metadata: { ...state.parsed.metadata, farmer_name: fieldMetadata.farmerName || null, farmer_name_source: fieldMetadata.farmerNameSource },
         },
       }]),
     });
@@ -664,7 +678,9 @@ $("upload-form").addEventListener("submit", async (event) => {
           boundary_version: versionNo,
           source_sha256: fileHash,
           original_filename: state.file.name,
-          kml_source_metadata: state.parsed.metadata,
+          kml_source_metadata: { ...state.parsed.metadata, farmer_name: fieldMetadata.farmerName || null, farmer_name_source: fieldMetadata.farmerNameSource },
+          farmer_name: fieldMetadata.farmerName || null,
+          farmer_name_source: fieldMetadata.farmerNameSource,
           app_version: APP_VERSION,
           terms_acceptance: {
             accepted: true,
@@ -683,6 +699,7 @@ $("upload-form").addEventListener("submit", async (event) => {
     $("upload-form").reset();
     $("field-code").value = fieldCode;
     $("crop").value = "Paddy";
+    $("farmer-name").dataset.userEdited = "";
     state.file = null;
     state.parsed = null;
     $("preview-empty").classList.remove("hidden");
