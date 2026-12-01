@@ -33,11 +33,13 @@ table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;
 
 /* KML ingestion geometry preview */
 .preview-map{margin:14px 0 8px;border:1px solid #dce5de;border-radius:12px;overflow:hidden;background:#f8fbf8}
-.preview-map-svg{display:block;width:100%;height:auto;max-height:440px}
+.preview-map-svg,.preview-map-imagery{display:block;width:100%;height:auto;max-height:440px}
+.preview-map-status{padding:8px 12px;background:#f8fbf8;color:#52675a;font-size:11px;border-top:1px solid #dce5de}
+.preview-map-attribution{padding:6px 12px;background:#f1f5f1;color:#66736b;font-size:10px;border-top:1px solid #dce5de}
 .preview-map-grid path{fill:none;stroke:#e4ece5;stroke-width:1;stroke-dasharray:4 7}
 .preview-map-polygons path{fill:#78a985;fill-opacity:.28;stroke:#245b3b;stroke-width:3;stroke-linejoin:round;fill-rule:evenodd;vector-effect:non-scaling-stroke}
 .preview-map-north{font:700 13px ui-sans-serif,system-ui,sans-serif;fill:#52675a}
-@media(max-width:760px){.preview-map-svg{max-height:320px}}
+@media(max-width:760px){.preview-map-svg,.preview-map-imagery{max-height:320px}}
 
 /* Explicit source metadata extracted from the uploaded KML */
 .source-metadata{margin:4px 0 2px;padding:13px;border:1px solid #dce5de;border-radius:10px;background:#f8fbf8}
