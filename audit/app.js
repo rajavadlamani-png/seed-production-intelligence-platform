@@ -63,7 +63,7 @@ function initializeWorkspaceNavigation() {
   });
   activateWorkspaceView("dashboard");
 }
-const state = { accessToken: null, refreshToken: null, user: null, parsed: null, file: null };
+const state = { accessToken: null, refreshToken: null, user: null, parsed: null, file: null, previewZoomOffset: 0 };
 const authHeaders = () => ({
   apikey: SUPABASE_PUBLISHABLE_KEY,
   Authorization: `Bearer ${state.accessToken}`,
@@ -341,10 +341,11 @@ function showPreview(parsed, hash) {
   $("preview-area").textContent = `${areaAcres.toLocaleString("en-IN", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} acres (${parsed.areaM2.toLocaleString("en-IN", { maximumFractionDigits: 1 })} m²; approx.)`;
   $("preview-bbox").textContent = parsed.bbox.map((n) => n.toFixed(6)).join(", ");
   $("preview-hash").textContent = hash;
-  enhancePreviewWithImagery(parsed);
+  state.previewZoomOffset = 0;
+  enhancePreviewWithImagery(parsed, state.previewZoomOffset);
 }
 
-async function enhancePreviewWithImagery(parsed) {
+async function enhancePreviewWithImagery(parsed, zoomOffset = 0) {
   const host = $("preview-map");
   const status = host.querySelector(".preview-map-status");
   const polygons = parsed.type === "Polygon" ? [parsed.coordinates] : parsed.coordinates;
@@ -366,7 +367,8 @@ async function enhancePreviewWithImagery(parsed) {
   const north = Math.max(...points.map((p) => p[1]));
   const width = 720, height = 420, padding = 42;
   let zoom = 10, centre = null;
-  for (let candidate = 19; candidate >= 10; candidate--) {
+  const preferredZoom = Math.max(10, Math.min(19, 17 + zoomOffset));
+  for (let candidate = preferredZoom; candidate >= 10; candidate--) {
     const nw = project(west, north, candidate), se = project(east, south, candidate);
     if (se.x - nw.x <= width - padding * 2 && se.y - nw.y <= height - padding * 2) {
       zoom = candidate;
@@ -432,16 +434,34 @@ async function enhancePreviewWithImagery(parsed) {
         });
         ctx.closePath();
       });
-      ctx.fillStyle = "rgba(242, 193, 78, 0.22)";
+      ctx.fillStyle = "rgba(255, 205, 70, 0.12)";
       ctx.fill("evenodd");
-      ctx.strokeStyle = "#f2c14e";
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(18, 38, 27, 0.92)";
+      ctx.lineWidth = 6;
       ctx.lineJoin = "round";
+      ctx.stroke();
+      ctx.strokeStyle = "#ffd34f";
+      ctx.lineWidth = 3;
       ctx.stroke();
     });
     const fallback = host.querySelector(".preview-map-svg");
     if (fallback) fallback.replaceWith(canvas);
-    if (status) status.textContent = "Satellite basemap loaded. The outlined polygon is the boundary from the uploaded KML.";
+    const oldControls = host.querySelector(".preview-map-controls");
+    if (oldControls) oldControls.remove();
+    const controls = document.createElement("div");
+    controls.className = "preview-map-controls";
+    controls.setAttribute("aria-label", "Satellite map zoom controls");
+    controls.innerHTML = '<button type="button" data-map-zoom="in" aria-label="Zoom in">+</button><button type="button" data-map-zoom="out" aria-label="Zoom out">−</button><button type="button" data-map-zoom="reset">Reset view</button>';
+    controls.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-map-zoom]");
+      if (!button) return;
+      if (button.dataset.mapZoom === "in") state.previewZoomOffset = Math.min(2, state.previewZoomOffset + 1);
+      else if (button.dataset.mapZoom === "out") state.previewZoomOffset = Math.max(-7, state.previewZoomOffset - 1);
+      else state.previewZoomOffset = 0;
+      enhancePreviewWithImagery(parsed, state.previewZoomOffset);
+    });
+    host.appendChild(controls);
+    if (status) status.textContent = "Satellite imagery loaded · Use + / − to adjust detail. Yellow outline marks the uploaded KML boundary.";
   } catch (error) {
     if (state.parsed === parsed && status) {
       status.textContent = "Satellite imagery could not be loaded (" + (error?.message || "unknown tile error") + "). The KML geometry preview remains available.";
