@@ -409,3 +409,22 @@ footer{
   .workspace-pages{flex:none;min-height:0;height:auto}
   .sidebar{height:100dvh;min-height:0;max-height:none}
 }
+
+
+/* Sage Harvest Agro contact and founder profile */
+.contact-panel{max-width:1000px}
+.contact-brand-block{padding:22px 24px;border-radius:14px;background:linear-gradient(120deg,#1f3d2e,#315c43);color:#fff;margin-bottom:20px}
+.contact-brand-block .panel-kicker{color:#d9c18a}
+.contact-brand-block h3{color:#fff;font-size:21px;margin:8px 0}
+.contact-brand-block p{color:#e4ece5;max-width:640px}
+.contact-site-link{display:inline-flex;align-items:center;margin-top:6px;padding:10px 14px;border-radius:8px;background:#f7f4e9;color:#1f3d2e;font-weight:750;font-size:13px;text-decoration:none}
+.contact-site-link:hover{background:#e9dfc5}
+.contact-person{display:flex;align-items:center;gap:22px;padding:20px 0;border-bottom:1px solid #e8ede6;margin-bottom:18px}
+.contact-portrait{width:148px;height:148px;object-fit:cover;object-position:center 28%;border-radius:14px;border:3px solid #e7dcc0;box-shadow:0 4px 16px rgba(31,61,46,.12)}
+.contact-person-details h3{margin:5px 0 0;font-size:22px}
+.contact-person-details p{margin:3px 0 12px}
+.contact-methods{display:grid;gap:9px}
+.contact-methods a{color:#315c43;text-decoration:none;font-size:13px;font-weight:650;overflow-wrap:anywhere}
+.contact-methods a:hover{text-decoration:underline;color:#1f3d2e}
+.contact-methods a span{display:inline-flex;justify-content:center;min-width:24px;margin-right:7px;color:#9b8654;font-weight:800}
+@media(max-width:600px){.contact-person{align-items:flex-start;gap:14px}.contact-portrait{width:104px;height:124px}.contact-person-details h3{font-size:19px}}
