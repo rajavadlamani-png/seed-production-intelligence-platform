@@ -11,7 +11,7 @@ const workspaceViewTitles = {
   faqs: "Frequently Asked Questions",
   science: "Scientific References & Methodology",
   contact: "Contact & Support",
-  privacy: "Privacy & Data Handling",
+  privacy: "Data Governance & Privacy",
   confidentiality: "Confidentiality & Disclaimer",
   licences: "Licences & Attributions",
 };
@@ -426,6 +426,12 @@ $("upload-form").addEventListener("submit", async (event) => {
     showMessage("upload-message", "Sign in and select a valid KML file first.", true);
     return;
   }
+  const consent = $("data-terms-consent");
+  if (!consent?.checked) {
+    consent?.focus();
+    showMessage("upload-message", "Please read and accept the Data Governance, Preservation & Ownership terms before submitting the KML.", true);
+    return;
+  }
   const fieldCode = $("field-code").value.trim();
   if (!fieldCode) {
     showMessage("upload-message", "Field code is required.", true);
@@ -552,6 +558,14 @@ $("upload-form").addEventListener("submit", async (event) => {
           original_filename: state.file.name,
           kml_source_metadata: state.parsed.metadata,
           app_version: APP_VERSION,
+          terms_acceptance: {
+            accepted: true,
+            policy_version: "2026-12-01",
+            accepted_at: new Date().toISOString(),
+            accepted_by_user_id: state.user.id,
+            accepted_by_email: state.user.email || null,
+            acknowledgement: "The authenticated submitter confirmed authority to submit the KML and associated information, accepted the Data Governance, Preservation & Ownership terms, and acknowledged the non-editable, non-withdrawable, non-deletable and non-returnable treatment of registered KML records and Sage Harvest Agro Pvt. Limited ownership of platform-generated outputs.",
+          },
         },
       }]),
     });
