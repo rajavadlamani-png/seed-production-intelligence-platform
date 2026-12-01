@@ -273,3 +273,95 @@ footer{
   .workspace-view .hero,.workspace-view .status-panel{align-items:flex-start;flex-direction:column}
 }
 @media(prefers-reduced-motion:reduce){.workspace-view.active{animation:none}.sidebar,.dashboard-card,.nav-item{transition:none}}
+
+
+/* Workspace alignment refinement: continuous sidebar + flush content start */
+.layout:has(.workspace-shell:not(.hidden)){
+  max-width:none;
+  width:100%;
+  padding:0 clamp(12px,2vw,30px);
+  margin:18px auto 26px;
+}
+.workspace-shell{
+  width:100%;
+  max-width:1600px;
+  grid-template-columns:260px minmax(0,1fr);
+  align-items:stretch;
+  gap:0;
+  min-height:calc(100vh - 142px);
+}
+.sidebar{
+  top:14px;
+  height:calc(100vh - 170px);
+  min-height:560px;
+  max-height:calc(100vh - 170px);
+  align-self:stretch;
+  border-radius:14px 0 0 14px;
+  border-right:1px solid #3b5b46;
+  box-shadow:0 8px 24px #172e2110;
+}
+.workspace-main{
+  display:flex;
+  flex-direction:column;
+  min-height:calc(100vh - 142px);
+  padding:0 0 0 26px;
+}
+.workspace-toolbar{
+  flex:0 0 auto;
+  min-height:66px;
+  margin:0 0 20px;
+  padding:5px 4px 14px;
+}
+.workspace-pages{
+  flex:1 1 auto;
+  min-width:0;
+  width:100%;
+  padding:0;
+}
+.workspace-view{
+  width:100%;
+  min-width:0;
+  margin:0;
+  padding:0;
+}
+.workspace-view.active{
+  display:block;
+}
+.workspace-view>.page-intro:first-child{
+  margin-top:0;
+}
+.workspace-view>.panel:first-child,
+.workspace-view>.content-grid:first-child,
+.workspace-view>.notice:first-child{
+  margin-top:0;
+}
+.workspace-view>.page-intro+.panel,
+.workspace-view>.page-intro+.content-grid,
+.workspace-view>.page-intro+.notice{
+  margin-top:0;
+}
+.workspace-view [id="audit-workflow"]{
+  margin-top:0;
+}
+.workspace-view .registry-panel,
+.workspace-view .project-panel{
+  margin-top:0;
+}
+@media(max-width:1050px){
+  .workspace-shell{grid-template-columns:230px minmax(0,1fr)}
+  .sidebar{border-radius:14px 0 0 14px}
+  .workspace-main{padding-left:20px}
+}
+@media(max-width:760px){
+  .layout:has(.workspace-shell:not(.hidden)){padding:0 12px;margin:12px auto}
+  .workspace-shell{display:block;min-height:0}
+  .sidebar{
+    height:100dvh;
+    min-height:0;
+    max-height:none;
+    border-radius:0 14px 14px 0;
+  }
+  .workspace-main{min-height:0;padding:0}
+  .workspace-toolbar{margin:0 0 17px;padding:5px 0 14px}
+  .workspace-pages{padding:0}
+}
