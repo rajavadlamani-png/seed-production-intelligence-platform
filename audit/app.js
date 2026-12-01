@@ -1,6 +1,68 @@
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, AUTHORIZED_USER_ID, APP_VERSION } from "./config.js";
 
 const $ = (id) => document.getElementById(id);
+
+const workspaceViewTitles = {
+  dashboard: "Dashboard",
+  projects: "Project Register",
+  fields: "Field Register",
+  satellite: "Satellite Evidence",
+  "how-to": "How to Use This Platform",
+  faqs: "Frequently Asked Questions",
+  science: "Scientific References & Methodology",
+  contact: "Contact & Support",
+  privacy: "Privacy & Data Handling",
+  confidentiality: "Confidentiality & Disclaimer",
+  licences: "Licences & Attributions",
+};
+
+function activateWorkspaceView(viewName) {
+  if (!workspaceViewTitles[viewName]) return;
+  document.querySelectorAll(".workspace-view").forEach((view) => {
+    const active = view.dataset.page === viewName;
+    view.classList.toggle("active", active);
+    view.hidden = !active;
+  });
+  document.querySelectorAll(".nav-item[data-view]").forEach((button) => {
+    const active = button.dataset.view === viewName;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+  const title = $("current-view-title");
+  if (title) title.textContent = workspaceViewTitles[viewName];
+  const shell = $("workspace");
+  if (shell) shell.classList.remove("mobile-open");
+  const toggle = $("sidebar-toggle");
+  if (toggle) toggle.setAttribute("aria-expanded", "false");
+}
+
+function initializeWorkspaceNavigation() {
+  const shell = $("workspace");
+  if (!shell || shell.dataset.navigationReady === "true") return;
+  shell.dataset.navigationReady = "true";
+  shell.addEventListener("click", (event) => {
+    const navButton = event.target.closest("[data-view]");
+    const cardButton = event.target.closest("[data-go-view]");
+    if (navButton) activateWorkspaceView(navButton.dataset.view);
+    else if (cardButton) activateWorkspaceView(cardButton.dataset.goView);
+  });
+  const toggle = $("sidebar-toggle");
+  if (toggle) {
+    toggle.addEventListener("click", () => {
+      const isOpen = shell.classList.toggle("mobile-open");
+      toggle.setAttribute("aria-expanded", String(isOpen));
+      toggle.setAttribute("aria-label", isOpen ? "Close navigation" : "Open navigation");
+    });
+  }
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && shell.classList.contains("mobile-open")) {
+      shell.classList.remove("mobile-open");
+      if (toggle) toggle.setAttribute("aria-expanded", "false");
+    }
+  });
+  activateWorkspaceView("dashboard");
+}
 const state = { accessToken: null, refreshToken: null, user: null, parsed: null, file: null };
 const authHeaders = () => ({
   apikey: SUPABASE_PUBLISHABLE_KEY,
@@ -15,6 +77,8 @@ function showMessage(id, message, error = false) {
 
 function setSignedIn(user) {
   state.user = user;
+  initializeWorkspaceNavigation();
+  activateWorkspaceView("dashboard");
   $("login-panel").classList.add("hidden");
   $("workspace").classList.remove("hidden");
   $("signout").classList.remove("hidden");
