@@ -129,6 +129,8 @@
           <form id="upload-form" class="form-stack">
             <label>Project link<select id="project-select"><option value="">No project linked</option></select></label>
             <label>Field code / auditor reference<input id="field-code" type="text" maxlength="100" placeholder="e.g. WH-SYN-010" required></label>
+            <label>Farmer / grower name<input id="farmer-name" type="text" maxlength="160" autocomplete="name" placeholder="Auto-filled from KML metadata when available; otherwise enter manually"></label>
+            <p class="muted small">Farmer name is suggested from recognised KML attributes when present. Please verify it; otherwise enter the name manually. This is recorded as submitted information, not independently verified identity.</p>
             <div class="two-col">
               <label>Crop<input id="crop" type="text" value="Paddy" required></label>
               <label>Village<input id="village" type="text" maxlength="120" required></label>
