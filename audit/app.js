@@ -391,9 +391,11 @@ async function enhancePreviewWithImagery(parsed) {
   const loadTile = (x, y) => new Promise((resolve, reject) => {
     const image = new Image();
     const timeout = window.setTimeout(() => reject(new Error("Imagery tile request timed out.")), 9000);
-    image.crossOrigin = "anonymous";
+    // The canvas is display-only; it is never read back or exported. Avoid a
+    // CORS-enabled image request so tiles can render when the service does not
+    // return permissive Access-Control-Allow-Origin headers.
     image.onload = () => { window.clearTimeout(timeout); resolve({ image, x, y }); };
-    image.onerror = () => { window.clearTimeout(timeout); reject(new Error("Imagery tile could not be loaded.")); };
+    image.onerror = () => { window.clearTimeout(timeout); reject(new Error("Imagery tile request failed (network, service response, or browser policy).")); };
     image.src = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/" + zoom + "/" + y + "/" + x;
   });
   try {
@@ -433,7 +435,7 @@ async function enhancePreviewWithImagery(parsed) {
     if (status) status.textContent = "Satellite basemap loaded. The outlined polygon is the boundary from the uploaded KML.";
   } catch (error) {
     if (state.parsed === parsed && status) {
-      status.textContent = "Satellite imagery could not be loaded. The KML geometry preview remains available.";
+      status.textContent = "Satellite imagery could not be loaded (" + (error?.message || "unknown tile error") + "). The KML geometry preview remains available.";
     }
   }
 }
