@@ -1,0 +1,30 @@
+name: SOC baseline calculation tests
+
+on:
+  pull_request:
+    paths:
+      - 'soc/**'
+      - 'docs/SOC_PHASE2_BASELINE_INGESTION_AND_CALCULATION.md'
+      - '.github/workflows/soc-baseline-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'soc/**'
+      - 'docs/SOC_PHASE2_BASELINE_INGESTION_AND_CALCULATION.md'
+      - '.github/workflows/soc-baseline-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  soc-baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check SOC calculation module syntax
+        run: node --check soc/baseline-calculation.js
+      - name: Run SOC baseline unit and validation tests
+        run: node soc/baseline-calculation.test.cjs
