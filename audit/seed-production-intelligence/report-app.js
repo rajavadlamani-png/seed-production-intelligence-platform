@@ -45,7 +45,13 @@ async function load(){
   const saved=JSON.parse(sessionStorage.getItem("sda_session")||"null");
   if(!saved?.access_token||!saved?.refresh_token)throw new Error("Sign in through the Audit Workbench first.");
   accessToken=saved.access_token;refreshToken=saved.refresh_token;
-  await currentUser();
+  try {
+    await currentUser();
+  } catch (validationError) {
+    // Reuse the existing administrator refresh token if only the access token expired.
+    await refresh();
+    await currentUser();
+  }
 
   const rows=await rest("soc_audit_requests?id=eq."+encodeURIComponent(requestId)+"&select=*&limit=1");
   request=rows?.[0];if(!request)throw new Error("SOC audit request was not found.");
