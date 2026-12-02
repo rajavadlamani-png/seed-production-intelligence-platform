@@ -101,16 +101,22 @@ async function load(){
 async function loadNdviEvidence() {
   const rows = await rest(
     "soc_vegetation_observations?request_id=eq." + encodeURIComponent(request.id) +
-    "&select=interval_start,interval_end,ndvi_mean,valid_pixel_count,spatial_support_status,processing_version&order=interval_start.asc&limit=2000"
+    "&select=interval_start,interval_end,ndvi_mean,valid_pixel_count,spatial_support_status,processing_version,created_at&order=interval_start.asc,created_at.desc&limit=4000"
   );
   const { calculateIndicativeVegetationTrend } = await import("./soc-engine/ndvi-trend.js");
-  const mapped = (rows || []).map((row) => ({
+  const latestByInterval = new Map();
+  for (const row of rows || []) {
+    const key = String(row.interval_start || "") + "|" + String(row.interval_end || "");
+    if (!latestByInterval.has(key)) latestByInterval.set(key, row);
+  }
+  const deduplicated = [...latestByInterval.values()];
+  const mapped = deduplicated.map((row) => ({
     date: String(row.interval_start || "").slice(0, 10),
     ndvi: row.ndvi_mean,
     quality_status: Number(row.valid_pixel_count) >= 3 ? "AVAILABLE" : "REJECTED"
   }));
   return {
-    rows: rows || [],
+    rows: deduplicated,
     trend: calculateIndicativeVegetationTrend(mapped)
   };
 }
