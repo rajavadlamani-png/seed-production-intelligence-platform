@@ -15,6 +15,7 @@ Production deployment is intentionally not performed from this branch.
 - Audit selection: Single Drainage, SOC, or Both.
 - Combined or separate report preference when Both is selected.
 - Shared administrator sign-in using the existing authorised Single Drainage account/session.
+- On page load, revalidates and reuses the existing `sda_session` from `/audit/` when opened in the same browser tab and origin; otherwise prompts for sign-in. The same configured `AUTHORIZED_USER_ID` check applies.
 - Existing project selection and optional project registration.
 - KML-only field intake: no manual field attributes, Excel/CSV, photos, GPS visits or mobile data capture.
 - Original KML preservation in the existing private evidence bucket.
