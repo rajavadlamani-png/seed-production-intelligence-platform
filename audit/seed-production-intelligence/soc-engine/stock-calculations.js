@@ -9,8 +9,8 @@ export const MIN_VALID_COVERAGE = 0.95;
  * those factors are already included in the provider's SOC-density product.
  */
 export function densityKgM3ToStockTPerHa(densityKgM3, depthM = SOC_DEPTH_M) {
-  if (densityKgM3 === null || densityKgM3 === undefined || densityKgM3 === "") throw new Error("SOC density is required.");
-  if (depthM === null || depthM === undefined || depthM === "") throw new Error("Soil depth is required.");
+  if (densityKgM3 === null || densityKgM3 === undefined || (typeof densityKgM3 === "string" && !densityKgM3.trim())) throw new Error("SOC density is required.");
+  if (depthM === null || depthM === undefined || (typeof depthM === "string" && !depthM.trim())) throw new Error("Soil depth is required.");
   const density = Number(densityKgM3);
   const depth = Number(depthM);
   if (!Number.isFinite(density) || density < 0) throw new Error("SOC density must be a finite non-negative value.");
