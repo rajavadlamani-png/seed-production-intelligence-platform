@@ -28,8 +28,10 @@ jobs:
         run: node --check soc/baseline-calculation.js
       - name: Check OpenLandMap adapter syntax
         run: node --check soc/openlandmap-adapter.js
-      - name: Check OpenLandMap COG extraction syntax
-        run: node --check soc/openlandmap-geometry.js && node --check soc/openlandmap-cog.js
+      - name: Check OpenLandMap COG and STAC discovery syntax
+        run: node --check soc/openlandmap-geometry.js && node --check soc/openlandmap-cog.js && node --check soc/openlandmap-stac.js
+      - name: Run OpenLandMap STAC discovery tests
+        run: node soc/openlandmap-stac.test.cjs
       - name: Run OpenLandMap COG polygon extraction tests
         run: node soc/openlandmap-cog.test.cjs
       - uses: denoland/setup-deno@v2
