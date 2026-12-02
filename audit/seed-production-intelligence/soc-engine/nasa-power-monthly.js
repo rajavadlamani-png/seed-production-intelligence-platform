@@ -122,27 +122,27 @@ export async function fetchNasaPowerMonthlyClimate({geometry,year,fetchImpl=fetc
     const temp=Number(parameters.T2M[key]);
     const start=year+"-"+String(month).padStart(2,"0")+"-01";
     const end=monthEnd(year,month);
-    if(!Number.isFinite(rain)||FILL_VALUES.has(rain)||!Number.isFinite(temp)||FILL_VALUES.has(temp)){
-      missing.push(start);continue;
-    }
+    const rainAvailable=Number.isFinite(rain)&&!FILL_VALUES.has(rain);
+    const tempAvailable=Number.isFinite(temp)&&!FILL_VALUES.has(temp);
+    if(!rainAvailable||!tempAvailable)missing.push(start);
     records.push({
       variable_name:"rainfall_mm",period_start:start,period_end:end,
-      value_numeric:Number((rain*daysInMonth(year,month)).toFixed(4)),unit:"mm",
-      source_name:"NASA POWER Monthly API (MERRA-2)",
+      value_numeric:rainAvailable?Number((rain*daysInMonth(year,month)).toFixed(4)):null,
+      unit:"mm",source_name:"NASA POWER Monthly API (MERRA-2)",
       source_uri:url.toString(),source_version:apiVersion,
-      data_sha256:digest,quality_status:"AVAILABLE",
-      metadata:{parameter:"PRECTOTCORR",raw_value:rain,raw_unit:rainUnit,
+      data_sha256:digest,quality_status:rainAvailable?"AVAILABLE":"MISSING",
+      metadata:{parameter:"PRECTOTCORR",raw_value:rainAvailable?rain:null,raw_unit:rainUnit,
         transformation:"Monthly mean daily precipitation (mm/day) multiplied by calendar days to derive monthly total (mm).",
         location:point,spatial_resolution_note:"NASA POWER grid-cell point proxy; not field polygon mean.",
         spatial_method:point.method,source_header:header}
     });
     records.push({
       variable_name:"mean_air_temperature_c",period_start:start,period_end:end,
-      value_numeric:temp,unit:"°C",
+      value_numeric:tempAvailable?temp:null,unit:"°C",
       source_name:"NASA POWER Monthly API (MERRA-2)",
       source_uri:url.toString(),source_version:apiVersion,
-      data_sha256:digest,quality_status:"AVAILABLE",
-      metadata:{parameter:"T2M",raw_value:temp,raw_unit:tempUnit,
+      data_sha256:digest,quality_status:tempAvailable?"AVAILABLE":"MISSING",
+      metadata:{parameter:"T2M",raw_value:tempAvailable?temp:null,raw_unit:tempUnit,
         transformation:"Monthly mean air temperature at 2 m; no temporal conversion.",
         location:point,spatial_resolution_note:"NASA POWER grid-cell point proxy; not field polygon mean.",
         spatial_method:point.method,source_header:header}
