@@ -28,24 +28,25 @@ Production deployment is intentionally not performed from this branch.
 - Separate report path uses the existing Single Drainage PDF generator plus the SOC PDF generator.
 - Combined PDF composition retains distinct Single Drainage and SOC evidence sections; the existing SDE generator and workbench are not modified.
 
-## SOC analytical design carried into this branch
+## SOC prototype analytical design
 
-- Annual assessment, 0–30 cm.
-- OpenLandMap-soildb SOC density baseline.
-- 30 m mean SOC-density asset, area-weighted by KML/pixel intersection.
-- Minimum 95% valid-data coverage; lower coverage blocks the baseline result.
-- Provider p16/p84 uncertainty assets are 120 m and must remain separately labelled; do not invent 30 m uncertainty.
-- RothC is a candidate model for annual modelled change, subject to input-source and local validation gates.
-- KML is the only user-provided field input. Climate, soil, vegetation and other model inputs must be system-sourced and provenance-recorded.
+- Annual reporting scope, 0–30 cm depth.
+- OpenLandMap-soildb 30 m mean SOC-density baseline, area-weighted to the registered KML polygon, with a 95% valid-coverage gate and no-data safeguards.
+- Copernicus Global Land Service NDVI 300 m, 10-daily, version 3 is the selected satellite source for an indicative vegetation-greenness trend.
+- The annual NDVI trend calculator is implemented using quality-screened annual medians and a Theil-Sen slope. Synthetic tests are authored but have not been executed.
+- The Copernicus retrieval, field/pixel spatial aggregation, provenance persistence and browser integration are still pending. Reports state this clearly and do not report an SOC-change number until this pipeline is connected.
+- NDVI is contextual vegetation evidence only. It is not converted into SOC stock change, t C/ha, CO2e or carbon-credit quantities.
+- KML is the only user-provided field input. No crop-cover, residue, plant-carbon, FYM or open-pan evaporation questionnaire is part of the prototype.
+- NASA POWER and SoilGrids adapters remain optional supporting source components, not mandatory RothC readiness gates.
 
 ## Not yet implemented or activated
 
-- SOC SQL migration has been committed as a draft only; it has not been applied to Supabase.
-- The report centre now includes an administrator-triggered OpenLandMap baseline run using the registered KML boundary. It saves the area-weighted 30 m mean-layer result and processing/source provenance to the SOC baseline table. This browser-side run is gated by the SOC database migration and depends on live browser ESM, STAC/COG CORS and HTTP range support; it remains unverified until a live test.
-- The report centre now includes a fail-closed RothC input-readiness assessment. It checks the expected static and 12-month inputs, units, source URI, SHA-256, quality status, duplicate periods and basic value ranges, then records missing inputs and limitations against the model-run record. A separate NASA POWER adapter retrieves monthly rainfall and mean air temperature for the previous complete calendar year, using a representative KML-derived point coordinate; it persists source provenance and explicit missing values. This is not a field-polygon climate average. A SoilGrids WCS adapter retrieves the 250 m clay mean layers at 0–5, 5–15 and 15–30 cm, applies area-weighted KML/pixel intersections, depth-weights the three means to 0–30 cm and blocks coverage below 95%. Both adapters remain unverified against live provider CORS/response metadata. Neither adapter fills open-pan evaporation or management-derived carbon inputs, and RothC execution remains unimplemented.\n- Live system-side monthly input adapters, field-area aggregation, validated initial carbon-pool derivation and RothC model execution remain unimplemented.
-- End-to-end live integration test against the SOC tables and report centre.
-
-The SOC engine includes a versioned RothC input contract and deterministic test fixtures. NASA POWER is only a candidate for monthly rainfall and temperature; its polygon aggregation and parameter mapping are not connected. ISRIC currently reports the SoilGrids REST API paused. Copernicus NDVI is retained as supporting vegetation evidence only, not as verified plant cover, residue input or manure data. The input contract is described in the SOC engine README.\n\nThe static workbench HTML now declares a version-pinned import map for the SOC engine's browser dependencies using esm.sh. This is a documented no-build ESM delivery approach, but still requires live browser/CORS verification. The engine is not yet wired to the intake workflow or a server-side processing job. The frontend handles a missing SOC table by preserving the KML first and clearly reporting that SOC request registration is pending. It does not claim that an SOC analysis or report has been generated. Report buttons remain disabled until the required saved SOC baseline and completed model outputs exist; a combined report also requires a completed SDE run.
+- SOC SQL migration is committed as a draft only; it has not been applied to Supabase.
+- OpenLandMap baseline browser execution remains unverified against live STAC/COG CORS and HTTP range support.
+- Copernicus NDVI source retrieval and field-area aggregation remain to be implemented and live-tested.
+- SOC-specific tests are authored but have not been executed.
+- No RothC execution, calibrated SOC-change output, sequestration, CO2e or carbon-credit eligibility is produced.
+- End-to-end live integration test against the SOC tables and report centre remains pending.
 
 ## Preservation boundary
 
