@@ -6,73 +6,133 @@
   <meta name="theme-color" content="#173d2c">
   <title>ANVORA Audit Workbench | Sage Harvest</title>
   <link rel="icon" type="image/svg+xml" href="../../assets/sage-harvest-logo.svg">
-  <link rel="stylesheet" href="./styles.css?v=1">
-  <script defer src="./app.js?v=1"></script>
+  <link rel="stylesheet" href="./styles.css?v=soc-dev-1">
+  <script type="module" src="./app.js?v=soc-dev-1"></script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="../" aria-label="Open Single Drainage Audit"><img src="../assets/sage-harvest-logo.svg" alt="Sage Harvest"></a>
+    <a class="brand" href="../" aria-label="Open existing Single Drainage Audit"><img src="../../assets/sage-harvest-logo.svg" alt="Sage Harvest"></a>
     <div class="divider"></div>
     <div><div class="eyebrow">ANVORA · EVIDENCE WORKSPACE</div><h1>Audit Workbench</h1></div>
-    <div class="topbar-note">Desktop workspace</div>
+    <div class="topbar-note">Desktop workspace · Development build</div>
   </header>
 
   <main class="page">
     <section class="intro">
-      <div class="eyebrow dark">AUDIT SELECTION</div>
-      <h2>Choose the audit you want to conduct</h2>
-      <p>Select one audit or run both against the same registered field boundary. The common sign-in, project registration and original KML intake are intended to be shared across audit modules.</p>
+      <div class="eyebrow dark">COMMON AUDIT INTAKE</div>
+      <h2>One field boundary. One or both audits.</h2>
+      <p>Select the audit, sign in, select or register a project, and upload the original KML once. The same registered boundary can then be used by the selected audit modules.</p>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="selection-panel">
+      <div class="step-heading"><span>01</span><div><h2>Select audit type</h2><p>Choose the analysis to be conducted on this field.</p></div></div>
       <fieldset class="audit-options">
-        <legend>1. Select audit type</legend>
         <label class="choice">
           <input type="radio" name="audit-mode" value="drainage" checked>
-          <span class="choice-copy"><strong>Single Drainage Audit</strong><small>Run the existing satellite-evidence workflow.</small></span>
-          <span class="state available">Available</span>
+          <span class="choice-copy"><strong>Single Drainage Audit</strong><small>Use the existing Sentinel-1 / Sentinel-2 evidence workflow.</small></span>
+          <span class="state available">Existing module</span>
         </label>
         <label class="choice">
           <input type="radio" name="audit-mode" value="soc">
-          <span class="choice-copy"><strong>Soil Organic Carbon (SOC) Audit</strong><small>Use the same field boundary intake for a separate SOC analysis.</small></span>
-          <span class="state pending">In preparation</span>
+          <span class="choice-copy"><strong>Soil Organic Carbon (SOC) Audit</strong><small>Build a 0–30 cm SOC baseline and annual modelled-change evidence.</small></span>
+          <span class="state pending">Development</span>
         </label>
         <label class="choice">
           <input type="radio" name="audit-mode" value="both">
-          <span class="choice-copy"><strong>Both audits</strong><small>Run Single Drainage and SOC audits for the same field.</small></span>
-          <span class="state staged">Staged</span>
+          <span class="choice-copy"><strong>Both audits</strong><small>Use the same project and KML boundary for both audit modules.</small></span>
+          <span class="state staged">Combined workflow</span>
         </label>
       </fieldset>
 
       <section id="report-options" class="report-options hidden" aria-live="polite">
         <div class="section-rule"></div>
         <fieldset>
-          <legend>2. Report preference</legend>
-          <label class="report-choice"><input type="radio" name="report-mode" value="combined" checked><span><strong>One combined report</strong><small>Single Drainage and SOC findings in distinct sections.</small></span></label>
-          <label class="report-choice"><input type="radio" name="report-mode" value="separate"><span><strong>Separate reports</strong><small>One report for each audit.</small></span></label>
+          <legend>Report preference for both audits</legend>
+          <label class="report-choice"><input type="radio" name="report-mode" value="combined" checked><span><strong>One combined report</strong><small>Single Drainage and SOC findings in separate, clearly labelled sections.</small></span></label>
+          <label class="report-choice"><input type="radio" name="report-mode" value="separate"><span><strong>Separate reports</strong><small>One Single Drainage report and one SOC report.</small></span></label>
         </fieldset>
       </section>
+      <p id="selection-message" class="notice">The existing Single Drainage module is available. SOC analysis is being developed separately.</p>
+      <button class="button primary" id="continue-to-login" type="button">Continue</button>
+    </section>
 
-      <div id="availability-note" class="notice" role="status">
-        The existing Single Drainage Audit is available. Its administrator sign-in, project register, original KML intake and PDF report remain in the existing workbench.
-      </div>
-      <div class="actions">
-        <a class="button primary" id="open-drainage" href="../">Open Single Drainage Audit</a>
-        <button class="button primary hidden" id="continue-selection" type="button">Continue</button>
-      </div>
-      <p class="footnote">SOC analysis and combined/separate SOC reporting are not yet enabled. Selecting SOC or Both here does not start an SOC run or create an SOC report.</p>
+    <section class="panel hidden" id="login-panel">
+      <div class="step-heading"><span>02</span><div><h2>Administrator sign-in</h2><p>Use the same authorised administrator account as the Single Drainage Workbench.</p></div></div>
+      <form id="login-form" class="form-stack">
+        <div class="two-col">
+          <label>Email address<input id="email" type="email" autocomplete="username" required></label>
+          <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+        </div>
+        <div class="actions"><button class="button primary" type="submit">Sign in</button><button class="button secondary" id="back-to-selection" type="button">Back</button></div>
+      </form>
+      <p id="login-message" class="message" role="status"></p>
+    </section>
+
+    <section class="panel hidden" id="intake-panel">
+      <div class="step-heading"><span>03</span><div><h2>Project and original KML</h2><p>Project registration follows the existing workbench. Field input is the original KML only; no manual field details, spreadsheets, photos or mobile capture.</p></div></div>
+      <div class="signed-in-row"><span class="status-dot"></span><span id="signed-in-label">Administrator authenticated</span><button class="text-button" id="signout" type="button">Sign out</button></div>
+
+      <section class="project-section">
+        <label>Existing project (optional)<select id="project-select"><option value="">No project linked</option></select></label>
+        <details class="project-create">
+          <summary>Register a new project</summary>
+          <form id="project-form" class="form-stack">
+            <div class="two-col">
+              <label>Project reference<input id="project-reference" type="text" maxlength="100" required></label>
+              <label>Project name<input id="project-name" type="text" maxlength="200" required></label>
+            </div>
+            <label>Proponent (optional)<input id="project-proponent" type="text" maxlength="200"></label>
+            <div class="actions"><button class="button secondary" type="submit">Register project</button></div>
+          </form>
+          <p id="project-message" class="message" role="status"></p>
+        </details>
+      </section>
+
+      <div class="section-rule"></div>
+      <form id="upload-form" class="form-stack">
+        <label class="file-drop" for="kml-file">
+          <span class="file-icon">KML</span>
+          <span><strong>Upload original KML file</strong><small>Only .kml files · Maximum 25 MB · KMZ is not accepted</small></span>
+          <input id="kml-file" type="file" accept=".kml,application/vnd.google-earth.kml+xml" required>
+        </label>
+        <div id="kml-preview" class="kml-preview hidden" aria-live="polite">
+          <div class="preview-head"><strong>Boundary preview</strong><span id="preview-status">Parsed</span></div>
+          <div id="preview-map" class="preview-map"></div>
+          <dl class="metrics">
+            <div><dt>Geometry</dt><dd id="preview-type">—</dd></div>
+            <div><dt>Vertices</dt><dd id="preview-vertices">—</dd></div>
+            <div><dt>Approx. area</dt><dd id="preview-area">—</dd></div>
+            <div><dt>SHA-256</dt><dd id="preview-hash" class="hash">—</dd></div>
+          </dl>
+          <p id="source-metadata" class="muted small"></p>
+        </div>
+        <label class="consent-row"><input id="data-terms-consent" type="checkbox" required><span>I confirm that I am authorised to submit this original KML and accept the existing Data Governance, Preservation &amp; Ownership terms of the Single Drainage evidence store. The original file will be retained unchanged with its SHA-256 hash and versioned boundary record.</span></label>
+        <div class="actions"><button class="button primary" id="upload-button" type="submit" disabled>Preserve KML and continue</button></div>
+      </form>
+      <p id="upload-message" class="message" role="status"></p>
+    </section>
+
+    <section class="panel hidden" id="completion-panel" aria-live="polite">
+      <div class="step-heading"><span>04</span><div><h2>Audit intake registered</h2><p id="completion-summary">The original KML has been preserved.</p></div></div>
+      <dl class="result-grid">
+        <div><dt>Field reference</dt><dd id="result-field-code">—</dd></div>
+        <div><dt>Boundary version</dt><dd id="result-boundary-version">—</dd></div>
+        <div><dt>KML SHA-256</dt><dd id="result-hash" class="hash">—</dd></div>
+        <div><dt>SOC request</dt><dd id="result-soc-status">Not selected</dd></div>
+      </dl>
+      <div id="next-actions" class="next-actions"></div>
+      <p class="footnote">KML geometry and its source hash establish the registered field boundary only. They do not measure soil organic carbon or establish a carbon-stock change.</p>
     </section>
 
     <section class="workflow">
       <div class="eyebrow dark">COMMON WORKFLOW</div>
       <div class="steps">
-        <div><span>01</span><strong>Administrator sign-in</strong><small>Use the established controlled-access pattern.</small></div>
-        <div><span>02</span><strong>Create or select project</strong><small>Keep one audit/project reference for the selected work.</small></div>
-        <div><span>03</span><strong>Upload original KML</strong><small>Preserve the file, calculate SHA-256 and preview its geometry.</small></div>
+        <div><span>01</span><strong>Audit selection</strong><small>Single Drainage, SOC, or Both.</small></div>
+        <div><span>02</span><strong>Administrator sign-in</strong><small>Same authorised account.</small></div>
+        <div><span>03</span><strong>Project and KML</strong><small>One original KML, SHA-256 and geometry preview.</small></div>
       </div>
-      <p class="footnote">The existing Single Drainage Workbench currently performs these intake steps. The SOC module will use the same workflow once its backend and audit records are connected.</p>
     </section>
   </main>
-  <footer>SAGE HARVEST · ANVORA · Audit evidence is not, by itself, a certification or carbon-credit verification opinion.</footer>
+  <footer>SAGE HARVEST · ANVORA · SOC baseline and model outputs are distinct from measured soil samples and carbon-credit verification.</footer>
 </body>
 </html>
