@@ -40,3 +40,6 @@ enable_signup = true
 
 [functions.drainage-audit-run]
 verify_jwt = true
+
+[functions.soc-baseline-extract]
+verify_jwt = true
