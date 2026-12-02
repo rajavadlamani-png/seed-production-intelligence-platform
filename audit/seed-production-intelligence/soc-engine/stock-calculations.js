@@ -9,6 +9,8 @@ export const MIN_VALID_COVERAGE = 0.95;
  * those factors are already included in the provider's SOC-density product.
  */
 export function densityKgM3ToStockTPerHa(densityKgM3, depthM = SOC_DEPTH_M) {
+  if (densityKgM3 === null || densityKgM3 === undefined || densityKgM3 === "") throw new Error("SOC density is required.");
+  if (depthM === null || depthM === undefined || depthM === "") throw new Error("Soil depth is required.");
   const density = Number(densityKgM3);
   const depth = Number(depthM);
   if (!Number.isFinite(density) || density < 0) throw new Error("SOC density must be a finite non-negative value.");
@@ -36,7 +38,7 @@ export function calculateAreaWeightedBaseline(pixels, fieldAreaM2, options = {})
     const area = Number(pixel?.intersectionAreaM2);
     if (!Number.isFinite(area) || area <= 0) continue;
     const density = pixel?.socDensityKgM3;
-    if (density === null || density === undefined || density === "") continue;
+    if (density === null || density === undefined || density === "" || (typeof density === "string" && !density.trim())) continue;
     const value = Number(density);
     if (!Number.isFinite(value) || value < 0) continue;
     validAreaM2 += area;
@@ -84,6 +86,9 @@ export function calculateAreaWeightedBaseline(pixels, fieldAreaM2, options = {})
  * returned separately and are not represented as 30 m pixel uncertainty.
  */
 export function describeContextualUncertainty(p16, p84) {
+  if (p16 === null || p16 === undefined || p16 === "" || p84 === null || p84 === undefined || p84 === "") {
+    return { available: false, resolutionM: 120, interpretation: "No valid provider p16/p84 bounds were available." };
+  }
   const lower = Number(p16), upper = Number(p84);
   if (!Number.isFinite(lower) || !Number.isFinite(upper) || lower < 0 || upper < lower) {
     return { available: false, resolutionM: 120, interpretation: "No valid provider p16/p84 bounds were available." };
