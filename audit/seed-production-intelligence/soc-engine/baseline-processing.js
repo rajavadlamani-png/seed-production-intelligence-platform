@@ -27,7 +27,9 @@ function transformRingDensified(ring, transform, segments = 16) {
   for (let i = 0; i < ring.length - 1; i++) {
     const [x0, y0] = ring[i];
     const [x1, y1] = ring[i + 1];
-    for (let step = 0; step < segments; step++) {
+    const segmentCount = typeof segments === "function" ? segments([x0, y0], [x1, y1]) : segments;
+    if (!Number.isInteger(segmentCount) || segmentCount < 1 || segmentCount > 1000) throw new Error("Geometry edge densification exceeds the supported limit.");
+    for (let step = 0; step < segmentCount; step++) {
       const fraction = step / segments;
       output.push(transform.forward([
         x0 + (x1 - x0) * fraction,
@@ -41,8 +43,11 @@ function transformRingDensified(ring, transform, segments = 16) {
 
 export function projectGeometry(geometry, sourceCrs, targetCrs) {
   const transform = proj4(sourceCrs, targetCrs);
+  const segmentCount = sourceCrs === WGS84_CRS
+    ? (a, b) => Math.max(1, Math.ceil(Math.hypot((b[0] - a[0]) * 111320 * Math.cos(((a[1] + b[1]) / 2) * Math.PI / 180), (b[1] - a[1]) * 110574) / 5))
+    : 1;
   return asMultiPolygon(geometry).map((polygon) =>
-    polygon.map((ring) => transformRingDensified(ring, transform))
+    polygon.map((ring) => transformRingDensified(ring, transform, segmentCount))
   );
 }
 
@@ -131,7 +136,8 @@ function pixelPolygonInEqualArea(col, row, origin, resolution, rasterCrs) {
   const y1 = y0 + resolution[1];
   const transform = proj4(rasterCrs, EQUAL_AREA_CRS);
   const ring = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
-  return [rasterCrs === WGS84_CRS ? transformRingDensified(ring, transform, 16) : ring.map(([x, y]) => transform.forward([x, y]))];
+  const pixelSegments = (a, b) => Math.max(1, Math.ceil(Math.hypot((b[0] - a[0]) * 111320 * Math.cos(((a[1] + b[1]) / 2) * Math.PI / 180), (b[1] - a[1]) * 110574) / 5));
+  return [rasterCrs === WGS84_CRS ? transformRingDensified(ring, transform, pixelSegments) : ring.map(([x, y]) => transform.forward([x, y]))];
 }
 
 export async function fetchOpenLandMapSocItem(options = {}) {
@@ -146,7 +152,7 @@ export async function fetchOpenLandMapSocItem(options = {}) {
 }
 
 /**
- * Computes a 30 m SOC-density mean using exact polygon-clipping intersections
+ * Computes a 30 m SOC-density mean using densified polygon-clipping intersections
  * between each raster pixel and the KML field polygon in EPSG:6933.
  * Requires browser/Node COG range-read access and explicit STAC scale metadata.
  */
@@ -160,7 +166,11 @@ export async function processOpenLandMapSocBaseline({
   if (!stacItem || !resolvedAssets?.assets?.mean30m) {
     throw new Error("A validated OpenLandMap STAC item and resolved mean asset are required.");
   }
-  const asset = resolvedAssets.assets.mean30m;
+  const itemAssets = resolveOpenLandMapSocAssets(stacItem);
+  if (itemAssets.itemId !== resolvedAssets.itemId || itemAssets.assets.mean30m.href !== resolvedAssets.assets.mean30m.href) {
+    throw new Error("Resolved SOC asset metadata does not belong to the supplied STAC item.");
+  }
+  const asset = itemAssets.assets.mean30m;
   const projectedField = projectGeometry(geometry, WGS84_CRS, EQUAL_AREA_CRS);
   const sourcePolygon = polygonClipping.union(projectedField);
   const fieldBounds = geometryBounds(sourcePolygon);
@@ -202,7 +212,9 @@ export async function processOpenLandMapSocBaseline({
 
   const result = calculateAreaWeightedBaseline(pixels, fieldAreaM2, { minimumCoverage });
   const dataSha256 = await sha256Hex(new Uint8Array(values.buffer, values.byteOffset, values.byteLength));
+  const geometrySha256 = await sha256Hex(new TextEncoder().encode(JSON.stringify(geometry)));
   const processingConfig = {
+    geometrySha256,
     collectionId: resolvedAssets.collectionId,
     itemId: resolvedAssets.itemId,
     assetKey: asset.key,
@@ -213,6 +225,8 @@ export async function processOpenLandMapSocBaseline({
     minimumCoverage,
     depthCm: 30,
   };
+  processingConfig.rasterOrigin = origin;
+  processingConfig.rasterResolution = resolution;
   const processingConfigSha256 = await sha256Hex(new TextEncoder().encode(JSON.stringify(processingConfig)));
   return {
     ...result,
@@ -237,6 +251,8 @@ export async function processOpenLandMapSocBaseline({
       noSpatialExtrapolation: true,
       dataSha256,
       processingConfigSha256,
+      geometrySha256,
+      edgeDensificationTargetM: 5,
     },
     limitations: [
       "OpenLandMap baseline is a modelled gridded soil dataset, not a field laboratory measurement.",
