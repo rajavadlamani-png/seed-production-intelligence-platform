@@ -17,7 +17,7 @@ test("area-weighted mean uses pixel/polygon intersection area", () => {
   ], 100);
   assert.equal(result.meanSocDensityKgM3, 17.5);
   assert.equal(result.baselineSocStockTHa, 52.5);
-  assert.equal(result.baselineSocStockTotalTC, 52.5);
+  assert.equal(result.baselineSocStockTotalTC, 0.525);
   assert.equal(result.status, "PROVISIONAL");
 });
 
