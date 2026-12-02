@@ -105,11 +105,8 @@ function affineForNorthUp(image) {
   if (!origin || !resolution || !origin.every(Number.isFinite) || !resolution.every(Number.isFinite)) {
     throw new Error("COG affine origin/resolution metadata is unavailable.");
   }
-  if (Math.abs(resolution[1]) <= 0 || Math.abs(resolution[0]) <= 0) {
-    throw new Error("COG pixel resolution is invalid.");
-  }
-  if (resolution[1] >= 0) {
-    throw new Error("Only north-up COG rasters are supported; rotated/south-up grids are rejected.");
+  if (resolution[0] <= 0 || resolution[1] >= 0) {
+    throw new Error("Only north-up COG rasters with positive eastward and negative southward pixel resolution are supported.");
   }
   return { origin, resolution };
 }
