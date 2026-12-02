@@ -1,6 +1,7 @@
 import { fromUrl } from "geotiff";
 import proj4 from "proj4";
 import polygonClipping from "polygon-clipping";
+import { createHash } from "node:crypto";
 import {
   OPENLANDMAP_SOC_ITEM_URL,
   resolveOpenLandMapSocAssets,
@@ -181,6 +182,19 @@ export async function processOpenLandMapSocBaseline({
   }
 
   const result = calculateAreaWeightedBaseline(pixels, fieldAreaM2, { minimumCoverage });
+  const dataSha256 = createHash("sha256").update(new Uint8Array(values.buffer, values.byteOffset, values.byteLength)).digest("hex");
+  const processingConfig = {
+    collectionId: resolvedAssets.collectionId,
+    itemId: resolvedAssets.itemId,
+    assetKey: asset.key,
+    bandMetadata: asset.band,
+    rasterCrs,
+    rasterWindow: window,
+    equalAreaCrs: EQUAL_AREA_CRS,
+    minimumCoverage,
+    depthCm: 30,
+  };
+  const processingConfigSha256 = createHash("sha256").update(JSON.stringify(processingConfig)).digest("hex");
   return {
     ...result,
     source: {
@@ -202,6 +216,8 @@ export async function processOpenLandMapSocBaseline({
       pixelIntersectionCount: pixels.length,
       minimumCoverage,
       noSpatialExtrapolation: true,
+      dataSha256,
+      processingConfigSha256,
     },
     limitations: [
       "OpenLandMap baseline is a modelled gridded soil dataset, not a field laboratory measurement.",
