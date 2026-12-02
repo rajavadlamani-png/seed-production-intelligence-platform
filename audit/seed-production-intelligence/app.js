@@ -190,6 +190,7 @@ async function restRequest(path, options = {}) {
 
 function setSignedIn(user) {
   state.user = user;
+  $("selection-panel").classList.add("hidden");
   $("login-panel").classList.add("hidden");
   $("intake-panel").classList.remove("hidden");
   $("signed-in-label").textContent = user.email || "Authorised administrator";
@@ -216,6 +217,7 @@ function selectedMode() {
 function updateSelection() {
   state.mode = selectedMode();
   state.reportPreference = document.querySelector('input[name="report-mode"]:checked')?.value || "combined";
+  sessionStorage.setItem("anvora_audit_selection", JSON.stringify({ mode: state.mode, reportPreference: state.reportPreference }));
   $("report-options").classList.toggle("hidden", state.mode !== "both");
   if (state.mode === "drainage") {
     $("selection-message").textContent = "Single Drainage is already operational in the existing workbench. Its report generator remains unchanged.";
@@ -271,6 +273,7 @@ $("signout").addEventListener("click", async () => {
   state.accessToken = null; state.refreshToken = null; state.user = null;
   sessionStorage.removeItem("sda_session");
   $("intake-panel").classList.add("hidden");
+  $("completion-panel").classList.add("hidden");
   $("selection-panel").classList.remove("hidden");
 });
 
@@ -325,6 +328,10 @@ async function registerKml() {
   const file = state.file, parsed = state.parsed, hash = state.fileHash;
   if (!file || !parsed || !hash || !state.user) throw new Error("Sign in and select a valid KML file first.");
   const projectId = $("project-select").value || null;
+  const fromKml = parsed.metadata.fieldCode;
+  const fieldCode = fromKml
+    ? safeName(fromKml).toUpperCase().slice(0, 100)
+    : "KML-" + hash.slice(0, 20).toUpperCase();
 
   const existingBoundaries = await restRequest(
     "audit_boundaries?source_sha256=eq." + encodeURIComponent(hash) +
@@ -346,31 +353,53 @@ async function registerKml() {
     }
     boundaryVersion = boundary.version_no;
   } else {
-    const fieldCode = "KML-" + hash.slice(0, 12).toUpperCase();
-    const createdFields = await restRequest("audit_fields", {
-      method: "POST", headers: { Prefer: "return=representation" },
-      body: JSON.stringify([{
-        field_code: fieldCode,
-        crop: "Not specified",
-        country: "India",
-        project_id: projectId,
-        location_verified_status: "UNABLE_TO_VERIFY",
-        is_synthetic: false,
-        notes: "Field reference generated automatically from original KML SHA-256. No field attributes were manually entered."
-      }]),
-    });
-    field = createdFields[0];
-    const storagePath = field.id + "/boundary-v1-" + Date.now() + "-" + safeName(file.name);
+    const existingFields = await restRequest(
+      "audit_fields?field_code=eq." + encodeURIComponent(fieldCode) + "&select=id,field_code,project_id&limit=1"
+    );
+    if (existingFields?.length) {
+      field = existingFields[0];
+      if (projectId && field.project_id && field.project_id !== projectId) {
+        throw new Error("This field reference is already linked to another project. It has not been reassigned.");
+      }
+      if (projectId && !field.project_id) {
+        await restRequest("audit_fields?id=eq." + encodeURIComponent(field.id), {
+          method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ project_id: projectId }),
+        });
+        field.project_id = projectId;
+      }
+    } else {
+      const createdFields = await restRequest("audit_fields", {
+        method: "POST", headers: { Prefer: "return=representation" },
+        body: JSON.stringify([{
+          field_code: fieldCode,
+          crop: "Not specified",
+          country: "India",
+          project_id: projectId,
+          location_verified_status: "UNABLE_TO_VERIFY",
+          is_synthetic: false,
+          notes: "Field reference generated from original KML metadata or SHA-256. Full source hash: " + hash + ". No field attributes were manually entered."
+        }]),
+      });
+      field = createdFields[0];
+    }
+
+    const versions = await restRequest(
+      "audit_boundaries?field_id=eq." + encodeURIComponent(field.id) +
+      "&select=id,version_no&order=version_no.desc&limit=1"
+    );
+    const versionNo = (versions?.[0]?.version_no || 0) + 1;
+    const storagePath = field.id + "/boundary-v" + versionNo + "-" + Date.now() + "-" + safeName(file.name);
     const uploadResponse = await apiFetch(
       `${SUPABASE_URL}/storage/v1/object/audit-evidence/${storagePath.split("/").map(encodeURIComponent).join("/")}`,
       { method: "POST", headers: { "Content-Type": file.type || "application/vnd.google-earth.kml+xml", "x-upsert": "false" }, body: file }
     );
-    if (!uploadResponse.ok) throw new Error(await uploadResponse.text() || "Private KML storage upload failed. The field reference was created; retry the KML upload.");
+    if (!uploadResponse.ok) throw new Error(await uploadResponse.text() || "Private KML storage upload failed. The field reference was retained; retry the KML upload.");
     const createdBoundaries = await restRequest("audit_boundaries", {
       method: "POST", headers: { Prefer: "return=representation" },
       body: JSON.stringify([{
         field_id: field.id,
-        version_no: 1,
+        version_no: versionNo,
+        supersedes_boundary_id: versions?.[0]?.id || null,
         original_filename: file.name,
         storage_path: storagePath,
         source_sha256: hash,
@@ -416,7 +445,6 @@ async function registerKml() {
   }
   return { field, boundary, boundaryVersion, hash };
 }
-
 async function createSocRequest(record) {
   const payload = [{
     project_id: $("project-select").value || null,
@@ -531,5 +559,14 @@ async function restoreSession() {
   }
 }
 
+const savedSelection = JSON.parse(sessionStorage.getItem("anvora_audit_selection") || "null");
+if (savedSelection?.mode && ["drainage", "soc", "both"].includes(savedSelection.mode)) {
+  const modeInput = document.querySelector('input[name="audit-mode"][value="' + savedSelection.mode + '"]');
+  if (modeInput) modeInput.checked = true;
+}
+if (savedSelection?.reportPreference && ["combined", "separate"].includes(savedSelection.reportPreference)) {
+  const reportInput = document.querySelector('input[name="report-mode"][value="' + savedSelection.reportPreference + '"]');
+  if (reportInput) reportInput.checked = true;
+}
 updateSelection();
 restoreSession();
