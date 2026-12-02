@@ -65,7 +65,7 @@ export function resolveOpenLandMapSocAssets(item) {
  */
 export function decodeScaledSocDensity(rawValue, bandMetadata) {
   if (rawValue === null || rawValue === undefined || rawValue === "") return null;
-  if (!bandMetadata || !Number.isFinite(Number(bandMetadata.scale))) {
+  if (!bandMetadata || bandMetadata.scale === null || bandMetadata.scale === undefined || !Number.isFinite(Number(bandMetadata.scale)) || Number(bandMetadata.scale) === 0) {
     throw new Error("STAC raster band scale is missing; refusing to guess SOC-density units.");
   }
   const raw = Number(rawValue);
