@@ -18,7 +18,7 @@
 
   function socSections({request,field,boundary,baseline,model}) {
     if (!baseline) throw new Error("SOC baseline result is not available.");
-    if (!model || model.status !== "COMPLETED") throw new Error("A completed annual SOC model run is required before report generation.");
+
     if (baseline.result_status === "BLOCKED_LOW_COVERAGE" || Number(baseline.valid_coverage_fraction) < Number(request.minimum_valid_coverage || 0.95)) {
       throw new Error("SOC baseline is blocked because valid raster coverage is below the required threshold.");
     }
@@ -31,7 +31,7 @@
       {width:"*",stack:[
         {text:"SAGE HARVEST · ANVORA",fontSize:9,bold:true,color:GREEN,characterSpacing:1.2},
         {text:"SOIL ORGANIC CARBON AUDIT REPORT",fontSize:18,bold:true,color:GREEN,margin:[0,5,0,3]},
-        {text:"0–30 cm baseline and annual modelled-change evidence",fontSize:9,color:INK}
+        {text:"0–30 cm SOC baseline and indicative change evidence",fontSize:9,color:INK}
       ]},
       {width:190,stack:[
         {text:"REPORT REFERENCE",fontSize:7,bold:true,color:MUTED,alignment:"right"},
@@ -82,34 +82,35 @@
       ["Quality flags",JSON.stringify(baseline.quality_flags || [])]
     ],7));
     para("The provider p16/p84 layers are 120 m contextual uncertainty assets. They are not represented as 30 m per-pixel uncertainty or as a field-level confidence interval.","warning");
-    section("4. Annual modelled SOC change");
-    content.push(table(["Parameter","Model result"],[
-      ["Model",model.model_name],
-      ["Model version",model.model_version || "Not recorded"],
-      ["Model validation status",model.model_status],
-      ["Assessment year",model.assessment_year || "Not recorded"],
-      ["Simulation period",String(model.simulation_start || "Not recorded")+" to "+String(model.simulation_end || "Not recorded")],
-      ["Baseline SOC stock",fmt(model.baseline_soc_stock_t_ha)+" t C/ha"],
-      ["Modelled SOC stock",fmt(model.modelled_soc_stock_t_ha)+" t C/ha"],
-      ["Modelled SOC change",fmt(model.modelled_soc_change_t_ha)+" t C/ha"],
-      ["Annualised SOC change",fmt(model.annualised_soc_change_t_ha_year)+" t C/ha/year"],
-      ["CO₂-equivalent arithmetic",fmt(model.co2e_equivalent_t_ha_year)+" t CO₂e/ha/year"],
-      ["Result classification",model.result_status]
-    ],7));
-    para("The SOC change is a model output based on the recorded model inputs and assumptions. It is not a laboratory measurement, independently verified soil-carbon stock change, verified removal or carbon-credit quantity.","warning");
-    section("5. Model input provenance");
-    content.push(table(["Input source / variable","Recorded provenance"],Object.entries(model.input_provenance || {}).map(([key,value])=>[key,typeof value==="string"?value:JSON.stringify(value)]),6.8));
+    section("4. Indicative change evidence");
+    if (model?.input_provenance?.ndvi_trend) {
+      const trend = model.input_provenance.ndvi_trend;
+      content.push(table(["Parameter","Satellite vegetation trend"],[
+        ["Source",trend.source_name || "Copernicus Global Land Service NDVI"],
+        ["Product version",trend.product_version || "Not recorded"],
+        ["Observation period",String(trend.first_year || "—")+" to "+String(trend.last_year || "—")],
+        ["Annual NDVI slope",fmt(trend.annual_slope_ndvi_per_year,5)+" NDVI/year"],
+        ["First-to-last NDVI difference",fmt(trend.first_to_last_change_ndvi,4)],
+        ["Interpretation",trend.interpretation || "Not classified"],
+        ["Valid annual summaries",(trend.annual_summaries || []).length]
+      ],7));
+    } else {
+      para("Satellite vegetation-history processing has not yet been completed for this field. No SOC-change value is reported. The change indicator will be added after the Copernicus NDVI source adapter is connected and its spatial coverage and data quality are verified.","warning");
+    }
+    para("NDVI describes vegetation greenness; it is not a direct measurement of soil organic carbon. No NDVI-to-SOC conversion, t C/ha change or CO₂e estimate is made in this prototype.","warning");
+    section("5. Change-evidence provenance");
+    content.push(table(["Parameter","Recorded provenance"],Object.entries(model?.input_provenance?.ndvi_trend || {}).map(([key,value])=>[key,typeof value==="string"?value:JSON.stringify(value)]),6.8));
     section("6. Processing provenance");
     content.push(table(["Parameter","Value"],[
       ["SOC request ID",request.id],
       ["Baseline result ID",baseline.id],
-      ["Model run ID",model.id],
+      ["Change evidence record ID",model?.id || "Not recorded"],
       ["Boundary SHA-256",boundary.source_sha256],
       ["Baseline data SHA-256",baseline.data_sha256 || "Not recorded"],
       ["Baseline processing config SHA-256",baseline.processing_config_sha256 || "Not recorded"],
-      ["Model config SHA-256",model.model_config_sha256 || "Not recorded"],
+      ["Change evidence config SHA-256",model?.model_config_sha256 || "Not recorded"],
       ["Baseline processed at",baseline.processed_at || "Not recorded"],
-      ["Model completed at",model.completed_at || "Not recorded"],
+      ["Change evidence completed at",model?.completed_at || "Not recorded"],
       ["Report generated at",generatedAt]
     ],6.8));
     section("7. Limitations and auditor notes");
@@ -118,11 +119,11 @@
       "The KML defines the field boundary; it does not itself measure soil organic carbon or establish a change in soil-carbon stock.",
       "The 30 m mean and 120 m p16/p84 contextual layers have different spatial resolutions and must not be conflated.",
       "A valid-data coverage threshold is applied. No-data pixels are not extrapolated.",
-      "Annual RothC outputs depend on the recorded climate, soil, vegetation, carbon-input and management assumptions.",
+      "Satellite vegetation trends are contextual evidence and are not converted to SOC stock change.",
       "Management practices are not inferred as verified facts from satellite observations.",
       "No methodology compliance, permanence, reversal treatment, verified removal or carbon-credit eligibility is established by this report."
     ];
-    [...limitations,...(Array.isArray(baseline.limitations)?baseline.limitations:[]),...(Array.isArray(model.limitations)?model.limitations:[])].forEach((value)=>para("• "+value));
+    [...limitations,...(Array.isArray(baseline.limitations)?baseline.limitations:[]),...(Array.isArray(model?.limitations)?model.limitations:[])].forEach((value)=>para("• "+value));
     section("8. Independent review");
     content.push(table(["Review item","Auditor entry"],[
       ["Reviewer / organisation","____________________________________________"],
