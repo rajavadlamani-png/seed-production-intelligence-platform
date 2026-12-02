@@ -194,7 +194,7 @@ $("assess-model-inputs").addEventListener("click",async()=>{
   button.disabled=true;button.textContent="Assessing monthly input provenance…";
   try{
     const {assessRothcInputReadiness}=await import("./soc-engine/model-input-manifest.js");
-    const assessmentYear=new Date().getFullYear();
+    const assessmentYear=new Date().getUTCFullYear()-1;
     const existingInputs=model?.id
       ? await rest("soc_model_inputs?model_run_id=eq."+encodeURIComponent(model.id)+"&select=*&limit=500")
       : [];
@@ -251,6 +251,47 @@ $("assess-model-inputs").addEventListener("click",async()=>{
   }
 });
 
+$("fetch-climate-inputs").addEventListener("click",async()=>{
+  const button=$("fetch-climate-inputs");
+  if(!model?.id){show("First create a RothC readiness record using Assess RothC input readiness.",true);return;}
+  if(!boundary?.geometry_geojson){show("The registered KML boundary geometry is unavailable.",true);return;}
+  button.disabled=true;button.textContent="Fetching NASA POWER monthly data…";
+  try{
+    const {fetchNasaPowerMonthlyClimate}=await import("./soc-engine/nasa-power-monthly.js");
+    const year=Number(model.assessment_year||new Date().getUTCFullYear()-1);
+    const result=await fetchNasaPowerMonthlyClimate({geometry:boundary.geometry_geojson,year});
+    const existing=await rest("soc_model_inputs?model_run_id=eq."+encodeURIComponent(model.id)+
+      "&select=id,variable_name,period_start,period_end&limit=1000");
+    const inserts=[];
+    for(const record of result.records){
+      const found=(existing||[]).find((row)=>row.variable_name===record.variable_name&&
+        row.period_start===record.period_start&&row.period_end===record.period_end);
+      const payload={model_run_id:model.id,...record};
+      if(found){
+        await rest("soc_model_inputs?id=eq."+encodeURIComponent(found.id),{
+          method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify(payload)
+        });
+      }else inserts.push(payload);
+    }
+    if(inserts.length){
+      await rest("soc_model_inputs",{
+        method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(inserts)
+      });
+    }
+    const available=result.records.filter((row)=>row.quality_status==="AVAILABLE").length;
+    const missing=result.records.filter((row)=>row.quality_status==="MISSING").length;
+    show("NASA POWER source records saved for "+year+": "+available+
+      " available, "+missing+" missing. Rainfall is converted from mm/day to calendar-month total. "+
+      "The coordinate is a representative grid-cell point, not a field-average climate value. "+
+      "Open-pan evaporation and management-derived carbon inputs remain unresolved.");
+    updateReadiness();
+  }catch(error){
+    show(error.message||"NASA POWER monthly climate retrieval failed.",true);
+  }finally{
+    button.disabled=false;button.textContent="Refresh NASA POWER climate inputs";
+  }
+});
+
 function selectedRun(){return sdeRuns.find((run)=>run.id===$("sde-run-select").value)||null;}
 function updateReadiness(){
   const run=selectedRun();
@@ -259,7 +300,7 @@ function updateReadiness(){
   const both=request?.audit_mode==="BOTH";
   const ready=socReady&&(!both||sdeReady);
   $("generate-report").disabled=!ready;
-  $("assess-model-inputs").disabled=!baseline||baseline.result_status==="BLOCKED_LOW_COVERAGE"||Number(baseline.valid_coverage_fraction)<Number(request.minimum_valid_coverage||0.95);
+  $("assess-model-inputs").disabled=!baseline||baseline.result_status==="BLOCKED_LOW_COVERAGE"||Number(baseline.valid_coverage_fraction)<Number(request.minimum_valid_coverage||0.95);\n  $("fetch-climate-inputs").disabled=!model?.id;
   let text="SOC baseline: "+(baseline?"available":"pending")+". SOC model: "+(model?.status||"pending")+".";
   if(both)text+=" Single Drainage run: "+(run?run.status:"not selected")+".";
   if(ready)text+=" Required evidence is available for the selected report preference.";
