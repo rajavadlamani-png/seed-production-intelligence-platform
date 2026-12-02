@@ -1,7 +1,6 @@
 import { fromUrl } from "geotiff";
 import proj4 from "proj4";
 import polygonClipping from "polygon-clipping";
-import { createHash } from "node:crypto";
 import {
   OPENLANDMAP_SOC_ITEM_URL,
   resolveOpenLandMapSocAssets,
@@ -23,11 +22,36 @@ function asMultiPolygon(geometry) {
   return coordinates;
 }
 
+function transformRingDensified(ring, transform, segments = 16) {
+  const output = [];
+  for (let i = 0; i < ring.length - 1; i++) {
+    const [x0, y0] = ring[i];
+    const [x1, y1] = ring[i + 1];
+    for (let step = 0; step < segments; step++) {
+      const fraction = step / segments;
+      output.push(transform.forward([
+        x0 + (x1 - x0) * fraction,
+        y0 + (y1 - y0) * fraction,
+      ]));
+    }
+  }
+  output.push(transform.forward(ring[ring.length - 1]));
+  return output;
+}
+
 export function projectGeometry(geometry, sourceCrs, targetCrs) {
   const transform = proj4(sourceCrs, targetCrs);
   return asMultiPolygon(geometry).map((polygon) =>
-    polygon.map((ring) => ring.map(([x, y]) => transform.forward([x, y])))
+    polygon.map((ring) => transformRingDensified(ring, transform))
   );
+}
+
+async function sha256Hex(bytes) {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("Web Crypto SHA-256 is unavailable in this runtime; provenance hashing is required.");
+  }
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function polygonArea(ring) {
@@ -106,13 +130,8 @@ function pixelPolygonInEqualArea(col, row, origin, resolution, rasterCrs) {
   const y0 = origin[1] + row * resolution[1];
   const y1 = y0 + resolution[1];
   const transform = proj4(rasterCrs, EQUAL_AREA_CRS);
-  return [[
-    transform.forward([x0, y0]),
-    transform.forward([x1, y0]),
-    transform.forward([x1, y1]),
-    transform.forward([x0, y1]),
-    transform.forward([x0, y0]),
-  ]];
+  const ring = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
+  return [rasterCrs === WGS84_CRS ? transformRingDensified(ring, transform, 16) : ring.map(([x, y]) => transform.forward([x, y]))];
 }
 
 export async function fetchOpenLandMapSocItem(options = {}) {
@@ -182,7 +201,7 @@ export async function processOpenLandMapSocBaseline({
   }
 
   const result = calculateAreaWeightedBaseline(pixels, fieldAreaM2, { minimumCoverage });
-  const dataSha256 = createHash("sha256").update(new Uint8Array(values.buffer, values.byteOffset, values.byteLength)).digest("hex");
+  const dataSha256 = await sha256Hex(new Uint8Array(values.buffer, values.byteOffset, values.byteLength));
   const processingConfig = {
     collectionId: resolvedAssets.collectionId,
     itemId: resolvedAssets.itemId,
@@ -194,7 +213,7 @@ export async function processOpenLandMapSocBaseline({
     minimumCoverage,
     depthCm: 30,
   };
-  const processingConfigSha256 = createHash("sha256").update(JSON.stringify(processingConfig)).digest("hex");
+  const processingConfigSha256 = await sha256Hex(new TextEncoder().encode(JSON.stringify(processingConfig)));
   return {
     ...result,
     source: {
