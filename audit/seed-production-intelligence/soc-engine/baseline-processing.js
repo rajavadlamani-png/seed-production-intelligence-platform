@@ -28,7 +28,7 @@ function transformRingDensified(ring, transform, segments = 16) {
     const [x0, y0] = ring[i];
     const [x1, y1] = ring[i + 1];
     const segmentCount = typeof segments === "function" ? segments([x0, y0], [x1, y1]) : segments;
-    if (!Number.isInteger(segmentCount) || segmentCount < 1 || segmentCount > 1000) throw new Error("Geometry edge densification exceeds the supported limit.");
+    if (!Number.isInteger(segmentCount) || segmentCount < 1 || segmentCount > 10000) throw new Error("Geometry edge densification exceeds the supported limit.");
     for (let step = 0; step < segmentCount; step++) {
       const fraction = step / segmentCount;
       output.push(transform.forward([
@@ -182,7 +182,8 @@ export async function processOpenLandMapSocBaseline({
   const fieldAreaM2 = multiPolygonArea(sourcePolygon);
   if (!Number.isFinite(fieldAreaM2) || fieldAreaM2 <= 0) throw new Error("The equal-area field geometry has no positive area.");
 
-  const tiff = await fromUrl(asset.href);
+  const openTiff = arguments?.[0]?.openTiff || fromUrl;
+  const tiff = await openTiff(asset.href);
   const image = await tiff.getImage();
   if (image.getSamplesPerPixel() !== 1) throw new Error("The SOC mean COG must contain exactly one raster band.");
   const rasterCrs = identifyRasterCrs(image.getGeoKeys());
