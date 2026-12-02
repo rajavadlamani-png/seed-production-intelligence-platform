@@ -35,11 +35,11 @@ export const CANDIDATE_SOURCES = Object.freeze([
     limitation:"Vegetation indices are not treated as a validated binary RothC plant-cover series or as measured carbon inputs."
   },
   {
-    id:"soilgrids",
-    name:"ISRIC SoilGrids",
+    id:"soilgrids-wcs",
+    name:"ISRIC SoilGrids 2.0 WCS",
     supports:["clay_content_percent"],
-    status:"SOURCE_AVAILABILITY_UNCONFIRMED",
-    limitation:"The SoilGrids REST API is currently reported as paused by ISRIC; a stable, versioned raster access path and field aggregation are not configured."
+    status:"IMPLEMENTED_NOT_LIVE_VERIFIED",
+    limitation:"The browser adapter retrieves three 250 m depth layers and area-weights the KML polygon, but live WCS CORS, GeoTIFF CRS/NoData metadata and returned coverage identifiers still require validation. The source is a modelled soil prediction, not a laboratory measurement."
   }
 ]);
 
