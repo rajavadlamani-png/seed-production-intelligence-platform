@@ -6,6 +6,7 @@ const {
 
 const ALLOWED_COG_HOSTS = new Set([
   's3.eu-central-1.wasabisys.com',
+  's3.openlandmap.org',
   'stac.openlandmap.org'
 ]);
 
