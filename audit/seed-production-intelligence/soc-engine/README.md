@@ -28,16 +28,15 @@ Selected source: **Copernicus Land Monitoring Service (CLMS) Global NDVI 300 m, 
 - Nominal spatial resolution: approximately 300 m.
 - BYOC collection ID: `6303088f-3c19-4967-9038-119267c6d090`.
 - Sentinel Hub data type: `byoc-6303088f-3c19-4967-9038-119267c6d090`.
-- Source bands: NDVI, NDVI_unc, NOBS and QFLAG.
-- NDVI decoding from source digital number: `DN × 0.004 − 0.08`.
-- NDVI special/no-data DN values: 252, 253, 254 and 255.
-- NOBS no-data: 255; QFLAG no-data: 255.
+- The product's official V3 evalscript uses NDVI and `dataMask`.
+- NDVI decoding from source digital number: `DN × (1/250) − (2/25)`, equivalent to `DN × 0.004 − 0.08`.
+- The official V3 evalscript excludes NDVI DN values 252, 253, 254 and 255, and pixels where `dataMask = 0`.
 
-The implemented source contract in `copernicus-ndvi.js` contains the documented collection identifier, decoding rule, band metadata, quality screening and a geometry-scoped Process API request builder. The quality screen rejects no-clear-observation records, snow-flagged records and extreme BRDF warnings in red or NIR. Ordinary BRDF warnings are retained with an explicit warning status. The policy is intentionally visible in code and tests.
+The implemented source contract in `copernicus-ndvi.js` builds a geometry-scoped Statistics API request using the official collection ID, DN decoding and NoData policy. The earlier speculative QFLAG/NOBS bit-screening has been removed; no undocumented QFLAG interpretation is applied. Source-specific tests are authored but not executed.
 
-**Integration is not yet live.** Copernicus documents this product as a Sentinel Hub BYOC collection accessed through authenticated Sentinel Hub APIs. The workbench must not contain a client secret or store a long-lived service token in browser storage. A secure server-side token broker/proxy is required before the browser can retrieve the data. No such proxy has been deployed or configured in this development branch. The source request builder is therefore not represented as a working end-to-end data feed.
+**Backend source code is now prepared, but not deployed.** `supabase/functions/copernicus-ndvi/index.ts` is an authenticated Supabase Edge Function source file. It validates the existing administrator's Supabase JWT, keeps Copernicus OAuth client credentials server-side, obtains an access token, and calls the Statistics API. It is designed for `verify_jwt = true` and allows the GitHub Pages app origin. It processes at most 366 days per call; longer histories must be split into yearly requests. The function has not been deployed and its required Copernicus secrets have not been independently confirmed in the project configuration.
 
-The field-level calculation must spatially aggregate valid 300 m pixels intersecting the KML geometry, weight by intersection area, and record valid spatial coverage and per-observation quality. Small fields may intersect too few independent pixels for a reliable field summary; such cases must be flagged or reported as insufficient spatial support, not filled from a centroid or neighbouring land.
+The Statistics API returns per-dekad pixel-sample statistics for the submitted polygon. These are not exact area-weighted pixel-intersection statistics. The function records valid sample counts and flags low sample support; it does not convert NoData counts into a field-area coverage percentage. Small fields may have very few 300 m samples and must be interpreted cautiously, not filled from a centroid or neighbouring land.
 
 The existing annual-median / Theil–Sen calculator is a trend summariser only. It must receive verified field-level observations after the authenticated retrieval and spatial aggregation stages are completed. Until then, no satellite trend is reported as processed.
 
@@ -63,5 +62,5 @@ These inputs may be required for a scientifically complete SOC-change model. The
 - NDVI change indicator: remote-sensing vegetation trend, not soil-carbon change.
 - If fewer than three annual summaries meet the minimum valid-observation count, the trend is reported as insufficient data.
 - The report must show the actual data period, product version, valid observation count, field coverage and data-quality limitations.
-- NDVI source retrieval, secure authentication, raster decoding validation, field-level spatial aggregation, persistence and browser/report integration remain pending.
+- Edge Function deployment, secure secret verification, live Copernicus requests, full-history orchestration, persistence and browser/report integration remain pending.
 - Source contract tests have been authored but have not yet been executed in this environment.
