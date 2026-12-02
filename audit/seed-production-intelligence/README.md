@@ -19,9 +19,13 @@ Production deployment is intentionally not performed from this branch.
 - KML-only field intake: no manual field attributes, Excel/CSV, photos, GPS visits or mobile data capture.
 - Original KML preservation in the existing private evidence bucket.
 - Browser-side SHA-256, Polygon/MultiPolygon parsing and geometry preview.
-- Automatic field reference from the KML hash when a matching boundary does not already exist.
-- SOC request record creation through the new SOC-specific table contract.
-- Existing Single Drainage Workbench remains the destination for the SDE extraction and its existing PDF report.
+- Automatic field reference from KML metadata, or from the source hash when KML has no field code.
+- Versioned boundary registration using the existing PostGIS validation trigger and authoritative area calculation.
+- Immutable audit-event record including the same Data Governance, Preservation & Ownership acknowledgement used by the Single Drainage Workbench.
+- SOC request schema migration draft, linked to the shared project/field/boundary and optionally to an SDE run.
+- SOC report generator and report centre.
+- Separate report path uses the existing Single Drainage PDF generator plus the SOC PDF generator.
+- Combined PDF composition retains distinct Single Drainage and SOC evidence sections; the existing SDE generator and workbench are not modified.
 
 ## SOC analytical design carried into this branch
 
@@ -36,13 +40,11 @@ Production deployment is intentionally not performed from this branch.
 ## Not yet implemented or activated
 
 - SOC SQL migration has been committed as a draft only; it has not been applied to Supabase.
-- OpenLandMap COG download/window read and polygon-intersection processing.
+- OpenLandMap STAC item discovery, COG pixel extraction and equal-area polygon/pixel intersection processing.
 - System-side monthly RothC inputs and model execution.
-- SOC PDF report generation.
-- Combined PDF composition and separate SOC/SDE report orchestration.
-- End-to-end live integration test against the SOC tables.
+- End-to-end live integration test against the SOC tables and report centre.
 
-The frontend handles a missing SOC table by preserving the KML first and clearly reporting that SOC request registration is pending. It does not claim that an SOC analysis or report has been generated.
+The frontend handles a missing SOC table by preserving the KML first and clearly reporting that SOC request registration is pending. It does not claim that an SOC analysis or report has been generated. Report buttons remain disabled until the required saved SOC baseline and completed model outputs exist; a combined report also requires a completed SDE run.
 
 ## Preservation boundary
 
