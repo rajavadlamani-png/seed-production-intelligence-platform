@@ -1,141 +1,114 @@
 /**
- * Copernicus CLMS NDVI 300 m 10-daily V3 source contract.
- *
- * Product facts are taken from the CLMS Product User Manual, NDVI 300m V3.0
- * (Issue I1.00, 26 Nov 2025) and the official CDSE Sentinel Hub product page.
- *
- * This module deliberately contains no client secret, token exchange, or
- * browser-side credential storage. Sentinel Hub BYOC/Process access requires
- * an authenticated service integration; a secure server-side token broker is
- * required before this source can be called by the report centre.
+ * Copernicus CLMS NDVI Global 300 m, 10-daily, V3 source contract.
+ * Source: official CDSE Sentinel Hub product documentation and the
+ * product-maintainer's V3 evalscript. Values are source DN unless stated.
  */
 export const COPERNICUS_NDVI_V3 = Object.freeze({
   product: "CLMS NDVI Global 300m 10-daily V3",
   collectionId: "6303088f-3c19-4967-9038-119267c6d090",
   dataType: "byoc-6303088f-3c19-4967-9038-119267c6d090",
-  processApi: "https://sh.dataspace.copernicus.eu/api/v1/process",
+  tokenEndpoint: "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token",
+  statisticsEndpoint: "https://sh.dataspace.copernicus.eu/statistics/v1",
   dateStart: "2014-01-21",
   cadence: "10-daily",
   nominalResolutionM: 300,
-  bands: Object.freeze({
-    ndvi: { name: "NDVI", scale: 0.004, offset: -0.08, noData: [252, 253, 254, 255] },
-    uncertainty: { name: "NDVI_unc", scale: 0.001, offset: 0, noData: [65535] },
-    observations: { name: "NOBS", scale: 1, offset: 0, noData: [255] },
-    quality: { name: "QFLAG", scale: 1, offset: 0, noData: [255] }
-  }),
-  qualityPolicy: Object.freeze({
-    excludeNoObservationsBit: true,
-    excludeExtremeWarningBits: [3, 5],
-    excludeSnowFlag: true
-  })
+  ndvi: Object.freeze({ scale: 1 / 250, offset: -2 / 25, noDataDn: [252, 253, 254, 255] })
 });
 
-/**
- * Decode the source NDVI digital number (DN) using the product's documented
- * scale_factor and add_offset. Pass the raw source DN, not a value already
- * converted by a processing service.
- */
-export function decodeCopernicusNdviDn(rawDn) {
+/** Decode source NDVI DN exactly as the official CLMS V3 evalscript. */
+export function decodeCopernicusNdviDn(rawDn, dataMask = 1) {
+  if (dataMask !== 1) return null;
   if (rawDn === null || rawDn === undefined || rawDn === "") return null;
   const dn = Number(rawDn);
   if (!Number.isInteger(dn) || dn < 0 || dn > 255) return null;
-  if (COPERNICUS_NDVI_V3.bands.ndvi.noData.includes(dn)) return null;
-  const value = dn * COPERNICUS_NDVI_V3.bands.ndvi.scale +
-    COPERNICUS_NDVI_V3.bands.ndvi.offset;
-  if (value < -0.08 || value > 0.92) return null;
-  return value;
+  if (COPERNICUS_NDVI_V3.ndvi.noDataDn.includes(dn)) return null;
+  return dn * COPERNICUS_NDVI_V3.ndvi.scale + COPERNICUS_NDVI_V3.ndvi.offset;
 }
 
 /**
- * Conservative source-quality gate. It excludes missing/no-observation
- * records, snow-affected records, and extreme BRDF-fit warnings in either
- * red or NIR inputs. Ordinary warning bits are retained but flagged.
- *
- * QFLAG semantics are bitwise as specified by the CLMS Product User Manual.
+ * Construct a Statistics API request. The service computes per-dekad
+ * statistics over valid nominal 300 m samples within the supplied polygon.
+ * CRS84 degree resolution is approximated at the polygon's representative
+ * latitude; this is not an exact equal-area pixel-intersection calculation.
  */
-export function assessCopernicusNdviQuality({ ndviDn, nobs, qflag }) {
-  const ndvi = decodeCopernicusNdviDn(ndviDn);
-  const observations = Number(nobs);
-  const flag = Number(qflag);
-  if (ndvi === null || !Number.isInteger(observations) ||
-      observations < 0 || observations > 32 ||
-      !Number.isInteger(flag) || flag < 0 || flag > 254) {
-    return { accepted: false, status: "MISSING_OR_INVALID", ndvi: null, reasons: ["Invalid DN, NOBS or QFLAG."] };
+export function buildCopernicusNdviStatisticsRequest({ geometry, from, to }) {
+  if (!geometry || !["Polygon", "MultiPolygon"].includes(geometry.type) ||
+      !Array.isArray(geometry.coordinates)) {
+    throw new Error("A KML-derived Polygon or MultiPolygon is required.");
   }
-  const reasons = [];
-  if (observations === 0 || (flag & 1) !== 0) reasons.push("NO_CLEAR_OBSERVATIONS");
-  if ((flag & 2) !== 0) reasons.push("SNOW_FLAGGED");
-  if ((flag & (1 << 3)) !== 0) reasons.push("RED_EXTREME_WARNING");
-  if ((flag & (1 << 5)) !== 0) reasons.push("NIR_EXTREME_WARNING");
-  const warning = (flag & ((1 << 2) | (1 << 4))) !== 0;
-  if (warning) reasons.push("BRDF_WARNING");
-  const rejected = reasons.some((reason) =>
-    ["NO_CLEAR_OBSERVATIONS", "SNOW_FLAGGED", "RED_EXTREME_WARNING", "NIR_EXTREME_WARNING"].includes(reason)
-  );
+  if (typeof from !== "string" || typeof to !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) ||
+      Number.isNaN(Date.parse(from + "T00:00:00Z")) ||
+      Number.isNaN(Date.parse(to + "T00:00:00Z")) || from > to) {
+    throw new Error("A valid YYYY-MM-DD date range is required.");
+  }
+  if (from < COPERNICUS_NDVI_V3.dateStart || to > new Date().toISOString().slice(0, 10)) {
+    throw new Error("The period must be within the product availability window.");
+  }
+  const days = (Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000;
+  if (days > 366) throw new Error("Request at most 366 days per call; use yearly chunks.");
+
+  const positions = [];
+  let vertices = 0;
+  const visit = (value) => {
+    if (!Array.isArray(value)) throw new Error("Invalid GeoJSON coordinates.");
+    if (value.length >= 2 && typeof value[0] === "number" && typeof value[1] === "number") {
+      const [lon, lat] = value;
+      if (!Number.isFinite(lon) || !Number.isFinite(lat) ||
+          lon < -180 || lon > 180 || lat < -90 || lat > 90) {
+        throw new Error("Coordinates must be valid WGS84 longitude/latitude.");
+      }
+      positions.push([lon, lat]);
+      vertices++;
+      return;
+    }
+    value.forEach(visit);
+  };
+  visit(geometry.coordinates);
+  if (vertices < 4 || vertices > 10000) throw new Error("Geometry must contain 4 to 10,000 positions.");
+  const xs = positions.map((p) => p[0]), ys = positions.map((p) => p[1]);
+  const bbox = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  if (!(bbox[0] < bbox[2] && bbox[1] < bbox[3]) ||
+      bbox[2] - bbox[0] > 5 || bbox[3] - bbox[1] > 5) {
+    throw new Error("Geometry extent is invalid or exceeds five degrees.");
+  }
+  const latitude = (bbox[1] + bbox[3]) / 2;
+  const resx = 300 / (111320 * Math.max(0.1, Math.cos(latitude * Math.PI / 180)));
+  const resy = 300 / 110574;
+  const evalscript = `//VERSION=3
+const factor = 1 / 250;
+const offset = -2 / 25;
+function setup() {
   return {
-    accepted: !rejected,
-    status: rejected ? "REJECTED" : warning ? "AVAILABLE_WITH_WARNING" : "AVAILABLE",
-    ndvi: rejected ? null : ndvi,
-    nobs: observations,
-    qflag: flag,
-    reasons
+    input: ["NDVI", "dataMask"],
+    output: [
+      { id: "ndvi", bands: 1, sampleType: "FLOAT32" },
+      { id: "dataMask", bands: 1 }
+    ]
   };
 }
-
-/**
- * Sentinel Hub BYOC requests need an OAuth access token. The browser app must
- * obtain it from a secure server-side broker; never put client_secret values
- * or long-lived tokens in this repository or sessionStorage.
- */
-export function buildCopernicusNdviProcessRequest({
-  geometry,
-  from,
-  to,
-  width,
-  height
-}) {
-  if (!geometry || !["Polygon", "MultiPolygon"].includes(geometry.type)) {
-    throw new Error("A registered KML Polygon or MultiPolygon is required.");
-  }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(from)) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(String(to)) || from > to) {
-    throw new Error("A valid inclusive date range is required.");
-  }
-  if (!Number.isInteger(width) || !Number.isInteger(height) ||
-      width < 1 || height < 1 || width * height > 2_000_000) {
-    throw new Error("Output dimensions are invalid or exceed the 2-million-pixel safety limit.");
-  }
+function evaluatePixel(samples) {
+  const raw = samples.NDVI;
+  const excluded = samples.dataMask === 0 || [252, 253, 254, 255].includes(raw);
+  if (excluded) return { ndvi: [NaN], dataMask: [0] };
+  return { ndvi: [raw * factor + offset], dataMask: [samples.dataMask] };
+}`;
   return {
     input: {
       bounds: {
-        geometry,
-        properties: { crs: "http://www.opengis.net/def/crs/EPSG/0/4326" }
+        bbox, geometry,
+        properties: { crs: "http://www.opengis.net/def/crs/OGC/1.3/CRS84" }
       },
       data: [{
         type: COPERNICUS_NDVI_V3.dataType,
-        dataFilter: {
-          timeRange: {
-            from: from + "T00:00:00Z",
-            to: to + "T23:59:59Z"
-          }
-        }
+        dataFilter: { timeRange: { from: from + "T00:00:00Z", to: to + "T23:59:59Z" } }
       }]
     },
-    output: {
-      width,
-      height,
-      responses: [{ identifier: "default", format: { type: "image/tiff" } }]
+    aggregation: {
+      timeRange: { from: from + "T00:00:00Z", to: to + "T23:59:59Z" },
+      aggregationInterval: { of: "P10D", lastIntervalBehavior: "SHORTEN" },
+      evalscript, resx, resy
     },
-    evalscript: `//VERSION=3
-function setup() {
-  return {
-    input: [{ bands: ["NDVI", "NDVI_unc", "NOBS", "QFLAG"] }],
-    output: { bands: 4, sampleType: "FLOAT32" },
-    mosaicking: "SIMPLE"
-  };
-}
-function evaluatePixel(sample) {
-  return [sample.NDVI, sample.NDVI_unc, sample.NOBS, sample.QFLAG];
-}`
+    calculations: { ndvi: { statistics: { default: { percentiles: { k: [10, 50, 90] } } } }
   };
 }
