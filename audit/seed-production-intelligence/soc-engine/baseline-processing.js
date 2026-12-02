@@ -60,7 +60,7 @@ function identifyRasterCrs(geoKeys) {
   const projected = Number(geoKeys?.ProjectedCSTypeGeoKey);
   const geographic = Number(geoKeys?.GeographicTypeGeoKey);
   if (projected === 6933) return "EPSG:6933";
-  if (geographic === 4326 || (!projected && !geographic)) return "EPSG:4326";
+  if (geographic === 4326) return "EPSG:4326";
   throw new Error("Unsupported raster CRS EPSG:" + (projected || geographic) + ". Processing is blocked rather than assuming a coordinate system.");
 }
 
@@ -141,7 +141,10 @@ export async function processOpenLandMapSocBaseline({
     throw new Error("A validated OpenLandMap STAC item and resolved mean asset are required.");
   }
   const asset = resolvedAssets.assets.mean30m;
-  const sourcePolygon = projectGeometry(geometry, WGS84_CRS, EQUAL_AREA_CRS);
+  const projectedField = projectGeometry(geometry, WGS84_CRS, EQUAL_AREA_CRS);
+  const sourcePolygon = polygonClipping.union(projectedField);
+  const fieldBounds = geometryBounds(sourcePolygon);
+  if (fieldBounds[2] - fieldBounds[0] > 40000000) throw new Error("The field extent is too wide for a single continuous processing window.");
   const fieldAreaM2 = multiPolygonArea(sourcePolygon);
   if (!Number.isFinite(fieldAreaM2) || fieldAreaM2 <= 0) throw new Error("The equal-area field geometry has no positive area.");
 
@@ -155,6 +158,7 @@ export async function processOpenLandMapSocBaseline({
   // The field is transformed to the raster CRS for a conservative read window.
   const rasterField = projectGeometry(geometry, WGS84_CRS, rasterCrs);
   const bounds = geometryBounds(rasterField);
+  if (rasterCrs === "EPSG:4326" && bounds[2] - bounds[0] > 180) throw new Error("Antimeridian-crossing field boundaries are not supported by this raster-window processor.");
   const window = rasterWindow(bounds, image, origin, resolution);
   const [x0, y0, x1, y1] = window;
   const raster = await image.readRasters({ window, interleave: false });
