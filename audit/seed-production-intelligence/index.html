@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#173d2c">
+  <title>ANVORA Audit Workbench | Sage Harvest</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/sage-harvest-logo.svg">
+  <link rel="stylesheet" href="./styles.css?v=1">
+  <script defer src="./app.js?v=1"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../" aria-label="Open Single Drainage Audit"><img src="../assets/sage-harvest-logo.svg" alt="Sage Harvest"></a>
+    <div class="divider"></div>
+    <div><div class="eyebrow">ANVORA · EVIDENCE WORKSPACE</div><h1>Audit Workbench</h1></div>
+    <div class="topbar-note">Desktop workspace</div>
+  </header>
+
+  <main class="page">
+    <section class="intro">
+      <div class="eyebrow dark">AUDIT SELECTION</div>
+      <h2>Choose the audit you want to conduct</h2>
+      <p>Select one audit or run both against the same registered field boundary. The common sign-in, project registration and original KML intake are intended to be shared across audit modules.</p>
+    </section>
+
+    <section class="panel">
+      <fieldset class="audit-options">
+        <legend>1. Select audit type</legend>
+        <label class="choice">
+          <input type="radio" name="audit-mode" value="drainage" checked>
+          <span class="choice-copy"><strong>Single Drainage Audit</strong><small>Run the existing satellite-evidence workflow.</small></span>
+          <span class="state available">Available</span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="audit-mode" value="soc">
+          <span class="choice-copy"><strong>Soil Organic Carbon (SOC) Audit</strong><small>Use the same field boundary intake for a separate SOC analysis.</small></span>
+          <span class="state pending">In preparation</span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="audit-mode" value="both">
+          <span class="choice-copy"><strong>Both audits</strong><small>Run Single Drainage and SOC audits for the same field.</small></span>
+          <span class="state staged">Staged</span>
+        </label>
+      </fieldset>
+
+      <section id="report-options" class="report-options hidden" aria-live="polite">
+        <div class="section-rule"></div>
+        <fieldset>
+          <legend>2. Report preference</legend>
+          <label class="report-choice"><input type="radio" name="report-mode" value="combined" checked><span><strong>One combined report</strong><small>Single Drainage and SOC findings in distinct sections.</small></span></label>
+          <label class="report-choice"><input type="radio" name="report-mode" value="separate"><span><strong>Separate reports</strong><small>One report for each audit.</small></span></label>
+        </fieldset>
+      </section>
+
+      <div id="availability-note" class="notice" role="status">
+        The existing Single Drainage Audit is available. Its administrator sign-in, project register, original KML intake and PDF report remain in the existing workbench.
+      </div>
+      <div class="actions">
+        <a class="button primary" id="open-drainage" href="../">Open Single Drainage Audit</a>
+        <button class="button primary hidden" id="continue-selection" type="button">Continue</button>
+      </div>
+      <p class="footnote">SOC analysis and combined/separate SOC reporting are not yet enabled. Selecting SOC or Both here does not start an SOC run or create an SOC report.</p>
+    </section>
+
+    <section class="workflow">
+      <div class="eyebrow dark">COMMON WORKFLOW</div>
+      <div class="steps">
+        <div><span>01</span><strong>Administrator sign-in</strong><small>Use the established controlled-access pattern.</small></div>
+        <div><span>02</span><strong>Create or select project</strong><small>Keep one audit/project reference for the selected work.</small></div>
+        <div><span>03</span><strong>Upload original KML</strong><small>Preserve the file, calculate SHA-256 and preview its geometry.</small></div>
+      </div>
+      <p class="footnote">The existing Single Drainage Workbench currently performs these intake steps. The SOC module will use the same workflow once its backend and audit records are connected.</p>
+    </section>
+  </main>
+  <footer>SAGE HARVEST · ANVORA · Audit evidence is not, by itself, a certification or carbon-credit verification opinion.</footer>
+</body>
+</html>
