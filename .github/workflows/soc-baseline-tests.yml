@@ -26,5 +26,9 @@ jobs:
           node-version: 22
       - name: Check SOC calculation module syntax
         run: node --check soc/baseline-calculation.js
+      - name: Check OpenLandMap adapter syntax
+        run: node --check soc/openlandmap-adapter.js
       - name: Run SOC baseline unit and validation tests
         run: node soc/baseline-calculation.test.cjs
+      - name: Run OpenLandMap adapter and field aggregation tests
+        run: node soc/openlandmap-adapter.test.cjs
