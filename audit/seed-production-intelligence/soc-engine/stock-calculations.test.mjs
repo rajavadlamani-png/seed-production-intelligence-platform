@@ -51,9 +51,17 @@ test("120 m uncertainty is described as contextual, not 30 m per-pixel uncertain
   assert.match(result.interpretation, /not a 30 m per-pixel uncertainty interval/);
 });
 
-test("invalid density and area are rejected", () => {
+test("invalid and missing density, depth and area are rejected", () => {
   assert.throws(() => densityKgM3ToStockTPerHa(-1));
+  assert.throws(() => densityKgM3ToStockTPerHa(null), /required/);
+  assert.throws(() => densityKgM3ToStockTPerHa(20, null), /required/);
   assert.throws(() => calculateAreaWeightedBaseline([], 0));
+});
+
+test("missing 120 m uncertainty values are not interpreted as zero", () => {
+  const result = describeContextualUncertainty(null, null);
+  assert.equal(result.available, false);
+  assert.equal(result.resolutionM, 120);
 });
 
 test("rejects duplicated pixel intersections that exceed field area", () => {
