@@ -258,7 +258,8 @@ function updateReadiness(){
   const sdeReady=!!run&&String(run.status).toLowerCase()==="completed";
   const both=request?.audit_mode==="BOTH";
   const ready=socReady&&(!both||sdeReady);
-  $("generate-report").disabled=!ready;\n  $("assess-model-inputs").disabled=!baseline||baseline.result_status==="BLOCKED_LOW_COVERAGE"||Number(baseline.valid_coverage_fraction)<Number(request.minimum_valid_coverage||0.95);
+  $("generate-report").disabled=!ready;
+  $("assess-model-inputs").disabled=!baseline||baseline.result_status==="BLOCKED_LOW_COVERAGE"||Number(baseline.valid_coverage_fraction)<Number(request.minimum_valid_coverage||0.95);
   let text="SOC baseline: "+(baseline?"available":"pending")+". SOC model: "+(model?.status||"pending")+".";
   if(both)text+=" Single Drainage run: "+(run?run.status:"not selected")+".";
   if(ready)text+=" Required evidence is available for the selected report preference.";
