@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test *.test.mjs"
+    "test": "node --test *.test.mjs",
+    "test:core": "node --test stock-calculations.test.mjs stac-assets.test.mjs"
   },
   "dependencies": {
     "geotiff": "^2.1.3",
