@@ -80,7 +80,13 @@ export function assessRothcInputReadiness({ assessmentYear, baseline, inputs = [
     if (matches.length !== 1 || !recordIsUsable(matches[0],variable,null,null)) {
       blockers.push("STATIC_INPUT_MISSING_OR_UNVERIFIED:" + variable.name);
     } else {
-      usable.push(matches[0]);
+      const value = Number(matches[0].value_numeric);
+      if ((variable.name === "clay_content_percent" && (value < 0 || value > 100)) ||
+          (variable.name !== "clay_content_percent" && value < 0)) {
+        blockers.push("STATIC_INPUT_VALUE_OUT_OF_RANGE:" + variable.name);
+      } else {
+        usable.push(matches[0]);
+      }
     }
   }
 
