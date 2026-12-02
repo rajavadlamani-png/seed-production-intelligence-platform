@@ -48,7 +48,7 @@ function rasterWindowForBounds(bounds, imageBounds, width, height) {
  */
 async function extractOpenLandMapSocFromAssets(input, fromUrl) {
   if (typeof fromUrl !== 'function') throw new Error('A Cloud-Optimized GeoTIFF reader is required.');
-  const geometry = normalizeGeometry(input.geometry);
+  const geometry = input.geometry;
   const fieldAreaM2 = geometryAreaM2(geometry);
   if (!Number.isFinite(fieldAreaM2) || fieldAreaM2 <= 0) throw new Error('Field polygon area is invalid.');
   if (!Number.isFinite(input.minimumCoverageFraction) ||
