@@ -290,7 +290,7 @@ $("project-form").addEventListener("submit", async (event) => {
         project_reference: reference,
         project_name: name,
         proponent_name: $("project-proponent").value.trim() || null,
-        country: "India",
+        country: "Not specified",
         applicability_status: "NOT_ASSESSED",
         applicability_basis: "SOC methodology and project applicability have not been assessed. No methodology is assigned by this shared intake."
       }]),
@@ -329,8 +329,9 @@ async function registerKml() {
   if (!file || !parsed || !hash || !state.user) throw new Error("Sign in and select a valid KML file first.");
   const projectId = $("project-select").value || null;
   const fromKml = parsed.metadata.fieldCode;
-  const fieldCode = fromKml
-    ? safeName(fromKml).toUpperCase().slice(0, 100)
+  const sourceFieldCode = fromKml ? safeName(fromKml).replace(/\\.[^.]+$/, "").toUpperCase() : "";
+  const fieldCode = sourceFieldCode && sourceFieldCode !== "BOUNDARY"
+    ? sourceFieldCode.slice(0, 100)
     : "KML-" + hash.slice(0, 20).toUpperCase();
 
   const existingBoundaries = await restRequest(
@@ -350,6 +351,7 @@ async function registerKml() {
       await restRequest("audit_fields?id=eq." + encodeURIComponent(field.id), {
         method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ project_id: projectId }),
       });
+      field.project_id = projectId;
     }
     boundaryVersion = boundary.version_no;
   } else {
@@ -373,7 +375,7 @@ async function registerKml() {
         body: JSON.stringify([{
           field_code: fieldCode,
           crop: "Not specified",
-          country: "India",
+          country: "Not specified",
           project_id: projectId,
           location_verified_status: "UNABLE_TO_VERIFY",
           is_synthetic: false,
@@ -447,7 +449,7 @@ async function registerKml() {
 }
 async function createSocRequest(record) {
   const payload = [{
-    project_id: $("project-select").value || null,
+    project_id: $("project-select").value || record.field.project_id || null,
     field_id: record.field.id,
     boundary_id: record.boundary.id,
     audit_mode: state.mode === "both" ? "BOTH" : "SOC",
