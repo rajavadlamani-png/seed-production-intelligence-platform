@@ -1,10 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { OPENLANDMAP_SOC_ASSETS, resolveOpenLandMapSocAssets } from "./stac-assets.js";
+import {
+  OPENLANDMAP_SOC_ASSETS,
+  decodeScaledSocDensity,
+  resolveOpenLandMapSocAssets,
+} from "./stac-assets.js";
 
-test("resolves the 30 m mean and 120 m contextual uncertainty assets separately", () => {
+test("resolves 30 m mean and 120 m contextual uncertainty assets separately", () => {
   const assets = Object.fromEntries(Object.entries(OPENLANDMAP_SOC_ASSETS).map(([name,key]) => [
-    key, { href: "https://data.example/" + name + ".tif", type: "image/tiff; application=geotiff" }
+    key, {
+      href: "https://data.example/" + name + ".tif",
+      type: "image/tiff; application=geotiff",
+      "raster:bands": [{ data_type: "uint16", unit: "kg/m3", scale: 0.1, offset: 0, nodata: 32767 }]
+    }
   ]));
   const result = resolveOpenLandMapSocAssets({
     id: "soc-item-2020-2021",
@@ -15,8 +23,19 @@ test("resolves the 30 m mean and 120 m contextual uncertainty assets separately"
   assert.equal(result.assets.mean30m.key, OPENLANDMAP_SOC_ASSETS.mean30m);
   assert.equal(result.assets.p16_120m.key, OPENLANDMAP_SOC_ASSETS.p16_120m);
   assert.equal(result.assets.p84_120m.key, OPENLANDMAP_SOC_ASSETS.p84_120m);
+  assert.equal(result.assets.mean30m.band.scale, 0.1);
   assert.equal(result.periodStart, "2020-01-01T00:00:00Z");
   assert.equal(result.periodEnd, "2021-12-31T00:00:00Z");
+});
+
+test("decodes scaled SOC density and excludes provider nodata", () => {
+  const band = { scale: 0.1, offset: 0, nodata: 32767 };
+  assert.equal(decodeScaledSocDensity(200, band), 20);
+  assert.equal(decodeScaledSocDensity(32767, band), null);
+});
+
+test("refuses to guess a missing raster scale", () => {
+  assert.throws(() => decodeScaledSocDensity(200, { nodata: 32767 }), /scale is missing/);
 });
 
 test("rejects a missing mean COG asset", () => {
