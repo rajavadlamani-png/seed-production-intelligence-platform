@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test *.test.mjs",
-    "test:core": "node --test stock-calculations.test.mjs stac-assets.test.mjs model-input-manifest.test.mjs nasa-power-monthly.test.mjs soilgrids-wcs.test.mjs ndvi-trend.test.mjs"
+    "test:core": "node --test stock-calculations.test.mjs stac-assets.test.mjs model-input-manifest.test.mjs nasa-power-monthly.test.mjs soilgrids-wcs.test.mjs ndvi-trend.test.mjs copernicus-ndvi.test.mjs"
   },
   "dependencies": {
     "geotiff": "2.1.3",
