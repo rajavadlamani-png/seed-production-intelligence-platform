@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   accessToken: null, refreshToken: null, user: null,
   mode: "drainage", reportPreference: "combined",
-  file: null, parsed: null, fileHash: null, projectId: null,
+  file: null, parsed: null, fileHash: null, projectId: null, termsAcceptedAt: null,
 };
 
 const authHeaders = () => ({
@@ -304,6 +304,9 @@ $("project-form").addEventListener("submit", async (event) => {
   }
 });
 
+$("data-terms-consent").addEventListener("change", () => {
+  state.termsAcceptedAt = $("data-terms-consent").checked ? new Date().toISOString() : null;
+});
 $("kml-file").addEventListener("change", async () => {
   const file = $("kml-file").files?.[0] || null;
   state.file = file; state.parsed = null; state.fileHash = null;
@@ -422,29 +425,34 @@ async function registerKml() {
     });
     boundary = createdBoundaries[0];
     boundaryVersion = boundary.version_no;
-    try {
-      await restRequest("audit_event_log", {
-        method: "POST",
-        body: JSON.stringify([{
-          event_type: "KML_BOUNDARY_REGISTERED",
-          entity_type: "audit_boundary",
-          entity_id: boundary.id,
-          details: {
-            field_code: field.field_code,
-            boundary_version: boundaryVersion,
-            source_sha256: hash,
-            original_filename: file.name,
-            intake_mode: "SHARED_AUDIT_WORKBENCH",
-            selected_audits: state.mode,
-            report_preference: state.mode === "both" ? state.reportPreference : null,
-            app_version: APP_VERSION
-          }
-        }])
-      });
-    } catch (error) {
-      console.warn("Audit event log was not written:", error.message);
-    }
   }
+  await restRequest("audit_event_log", {
+    method: "POST",
+    body: JSON.stringify([{
+      event_type: existingBoundaries?.length ? "KML_BOUNDARY_REUSED" : "KML_BOUNDARY_REGISTERED",
+      entity_type: "audit_boundary",
+      entity_id: boundary.id,
+      details: {
+        field_code: field.field_code,
+        boundary_version: boundaryVersion,
+        source_sha256: hash,
+        original_filename: file.name,
+        kml_source_metadata: parsed.metadata,
+        intake_mode: "SHARED_AUDIT_WORKBENCH",
+        selected_audits: state.mode,
+        report_preference: state.mode === "both" ? state.reportPreference : null,
+        app_version: APP_VERSION,
+        terms_acceptance: {
+          accepted: true,
+          policy_version: "2026-12-01",
+          accepted_at: state.termsAcceptedAt || new Date().toISOString(),
+          accepted_by_user_id: state.user.id,
+          accepted_by_email: state.user.email || null,
+          acknowledgement: "The authenticated submitter confirmed authority to submit the KML and associated information, accepted the Data Governance, Preservation & Ownership terms, and acknowledged the non-editable, non-withdrawable, non-deletable and non-returnable treatment of registered KML records and Sage Harvest Agro Pvt. Limited ownership of platform-generated outputs."
+        }
+      }
+    }])
+  });
   return { field, boundary, boundaryVersion, hash };
 }
 async function createSocRequest(record) {
