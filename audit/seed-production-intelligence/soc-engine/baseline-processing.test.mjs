@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import polygonClipping from "polygon-clipping";
-import { multiPolygonArea, projectGeometry } from "./baseline-processing.js";
+import { multiPolygonArea, projectGeometry, processOpenLandMapSocBaseline } from "./baseline-processing.js";
+import { OPENLANDMAP_SOC_ASSETS } from "./stac-assets.js";
 
 const square = (x0, y0, x1, y1) => [[
   [x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]
@@ -59,4 +60,91 @@ test("multipolygon clipping keeps both separated field components", () => {
   const pixel = [square(0, 0, 15, 5)];
   const intersection = polygonClipping.intersection(field, pixel);
   assert.equal(multiPolygonArea(intersection), 50);
+});
+
+
+test("baseline processor reads a synthetic one-pixel GeoTIFF adapter and applies the coverage gate", async () => {
+  const href = "https://fixture.invalid/soc-mean.tif";
+  const band = { data_type: "uint16", unit: "kg/m3", scale: 0.1, offset: 0, nodata: 32767 };
+  const assets = Object.fromEntries(Object.entries(OPENLANDMAP_SOC_ASSETS).map(([name, key]) => [
+    key,
+    { href: name === "mean30m" ? href : "https://fixture.invalid/" + name + ".tif", "raster:bands": [band] }
+  ]));
+  const stacItem = {
+    id: "synthetic-soc-item",
+    collection: "oc_iso.10694.1995.mg.cm3",
+    properties: { start_datetime: "2020-01-01T00:00:00Z", end_datetime: "2021-12-31T00:00:00Z" },
+    assets
+  };
+  const image = {
+    getSamplesPerPixel: () => 1,
+    getGeoKeys: () => ({ GeographicTypeGeoKey: 4326 }),
+    getFileDirectory: () => ({}),
+    getOrigin: () => [0, 0.001],
+    getResolution: () => [0.001, -0.001],
+    getBoundingBox: () => [0, 0, 0.001, 0.001],
+    getWidth: () => 1,
+    getHeight: () => 1,
+    readRasters: async ({ window }) => {
+      assert.deepEqual(window, [0, 0, 1, 1]);
+      return [new Uint16Array([200])];
+    }
+  };
+  const result = await processOpenLandMapSocBaseline({
+    geometry: {
+      type: "Polygon",
+      coordinates: [[[0, 0], [0.001, 0], [0.001, 0.001], [0, 0.001], [0, 0]]]
+    },
+    stacItem,
+    resolvedAssets: {
+      itemId: stacItem.id,
+      collectionId: "oc_iso.10694.1995.mg.cm3",
+      assets: { mean30m: { href } },
+      periodStart: "2020-01-01T00:00:00Z",
+      periodEnd: "2021-12-31T00:00:00Z"
+    },
+    openTiff: async (url) => {
+      assert.equal(url, href);
+      return { getImage: async () => image };
+    }
+  });
+  assert.equal(result.status, "PROVISIONAL");
+  assert.ok(result.validCoverageFraction >= 0.999);
+  assert.equal(result.meanSocDensityKgM3, 20);
+  assert.equal(result.baselineSocStockTHa, 60);
+  assert.equal(result.processing.pixelIntersectionCount, 1);
+  assert.equal(result.source.rasterCrs, "EPSG:4326");
+});
+
+test("baseline processor blocks a no-data pixel below the 95 percent coverage threshold", async () => {
+  const href = "https://fixture.invalid/soc-mean.tif";
+  const band = { data_type: "uint16", unit: "kg/m3", scale: 0.1, offset: 0, nodata: 32767 };
+  const assets = Object.fromEntries(Object.entries(OPENLANDMAP_SOC_ASSETS).map(([name, key]) => [
+    key,
+    { href: name === "mean30m" ? href : "https://fixture.invalid/" + name + ".tif", "raster:bands": [band] }
+  ]));
+  const stacItem = { id: "synthetic-nodata-item", collection: "oc_iso.10694.1995.mg.cm3", assets };
+  const image = {
+    getSamplesPerPixel: () => 1,
+    getGeoKeys: () => ({ GeographicTypeGeoKey: 4326 }),
+    getFileDirectory: () => ({}),
+    getOrigin: () => [0, 0.001],
+    getResolution: () => [0.001, -0.001],
+    getBoundingBox: () => [0, 0, 0.001, 0.001],
+    getWidth: () => 1,
+    getHeight: () => 1,
+    readRasters: async () => [new Uint16Array([32767])]
+  };
+  const result = await processOpenLandMapSocBaseline({
+    geometry: {
+      type: "Polygon",
+      coordinates: [[[0, 0], [0.001, 0], [0.001, 0.001], [0, 0.001], [0, 0]]]
+    },
+    stacItem,
+    resolvedAssets: { itemId: stacItem.id, collectionId: "oc_iso.10694.1995.mg.cm3", assets: { mean30m: { href } } },
+    openTiff: async () => ({ getImage: async () => image })
+  });
+  assert.equal(result.status, "BLOCKED_LOW_COVERAGE");
+  assert.equal(result.validCoverageFraction, 0);
+  assert.equal(result.baselineSocStockTHa, null);
 });
