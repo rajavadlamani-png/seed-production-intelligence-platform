@@ -68,6 +68,9 @@ export function decodeScaledSocDensity(rawValue, bandMetadata) {
   if (!bandMetadata || bandMetadata.scale === null || bandMetadata.scale === undefined || !Number.isFinite(Number(bandMetadata.scale)) || Number(bandMetadata.scale) === 0) {
     throw new Error("STAC raster band scale is missing; refusing to guess SOC-density units.");
   }
+  if (bandMetadata.nodata === null || bandMetadata.nodata === undefined) {
+    throw new Error("STAC raster band NoData metadata is missing; refusing to interpret possible NoData cells as SOC values.");
+  }
   const raw = Number(rawValue);
   if (!Number.isFinite(raw)) return null;
   if (bandMetadata.nodata !== null && bandMetadata.nodata !== undefined && raw === Number(bandMetadata.nodata)) return null;
