@@ -53,7 +53,8 @@ function recordIsUsable(record, variable, periodStart, periodEnd) {
     record.variable_name === variable.name &&
     record.period_start === periodStart &&
     record.period_end === periodEnd &&
-    record.value_numeric !== null && record.value_numeric !== undefined && record.value_numeric !== "" &&\n    Number.isFinite(Number(record.value_numeric)) &&
+    record.value_numeric !== null && record.value_numeric !== undefined && record.value_numeric !== "" &&
+    Number.isFinite(Number(record.value_numeric)) &&
     record.unit === variable.unit &&
     record.quality_status === "AVAILABLE" &&
     typeof record.source_name === "string" && record.source_name.trim() &&
