@@ -41,11 +41,11 @@ Production deployment is intentionally not performed from this branch.
 ## Not yet implemented or activated
 
 - SOC SQL migration has been committed as a draft only; it has not been applied to Supabase.
-- OpenLandMap STAC item discovery, COG pixel extraction and equal-area polygon/pixel intersection processing.
+- OpenLandMap STAC item discovery, COG pixel extraction and equal-area polygon/pixel intersection processing primitives are present in the SOC engine, but have not been executed against the live provider assets.
 - System-side monthly RothC inputs and model execution.
 - End-to-end live integration test against the SOC tables and report centre.
 
-The frontend handles a missing SOC table by preserving the KML first and clearly reporting that SOC request registration is pending. It does not claim that an SOC analysis or report has been generated. Report buttons remain disabled until the required saved SOC baseline and completed model outputs exist; a combined report also requires a completed SDE run.
+The static workbench HTML now declares a version-pinned import map for the SOC engine's browser dependencies using esm.sh. This is a documented no-build ESM delivery approach, but still requires live browser/CORS verification. The engine is not yet wired to the intake workflow or a server-side processing job. The frontend handles a missing SOC table by preserving the KML first and clearly reporting that SOC request registration is pending. It does not claim that an SOC analysis or report has been generated. Report buttons remain disabled until the required saved SOC baseline and completed model outputs exist; a combined report also requires a completed SDE run.
 
 ## Preservation boundary
 
