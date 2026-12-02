@@ -49,3 +49,10 @@ test("invalid density and area are rejected", () => {
   assert.throws(() => densityKgM3ToStockTPerHa(-1));
   assert.throws(() => calculateAreaWeightedBaseline([], 0));
 });
+
+test("rejects duplicated pixel intersections that exceed field area", () => {
+  assert.throws(() => calculateAreaWeightedBaseline([
+    { intersectionAreaM2: 60, socDensityKgM3: 20 },
+    { intersectionAreaM2: 50, socDensityKgM3: 20 },
+  ], 100), /exceeds the field area/);
+});
