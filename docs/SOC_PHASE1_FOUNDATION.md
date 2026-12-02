@@ -10,7 +10,7 @@ Phase 1 creates four additive `soc_*` tables only:
 - `soc_baseline_layers`: depth-resolved 0–30 cm soil properties with explicit unit and uncertainty metadata.
 - `soc_model_versions`: model implementation/version/configuration registry.
 
-All new tables have RLS enabled. Authenticated reads and writes are restricted by the existing `audit_private.is_authorized_admin()` authorization function; authenticated direct mutations are revoked and service-role writes are reserved for trusted server-side ingestion. No existing SDE policy is changed.
+All new tables have RLS enabled and no authenticated-user policies in this foundation migration, so authenticated access is denied by default. Authenticated direct mutations are revoked; service-role writes are reserved for trusted server-side ingestion. A user-facing SOC API must add reviewed authorization policies in a later phase. This migration does not depend on ANVORA-only schemas/helpers and does not change any existing SDE policy.
 
 ## Scientific scope
 
