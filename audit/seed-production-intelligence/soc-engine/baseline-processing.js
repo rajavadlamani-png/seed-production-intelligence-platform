@@ -30,7 +30,7 @@ function transformRingDensified(ring, transform, segments = 16) {
     const segmentCount = typeof segments === "function" ? segments([x0, y0], [x1, y1]) : segments;
     if (!Number.isInteger(segmentCount) || segmentCount < 1 || segmentCount > 1000) throw new Error("Geometry edge densification exceeds the supported limit.");
     for (let step = 0; step < segmentCount; step++) {
-      const fraction = step / segments;
+      const fraction = step / segmentCount;
       output.push(transform.forward([
         x0 + (x1 - x0) * fraction,
         y0 + (y1 - y0) * fraction,
@@ -160,7 +160,6 @@ export async function processOpenLandMapSocBaseline({
   geometry,
   stacItem,
   resolvedAssets,
-  fetchImpl,
   minimumCoverage = 0.95,
 }) {
   if (!stacItem || !resolvedAssets?.assets?.mean30m) {
@@ -243,7 +242,7 @@ export async function processOpenLandMapSocBaseline({
       bandMetadata: asset.band,
     },
     processing: {
-      method: "PER_PIXEL_POLYGON_INTERSECTION_IN_EQUAL_AREA_EPSG_6933",
+      method: "DENSIFIED_PER_PIXEL_POLYGON_INTERSECTION_IN_EQUAL_AREA_EPSG_6933",
       equalAreaCrs: EQUAL_AREA_CRS,
       sourceGeometryCrs: WGS84_CRS,
       pixelIntersectionCount: pixels.length,
