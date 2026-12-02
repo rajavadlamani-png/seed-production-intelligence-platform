@@ -38,7 +38,7 @@ test("SoilGrids WCS retrieves three clay depth layers and calculates 0–30 cm t
     fetchImpl:async(url)=>{
       urls.push(url);
       if(url.includes("GetCapabilities"))return responseForCapabilities();
-      return {ok:true,arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer};
+      return {ok:true,arrayBuffer:async()=>new Uint8Array(128).buffer};
     },
     openTiff:async()=>({getImage:async()=>fakeImage(values[imageIndex++])})
   });
@@ -57,7 +57,7 @@ test("NoData in a depth layer blocks clay result rather than extrapolating",asyn
   const result=await fetchSoilGridsClay0To30({
     geometry,
     fetchImpl:async(url)=>url.includes("GetCapabilities")?responseForCapabilities():{
-      ok:true,arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer
+      ok:true,arrayBuffer:async()=>new Uint8Array(128).buffer
     },
     openTiff:async()=>({getImage:async()=>fakeImage(imageIndex++===2?-32768:250)})
   });
@@ -70,7 +70,7 @@ test("missing NoData metadata and missing WCS coverage IDs fail closed",async()=
   await assert.rejects(()=>fetchSoilGridsClay0To30({
     geometry,
     fetchImpl:async(url)=>url.includes("GetCapabilities")?responseForCapabilities():{
-      ok:true,arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer
+      ok:true,arrayBuffer:async()=>new Uint8Array(128).buffer
     },
     openTiff:async()=>({getImage:async()=>fakeImage(250,null)})
   }),/NoData metadata is absent/);
