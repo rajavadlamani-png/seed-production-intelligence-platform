@@ -41,7 +41,7 @@
       </dl>
       <div class="section-rule"></div>
       <label>Single Drainage audit run<select id="sde-run-select"><option value="">Loading saved runs…</option></select></label>
-      <div class="notice" id="report-readiness">SOC baseline and model results are required before an SOC report can be generated.</div>
+      <div class="notice" id="report-readiness">A valid SOC baseline is required. Indicative change evidence will be added from system-sourced satellite history.</div>
       <div class="actions">
         <button class="button secondary" id="run-baseline" type="button" disabled>Run OpenLandMap baseline</button>
         <button class="button secondary" id="assess-model-inputs" type="button" disabled>Assess RothC input readiness</button>
@@ -51,7 +51,7 @@
         <a class="button secondary" href="./">Back to Audit Workbench</a>
       </div>
       <p class="message" id="report-message" role="status"></p>
-      <p class="footnote">The existing Single Drainage report remains unchanged. A combined report retains separate sections, findings, datasets and limitations for each audit. RothC input assessment is a readiness gate only; it does not execute the model. NASA POWER climate retrieval stores a representative grid-cell point proxy, not a field-average climate estimate. SoilGrids clay retrieval uses WCS 250 m raster layers and area-weighted KML intersection, subject to live service/CORS testing.</p>
+      <p class="footnote">The existing Single Drainage report remains unchanged. A combined report retains separate sections, findings, datasets and limitations for each audit. The indicative change assessment will use system-sourced satellite vegetation history. Vegetation trends are contextual evidence and are not converted directly into SOC stock change.</p>
     </section>
   </main>
   <footer>SAGE HARVEST · ANVORA · Modelled SOC outputs are not laboratory measurements or verified carbon removals.</footer>
