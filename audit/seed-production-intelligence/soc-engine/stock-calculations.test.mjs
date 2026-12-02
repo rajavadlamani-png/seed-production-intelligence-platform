@@ -18,6 +18,8 @@ test("area-weighted mean uses pixel/polygon intersection area", () => {
   assert.equal(result.meanSocDensityKgM3, 17.5);
   assert.equal(result.baselineSocStockTHa, 52.5);
   assert.equal(result.baselineSocStockTotalTC, 0.525);
+  assert.equal(result.baselineSocStockCoveredAreaTC, 0.525);
+  assert.equal(result.wholeFieldTotalAvailable, true);
   assert.equal(result.status, "PROVISIONAL");
 });
 
@@ -29,14 +31,18 @@ test("coverage below 95 percent blocks stock output and does not extrapolate", (
   assert.equal(result.status, "BLOCKED_LOW_COVERAGE");
   assert.equal(result.baselineSocStockTHa, null);
   assert.equal(result.baselineSocStockTotalTC, null);
+  assert.equal(result.baselineSocStockCoveredAreaTC, null);
 });
 
-test("exactly 95 percent valid coverage passes the configured gate", () => {
+test("95 percent coverage allows a density baseline but withholds the whole-field total", () => {
   const result = calculateAreaWeightedBaseline([
     { intersectionAreaM2: 9500, socDensityKgM3: 20 },
   ], 10000);
   assert.equal(result.status, "PROVISIONAL");
   assert.equal(result.baselineSocStockTHa, 60);
+  assert.equal(result.baselineSocStockCoveredAreaTC, 0.57);
+  assert.equal(result.baselineSocStockTotalTC, null);
+  assert.equal(result.wholeFieldTotalAvailable, false);
 });
 
 test("120 m uncertainty is described as contextual, not 30 m per-pixel uncertainty", () => {
