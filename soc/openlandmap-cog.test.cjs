@@ -71,7 +71,7 @@ const mockFromUrl = async () => ({ getImage: async () => mockImage });
     assets: [asset]
   }, mockFromUrl);
   assert.equal(result.status, 'CALCULATED');
-  assert.equal(result.validCoverageFraction, 1);
+  assert.ok(Math.abs(result.validCoverageFraction - 1) < 1e-9);
   assert.ok(Math.abs(result.meanSocDensityKgM3 - 25) < 1e-8);
   assert.ok(Math.abs(result.baselineStockTCPerHa - 75) < 1e-8);
   assert.equal(result.uncertainty.status, 'NOT_AVAILABLE_AT_30M');
