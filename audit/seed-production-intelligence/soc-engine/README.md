@@ -81,7 +81,11 @@ The SOC report must contain:
 - KML-only shared intake and SOC request registration: frontend implementation on development branch.
 - SOC-specific database schema: migration draft only; not applied.
 - OpenLandMap STAC asset contract and SOC stock/coverage calculation primitives: implemented with unit-test files.
-- OpenLandMap COG extraction and equal-area polygon/pixel intersection: not implemented.
+- OpenLandMap STAC item retrieval, COG window reading, 30 m pixel/polygon intersection in EPSG:6933, 95% coverage gating, and raster/config provenance hashing: initial engine implementation added in `baseline-processing.js`.
+- Processing currently supports north-up single-band COGs whose CRS is explicitly identified as EPSG:4326 or EPSG:6933. Missing CRS/scale metadata, unsupported CRS, rotated grids, antimeridian-crossing extents and oversized raster windows fail closed.
+- The processor has geometry unit tests for holes, multipolygons and partial pixel intersections. It has not yet been run against a real OpenLandMap COG or validated using independent raster fixtures; the COG endpoint CORS/range-read behaviour also remains to be confirmed.
+- The processor is currently an engine module, not yet connected to the static workbench UI or to a server-side job runner. It does not yet persist baseline results to Supabase.
+- Field-level p16/p84 contextual extraction from the 120 m assets is not yet implemented; those values must not be inferred from the 30 m mean layer.
 - RothC system-side input sourcing and model execution: not implemented.
 - SOC PDF report generator, combined PDF composition and separate-report orchestration: implemented to consume completed saved results; live generation remains gated on the SOC data pipeline and database migration.
 - No production deployment is performed from this branch.
