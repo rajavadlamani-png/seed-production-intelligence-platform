@@ -20,7 +20,7 @@
       }
     }
   </script>
-  <script type="module" src="./report-app.js?v=soc-dev-3"></script>
+  <script type="module" src="./report-app.js?v=soc-dev-4"></script>
 </head>
 <body>
   <header class="topbar">
@@ -46,11 +46,12 @@
         <button class="button secondary" id="run-baseline" type="button" disabled>Run OpenLandMap baseline</button>
         <button class="button secondary" id="assess-model-inputs" type="button" disabled>Assess RothC input readiness</button>
         <button class="button secondary" id="fetch-climate-inputs" type="button" disabled>Fetch NASA POWER climate inputs</button>
+        <button class="button secondary" id="fetch-soil-inputs" type="button" disabled>Fetch SoilGrids clay input</button>
         <button class="button primary" id="generate-report" type="button" disabled>Generate selected report</button>
         <a class="button secondary" href="./">Back to Audit Workbench</a>
       </div>
       <p class="message" id="report-message" role="status"></p>
-      <p class="footnote">The existing Single Drainage report remains unchanged. A combined report retains separate sections, findings, datasets and limitations for each audit. RothC input assessment is a readiness gate only; it does not execute the model. NASA POWER climate retrieval stores a representative grid-cell point proxy, not a field-average climate estimate.</p>
+      <p class="footnote">The existing Single Drainage report remains unchanged. A combined report retains separate sections, findings, datasets and limitations for each audit. RothC input assessment is a readiness gate only; it does not execute the model. NASA POWER climate retrieval stores a representative grid-cell point proxy, not a field-average climate estimate. SoilGrids clay retrieval uses WCS 250 m raster layers and area-weighted KML intersection, subject to live service/CORS testing.</p>
     </section>
   </main>
   <footer>SAGE HARVEST · ANVORA · Modelled SOC outputs are not laboratory measurements or verified carbon removals.</footer>
