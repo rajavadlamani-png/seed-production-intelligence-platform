@@ -1,11 +1,21 @@
 import { createClient } from "npm:@supabase/supabase-js@2.95.0";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+function keyring(name: string) {
+  try { return JSON.parse(Deno.env.get(name) ?? "{}"); } catch { return {}; }
+}
+const PUBLISHABLE_KEYS = keyring("SUPABASE_PUBLISHABLE_KEYS");
+const SECRET_KEYS = keyring("SUPABASE_SECRET_KEYS");
 const SUPABASE_ANON_KEY =
   Deno.env.get("SUPABASE_ANON_KEY") ??
   Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ??
+  PUBLISHABLE_KEYS.default ??
   "";
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const SUPABASE_SERVICE_ROLE_KEY =
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
+  Deno.env.get("SUPABASE_SECRET_KEY") ??
+  SECRET_KEYS.default ??
+  "";
 const AUTHORIZED_USER_ID = "3ea28d32-2c4c-4a95-8918-d80c71b0234a";
 
 const TOKEN_URL =
