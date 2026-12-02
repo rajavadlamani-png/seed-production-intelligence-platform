@@ -30,10 +30,13 @@ function rasterWindowForBounds(bounds, imageBounds, width, height) {
   const [rminx, rminy, rmaxx, rmaxy] = imageBounds;
   const xRes = (rmaxx - rminx) / width;
   const yRes = (rmaxy - rminy) / height;
-  const left = Math.max(0, Math.floor((xmin - rminx) / xRes));
-  const right = Math.min(width, Math.ceil((xmax - rminx) / xRes));
-  const top = Math.max(0, Math.floor((rmaxy - ymax) / yRes));
-  const bottom = Math.min(height, Math.ceil((rmaxy - ymin) / yRes));
+  // Small normalized-coordinate tolerance prevents floating-point noise from
+  // expanding a window by one row/column at exact pixel boundaries.
+  const tolerance = 1e-9;
+  const left = Math.max(0, Math.floor((xmin - rminx) / xRes + tolerance));
+  const right = Math.min(width, Math.ceil((xmax - rminx) / xRes - tolerance));
+  const top = Math.max(0, Math.floor((rmaxy - ymax) / yRes + tolerance));
+  const bottom = Math.min(height, Math.ceil((rmaxy - ymin) / yRes - tolerance));
   if (right <= left || bottom <= top) return null;
   return { window: [left, top, right, bottom], xRes, yRes };
 }
