@@ -77,7 +77,7 @@ async function load(){
 function selectedRun(){return sdeRuns.find((run)=>run.id===$("sde-run-select").value)||null;}
 function updateReadiness(){
   const run=selectedRun();
-  const socReady=!!baseline&&!!model&&model.status==="COMPLETED";
+  const socReady=!!baseline&&baseline.result_status!=="BLOCKED_LOW_COVERAGE"&&Number(baseline.valid_coverage_fraction)>=Number(request.minimum_valid_coverage||0.95)&&!!model&&model.status==="COMPLETED";
   const sdeReady=!!run&&String(run.status).toLowerCase()==="completed";
   const both=request?.audit_mode==="BOTH";
   const ready=socReady&&(!both||sdeReady);
