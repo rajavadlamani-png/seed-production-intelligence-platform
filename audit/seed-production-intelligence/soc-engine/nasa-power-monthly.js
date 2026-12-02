@@ -79,7 +79,7 @@ export function representativeFieldPoint(geometry) {
   }
   if(!point||!point.every(Number.isFinite))throw new Error("Could not determine a representative field coordinate.");
   return {longitude:Number(point[0].toFixed(6)),latitude:Number(point[1].toFixed(6)),
-    method:contains?"AREA_WEIGHTED_POLYGON_CENTROID":"EXTERIOR_RING_VERTEX_FALLBACK",
+    method:contains?"PLANAR_LON_LAT_AREA_WEIGHTED_CENTROID":"EXTERIOR_RING_VERTEX_FALLBACK",
     spatialWarning:"One NASA POWER grid-cell point is used as a representative-location proxy. This is not a field-polygon spatial average and may not represent within-field climate variability."};
 }
 
