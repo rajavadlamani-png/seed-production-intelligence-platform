@@ -8,6 +8,7 @@ create table if not exists public.soc_audit_requests (
   project_id uuid references public.audit_projects(id) on delete restrict,
   field_id uuid not null references public.audit_fields(id) on delete restrict,
   boundary_id uuid not null references public.audit_boundaries(id) on delete restrict,
+  sde_run_id uuid references public.audit_runs(id) on delete restrict,
   audit_mode text not null check (audit_mode in ('SOC', 'BOTH')),
   report_preference text check (report_preference is null or report_preference in ('COMBINED', 'SEPARATE')),
   status text not null default 'INTAKE_COMPLETE'
