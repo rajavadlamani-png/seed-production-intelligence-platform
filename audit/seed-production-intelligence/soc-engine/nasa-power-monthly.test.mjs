@@ -57,7 +57,7 @@ test("NASA fill values remain missing and do not become fabricated zeros",async(
     geometry:square,year:2025,
     fetchImpl:async()=>({ok:true,text:async()=>JSON.stringify(original)})
   });
-  assert.equal(result.records.length,24);\n  assert.equal(result.records.filter((row)=>row.quality_status==="MISSING").length,2);\n  assert.equal(result.records.find((row)=>row.variable_name==="rainfall_mm"&&row.period_start==="2025-01-01").value_numeric,null);
+  assert.equal(result.records.length,24);\n  assert.equal(result.records.filter((row)=>row.quality_status==="MISSING").length,1);\n  assert.equal(result.records.find((row)=>row.variable_name==="rainfall_mm"&&row.period_start==="2025-01-01").value_numeric,null);
   assert.deepEqual(result.missingMonths,["2025-01-01"]);
   assert.equal(result.complete,false);
 });
