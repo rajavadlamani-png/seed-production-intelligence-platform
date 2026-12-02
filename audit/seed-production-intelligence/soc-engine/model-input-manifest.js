@@ -24,8 +24,8 @@ export const CANDIDATE_SOURCES = Object.freeze([
     id:"nasa-power-monthly",
     name:"NASA POWER Monthly API",
     supports:["rainfall_mm","mean_air_temperature_c"],
-    status:"CANDIDATE_NOT_CONNECTED",
-    limitation:"Monthly API and meteorological parameters are documented, but field-polygon aggregation, parameter/unit mapping and source QA are not implemented or validated."
+    status:"IMPLEMENTED_POINT_PROXY_NOT_FIELD_AVERAGE",
+    limitation:"The browser adapter retrieves monthly PRECTOTCORR and T2M at one representative coordinate. It is not a field-polygon average; local QA and RothC suitability remain unvalidated."
   },
   {
     id:"copernicus-vegetation",
@@ -125,7 +125,7 @@ export function assessRothcInputReadiness({ assessmentYear, baseline, inputs = [
 
   warnings.push("A valid 0–30 cm total SOC baseline does not determine the initial RothC DPM, RPM, BIO, HUM and IOM pool partition.");
   warnings.push("Remote-sensing vegetation indices are not accepted as verified residue inputs, manure inputs, DPM/RPM ratios or binary plant-cover observations without an approved local method.");
-  warnings.push("NASA POWER climate variables remain candidate sources until field-area aggregation, parameter mapping, units and quality checks are implemented.");
+  warnings.push("NASA POWER rainfall and temperature are available as representative grid-cell point proxies only; they are not field-polygon averages and need local QA before model use.");
   warnings.push("No RothC simulation is run by this readiness assessment.");
 
   return {
