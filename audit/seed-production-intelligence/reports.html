@@ -11,6 +11,15 @@
   <script defer src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.23/build/vfs_fonts.js"></script>
   <script defer src="../sde-pdf.js?v=beta-pdfmake-port-20261130-v1"></script>
   <script defer src="./soc-report.js?v=soc-dev-1"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "geotiff": "https://esm.sh/geotiff@2.1.3",
+        "proj4": "https://esm.sh/proj4@2.11.0",
+        "polygon-clipping": "https://esm.sh/polygon-clipping@0.15.7"
+      }
+    }
+  </script>
   <script type="module" src="./report-app.js?v=soc-dev-1"></script>
 </head>
 <body>
@@ -34,6 +43,7 @@
       <label>Single Drainage audit run<select id="sde-run-select"><option value="">Loading saved runs…</option></select></label>
       <div class="notice" id="report-readiness">SOC baseline and model results are required before an SOC report can be generated.</div>
       <div class="actions">
+        <button class="button secondary" id="run-baseline" type="button" disabled>Run OpenLandMap baseline</button>
         <button class="button primary" id="generate-report" type="button" disabled>Generate selected report</button>
         <a class="button secondary" href="./">Back to Audit Workbench</a>
       </div>
