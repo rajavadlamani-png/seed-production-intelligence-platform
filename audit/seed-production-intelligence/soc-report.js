@@ -223,7 +223,7 @@
       {text:"3. Soil Organic Carbon Audit evidence",style:"section"},
       ...soc.content,
       {text:"4. Combined-report interpretation boundary",style:"section"},
-      {text:"The Single Drainage and SOC sections are separate evidence streams with different datasets, analytical methods and limitations. A result in one module does not validate or substitute for a result in the other. The combined document is a consolidated presentation, not a certification, verification opinion or carbon-credit issuance decision.",style:"warning"}
+      {text:"The Single Drainage and SOC sections are separate evidence streams with different datasets, analytical methods and limitations. A result in one module does not validate or substitute for a result in the other. The combined PDF contains a consolidated Single Drainage summary and saved observation register alongside the SOC report section; it does not reproduce every chart and appendix of the standalone Single Drainage PDF. Select separate reports when the complete standalone report layouts are required. The combined document is not a certification, verification opinion or carbon-credit issuance decision.",style:"warning"}
     ];
     const def = documentDefinition("Sage Harvest Combined Field Audit Evidence Report",reportRef,content);
     await download(def,"SageHarvest_Combined_"+String(field.field_code).replace(/[^A-Za-z0-9_-]/g,"_")+"_"+String(request.id).slice(0,8)+".pdf");
