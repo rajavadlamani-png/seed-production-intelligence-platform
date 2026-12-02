@@ -1,5 +1,4 @@
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, AUTHORIZED_USER_ID } from "../config.js";
-import { fetchOpenLandMapSocItem, processOpenLandMapSocBaseline } from "./soc-engine/baseline-processing.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -100,6 +99,7 @@ $("run-baseline").addEventListener("click",async()=>{
       method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"BASELINE_RUNNING",failure_reason:null})
     });
     request.status="BASELINE_RUNNING";
+    const { fetchOpenLandMapSocItem, processOpenLandMapSocBaseline } = await import("./soc-engine/baseline-processing.js");
     const {item,resolved,itemUrl}=await fetchOpenLandMapSocItem();
     const result=await processOpenLandMapSocBaseline({
       geometry:boundary.geometry_geojson,
