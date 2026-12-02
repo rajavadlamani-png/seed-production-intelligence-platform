@@ -51,3 +51,17 @@ Synthetic tests cover polygon area, polygon holes, pixel clipping, raster window
 ## Release boundary
 
 SOC-only code, documentation and tests. No UI wiring, database migration, database writes, production deployment or staging action is included. PR is stacked on Phase 3 and should only be merged after earlier SOC PRs are integrated.
+
+## Authenticated Edge Function
+
+The function at `supabase/functions/soc-baseline-extract/index.ts` uses the pinned `geotiff@2.1.3` reader and requires a valid Supabase user JWT. It accepts the field GeoJSON, resolved COG descriptors and a minimum coverage threshold. It reads COG byte ranges through the GeoTIFF reader, processes the intersecting pixel window and returns a result marked `NOT_PERSISTED`. It does not write to the database.
+
+The SOC-only GitHub workflow type-checks this Edge Function with Deno and runs the synthetic polygon/COG tests. The function is not enabled in Supabase configuration, wired to the frontend or deployed by this PR.
+
+## Runtime and geometry safeguards
+
+- COG descriptors must use HTTPS on the OpenLandMap STAC/S3 hosts and explicitly provide scale, offset and nodata metadata; the function does not guess raster scaling.
+- The internal GeoTIFF CRS must be EPSG:4326 and the native pixel transform must be north-up at 0.00025 degrees in both axes.
+- Polygon holes are subtracted from pixel overlap. Polygon/MultiPolygon geometry is handled in WGS84.
+- Duplicate/overlapping tile coverage that exceeds the field area is rejected.
+- This version does not support rotated rasters, alternative CRS, antimeridian-crossing polygons or automatic STAC catalogue traversal. These are withheld rather than silently approximated.
