@@ -1,11 +1,18 @@
 -- Phase 1: isolated Soil Carbon Intelligence foundation.
 -- This migration creates only soc_* objects. It does not alter SDE tables,
 -- policies, functions, views, storage buckets, or existing application routes.
+--
+-- The repository's local-stack test database intentionally represents the
+-- seed-production/tenant schema and may not install the separate ANVORA SDE
+-- schema. Field and boundary identifiers are therefore stored as opaque UUID
+-- references in this additive foundation. The application/service layer must
+-- validate them against the SDE registry where that schema is installed.
+-- This keeps the migration portable and avoids hard dependencies on SDE tables.
 
 create table public.soc_assessments (
   id uuid primary key default gen_random_uuid(),
-  field_id uuid not null references public.audit_fields(id) on delete restrict,
-  boundary_id uuid not null references public.audit_boundaries(id) on delete restrict,
+  field_id uuid not null,
+  boundary_id uuid not null,
   assessment_depth_top_cm numeric(6,2) not null default 0 check (assessment_depth_top_cm = 0),
   assessment_depth_bottom_cm numeric(6,2) not null default 30 check (assessment_depth_bottom_cm = 30),
   assessment_frequency text not null default 'ANNUAL' check (assessment_frequency = 'ANNUAL'),
@@ -81,7 +88,7 @@ create table public.soc_model_versions (
 );
 
 comment on table public.soc_assessments is
-  'Independent SOC assessment records linked to an existing field and a specific immutable field-boundary version. Separate from Single Drainage Audit runs.';
+  'Independent SOC assessment records. Field and boundary UUID references are validated by the service layer against the configured field registry. Separate from Single Drainage Audit runs.';
 comment on table public.soc_baselines is
   'Versioned baseline source snapshots for 0-30 cm SOC assessment. Source resolution and uncertainty are explicit; values are not represented as field measurements.';
 comment on table public.soc_baseline_layers is
@@ -117,5 +124,3 @@ create policy soc_model_versions_admin_all on public.soc_model_versions
   for all to authenticated
   using (audit_private.is_authorized_admin())
   with check (audit_private.is_authorized_admin());
-
--- No existing SDE object is referenced by a trigger or modified by this migration.
