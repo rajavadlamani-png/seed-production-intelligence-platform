@@ -62,5 +62,5 @@ These inputs may be required for a scientifically complete SOC-change model. The
 - NDVI change indicator: remote-sensing vegetation trend, not soil-carbon change.
 - If fewer than three annual summaries meet the minimum valid-observation count, the trend is reported as insufficient data.
 - The report must show the actual data period, product version, valid observation count, field coverage and data-quality limitations.
-- Edge Function deployment, secure secret verification, live Copernicus requests, full-history orchestration, persistence and browser/report integration remain pending.
+- Edge Function deployment, secure secret verification, live Copernicus requests, database migration, full-history orchestration, persistence and browser/report testing remain pending. The report-centre source integration is present but inactive until the function and migration are deployed.
 - Source contract tests have been authored but have not yet been executed in this environment.
