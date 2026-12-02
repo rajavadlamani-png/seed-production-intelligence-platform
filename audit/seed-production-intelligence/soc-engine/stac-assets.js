@@ -9,6 +9,28 @@ export const OPENLANDMAP_SOC_ASSETS = Object.freeze({
   p84_120m: "oc_iso.10694.1995.mg.cm3_p84_120m_b0cm..30cm",
 });
 
+function resolveAsset(assets, logicalName) {
+  const key = OPENLANDMAP_SOC_ASSETS[logicalName];
+  const asset = assets[key];
+  if (!asset || typeof asset.href !== "string" || !/^https?:\/\//i.test(asset.href)) {
+    throw new Error("Required OpenLandMap COG asset is missing or has no valid href: " + key);
+  }
+  const band = Array.isArray(asset["raster:bands"]) ? asset["raster:bands"][0] : null;
+  return {
+    key,
+    href: asset.href,
+    type: asset.type || null,
+    roles: Array.isArray(asset.roles) ? asset.roles : [],
+    band: band ? {
+      dataType: band.data_type ?? null,
+      unit: band.unit ?? null,
+      scale: band.scale ?? null,
+      offset: band.offset ?? null,
+      nodata: band.nodata ?? null,
+    } : null,
+  };
+}
+
 export function resolveOpenLandMapSocAssets(item) {
   if (!item || typeof item !== "object") throw new Error("A STAC Item object is required.");
   const collection = item.collection || item.properties?.collection;
@@ -16,21 +38,12 @@ export function resolveOpenLandMapSocAssets(item) {
     throw new Error("Unexpected OpenLandMap collection: " + collection);
   }
   const assets = item.assets || {};
-  const required = ["mean30m", "mean120m", "p16_120m", "p84_120m"];
-  const resolved = {};
-  for (const key of required) {
-    const assetKey = OPENLANDMAP_SOC_ASSETS[key];
-    const asset = assets[assetKey];
-    if (!asset || typeof asset.href !== "string" || !/^https?:\/\//i.test(asset.href)) {
-      throw new Error("Required OpenLandMap COG asset is missing or has no valid href: " + assetKey);
-    }
-    resolved[key] = {
-      key: assetKey,
-      href: asset.href,
-      type: asset.type || null,
-      roles: Array.isArray(asset.roles) ? asset.roles : [],
-    };
-  }
+  const resolved = {
+    mean30m: resolveAsset(assets, "mean30m"),
+    mean120m: resolveAsset(assets, "mean120m"),
+    p16_120m: resolveAsset(assets, "p16_120m"),
+    p84_120m: resolveAsset(assets, "p84_120m"),
+  };
   const properties = item.properties || {};
   return {
     collectionId: OPENLANDMAP_SOC_COLLECTION,
@@ -44,4 +57,23 @@ export function resolveOpenLandMapSocAssets(item) {
       itemVersion: properties.version || properties.data_version || null,
     },
   };
+}
+
+/**
+ * Decode a raw COG band value only from the scale/offset/nodata metadata
+ * carried by the exact STAC asset. Never guess the source's integer scale.
+ */
+export function decodeScaledSocDensity(rawValue, bandMetadata) {
+  if (rawValue === null || rawValue === undefined || rawValue === "") return null;
+  if (!bandMetadata || !Number.isFinite(Number(bandMetadata.scale))) {
+    throw new Error("STAC raster band scale is missing; refusing to guess SOC-density units.");
+  }
+  const raw = Number(rawValue);
+  if (!Number.isFinite(raw)) return null;
+  if (bandMetadata.nodata !== null && bandMetadata.nodata !== undefined && raw === Number(bandMetadata.nodata)) return null;
+  const offset = bandMetadata.offset === null || bandMetadata.offset === undefined ? 0 : Number(bandMetadata.offset);
+  if (!Number.isFinite(offset)) throw new Error("STAC raster band offset is invalid.");
+  const decoded = raw * Number(bandMetadata.scale) + offset;
+  if (!Number.isFinite(decoded) || decoded < 0) return null;
+  return decoded;
 }
