@@ -49,7 +49,7 @@ test("rejects an unexpected collection", () => {
   assert.throws(() => resolveOpenLandMapSocAssets({
     collection: "wrong-collection",
     assets: {}
-  }), /Unexpected OpenLandMap collection/);
+  }), /collection is missing or does not match/);
 });
 
 test("rejects null and zero raster scales rather than decoding them as zero", () => {
