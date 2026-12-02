@@ -41,7 +41,7 @@ Production deployment is intentionally not performed from this branch.
 ## Not yet implemented or activated
 
 - SOC SQL migration has been committed as a draft only; it has not been applied to Supabase.
-- OpenLandMap STAC item discovery, COG pixel extraction and equal-area polygon/pixel intersection processing primitives are present in the SOC engine, but have not been executed against the live provider assets.
+- The report centre now includes an administrator-triggered OpenLandMap baseline run using the registered KML boundary. It saves the area-weighted 30 m mean-layer result and processing/source provenance to the SOC baseline table. This browser-side run is gated by the SOC database migration and depends on live browser ESM, STAC/COG CORS and HTTP range support; it remains unverified until a live test.
 - System-side monthly RothC inputs and model execution.
 - End-to-end live integration test against the SOC tables and report centre.
 
