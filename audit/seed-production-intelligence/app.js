@@ -415,9 +415,9 @@ async function registerKml() {
         geometry_validation: {
           parser: "shared-audit-kml-intake-1.0",
           ring_closed: true,
-          geometry_validity: "structural_checks_only_not_topological_validation",
+          browser_geometry_checks: "polygon_ring_structure_and_wgs84_coordinate_bounds_only",
           location_status: "UNABLE_TO_VERIFY",
-          area_method: "spherical_ring_area_approximation_browser_only",
+          browser_preview_area_method: "spherical_ring_area_approximation_non_authoritative",
           source_metadata: parsed.metadata,
           input_mode: "KML_ONLY"
         }
