@@ -5,6 +5,7 @@ const params = new URLSearchParams(location.search);
 const requestId = params.get("request_id");
 let accessToken = null, refreshToken = null;
 let request = null, field = null, boundary = null, baseline = null, model = null, sdeRuns = [];
+let ndviTrend = null, ndviRows = [], ndviStoreReady = false;
 
 const authHeaders = () => ({ apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + accessToken });
 function show(text, error=false){$("report-message").textContent=text;$("report-message").classList.toggle("error",error);}
@@ -76,12 +77,111 @@ async function load(){
     run.id
   ));
   if(request.sde_run_id)select.value=request.sde_run_id;
+  try {
+    const evidence = await loadNdviEvidence();
+    ndviRows = evidence.rows;
+    ndviTrend = evidence.trend;
+    ndviStoreReady = true;
+    if (ndviRows.length) applyNdviTrendToReport();
+    $("ndvi-progress").textContent = ndviRows.length
+      ? "Saved Copernicus observations: " + ndviRows.length + ". Trend status: " + ndviTrend.status + "."
+      : "No Copernicus observations have been retrieved for this request yet.";
+  } catch (error) {
+    ndviStoreReady = false;
+    $("ndvi-progress").textContent = "Vegetation history is awaiting the SOC database migration: " + error.message;
+  }
+  $("run-ndvi").disabled = !ndviStoreReady || !boundary.geometry_geojson;
   updateReadiness();
   $("run-baseline").disabled = !boundary.geometry_geojson;
   $("run-baseline").textContent = baseline ? "Re-run OpenLandMap baseline" : "Run OpenLandMap baseline";
   select.addEventListener("change",updateReadiness);
 }
 
+
+async function loadNdviEvidence() {
+  const rows = await rest(
+    "soc_vegetation_observations?request_id=eq." + encodeURIComponent(request.id) +
+    "&select=interval_start,interval_end,ndvi_mean,valid_pixel_count,spatial_support_status,processing_version&order=interval_start.asc&limit=2000"
+  );
+  const { calculateIndicativeVegetationTrend } = await import("./soc-engine/ndvi-trend.js");
+  const mapped = (rows || []).map((row) => ({
+    date: String(row.interval_start || "").slice(0, 10),
+    ndvi: row.ndvi_mean,
+    quality_status: Number(row.valid_pixel_count) >= 3 ? "AVAILABLE" : "REJECTED"
+  }));
+  return {
+    rows: rows || [],
+    trend: calculateIndicativeVegetationTrend(mapped)
+  };
+}
+
+function applyNdviTrendToReport() {
+  if (!ndviTrend) return;
+  const evidence = {
+    source_name: "Copernicus Land Monitoring Service NDVI 300 m 10-daily",
+    product_version: "V3",
+    collection_id: "6303088f-3c19-4967-9038-119267c6d090",
+    first_year: ndviTrend.first_year ?? null,
+    last_year: ndviTrend.last_year ?? null,
+    annual_slope_ndvi_per_year: ndviTrend.annual_slope_ndvi_per_year,
+    first_to_last_change_ndvi: ndviTrend.first_to_last_change_ndvi,
+    interpretation: ndviTrend.interpretation || ndviTrend.status,
+    annual_summaries: ndviTrend.annual_summaries || [],
+    observation_count: ndviRows.length,
+    rejected_observation_count: ndviTrend.rejected_observation_count || 0,
+    status: ndviTrend.status,
+    processing_versions: [...new Set(ndviRows.map((row) => row.processing_version))]
+  };
+  model = {
+    ...(model || {}),
+    input_provenance: {
+      ...(model?.input_provenance || {}),
+      ndvi_trend: evidence
+    }
+  };
+}
+
+$("run-ndvi").addEventListener("click", async () => {
+  if (!request?.id || !ndviStoreReady) {
+    show("The SOC vegetation-observation table is not ready. Apply the reviewed SOC schema migration first.", true);
+    return;
+  }
+  const button = $("run-ndvi");
+  button.disabled = true;
+  const today = new Date().toISOString().slice(0, 10);
+  const currentYear = Number(today.slice(0, 4));
+  try {
+    for (let year = 2014; year <= currentYear; year++) {
+      const from = year === 2014 ? "2014-01-21" : String(year) + "-01-01";
+      const to = year === currentYear ? today : String(year) + "-12-31";
+      $("ndvi-progress").textContent = "Retrieving Copernicus NDVI V3: " + from + " to " + to + "…";
+      const response = await api(SUPABASE_URL + "/functions/v1/copernicus-ndvi", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId: request.id, from, to })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Copernicus request failed (" + response.status + ").");
+      $("ndvi-progress").textContent = "Completed " + year + ": " +
+        result.providerIntervalCount + " intervals returned; " +
+        result.newlySavedCount + " new observations saved.";
+    }
+    const evidence = await loadNdviEvidence();
+    ndviRows = evidence.rows;
+    ndviTrend = evidence.trend;
+    applyNdviTrendToReport();
+    $("ndvi-progress").textContent = "Copernicus history retrieval complete. " +
+      ndviRows.length + " saved dekadal observations; trend status: " + ndviTrend.status + ".";
+    show("Vegetation history retrieved and saved. This is contextual NDVI evidence only; no SOC stock-change value is calculated.");
+    updateReadiness();
+  } catch (error) {
+    show(error.message || "Copernicus vegetation history retrieval failed.", true);
+    $("ndvi-progress").textContent = "Retrieval stopped. Any completed yearly chunks remain saved; retrying is safe because interval records are deduplicated.";
+  } finally {
+    button.disabled = !ndviStoreReady;
+    button.textContent = "Fetch Copernicus vegetation history";
+  }
+});
 
 function dateOnly(value){
   if(!value)return null;
@@ -193,7 +293,7 @@ function updateReadiness(){
   const both=request?.audit_mode==="BOTH";
   const ready=socReady&&(!both||sdeReady);
   $("generate-report").disabled=!ready;
-  let text="SOC baseline: "+(baseline?"available":"pending")+". Indicative change evidence: satellite vegetation-trend integration pending.";
+  let text="SOC baseline: "+(baseline?"available":"pending")+". Vegetation evidence: "+(ndviTrend?(ndviTrend.status+" from "+ndviRows.length+" dekadal records"):"not yet retrieved")+". NDVI is not converted into SOC stock change.";
   if(both)text+=" Single Drainage run: "+(run?run.status:"not selected")+".";
   if(ready)text+=" Required evidence is available for the selected report preference.";
   else text+=" Report generation remains disabled until the required audit results are complete.";
