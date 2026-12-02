@@ -78,9 +78,10 @@ The SOC report must contain:
 
 ## Implementation status
 
-- KML-only shared intake and request registration: frontend implementation on development branch.
+- KML-only shared intake and SOC request registration: frontend implementation on development branch.
 - SOC-specific database schema: migration draft only; not applied.
-- OpenLandMap baseline raster extraction: not implemented/deployed.
-- RothC input sourcing and model execution: not implemented/deployed.
-- SOC PDF and combined/separate report orchestration: not implemented.
+- OpenLandMap STAC asset contract and SOC stock/coverage calculation primitives: implemented with unit-test files.
+- OpenLandMap COG extraction and equal-area polygon/pixel intersection: not implemented.
+- RothC system-side input sourcing and model execution: not implemented.
+- SOC PDF report generator, combined PDF composition and separate-report orchestration: implemented to consume completed saved results; live generation remains gated on the SOC data pipeline and database migration.
 - No production deployment is performed from this branch.
