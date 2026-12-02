@@ -64,7 +64,7 @@
       ["Mean asset resolution",String(baseline.mean_asset_resolution_m)+" m"],
       ["Mean SOC density",fmt(baseline.mean_soc_density_kg_m3)+" kg C/m³"],
       ["Baseline SOC stock",fmt(baseline.baseline_soc_stock_t_ha)+" t C/ha (0–30 cm)"],
-      ["Field total SOC stock",fmt(baseline.baseline_soc_stock_total_t_c)+" t C"],
+      ["Whole-field total SOC stock (only at 100% valid coverage)",fmt(baseline.baseline_soc_stock_total_t_c)+" t C"],
       ["Valid raster coverage",fmt(Number(baseline.valid_coverage_fraction)*100,2)+"%"],
       ["Valid pixels",baseline.valid_pixel_count],
       ["Coverage threshold",fmt(Number(request.minimum_valid_coverage || 0.95)*100,0)+"% minimum"],
