@@ -1,4 +1,5 @@
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, AUTHORIZED_USER_ID } from "../config.js";
+import { fetchOpenLandMapSocItem, processOpenLandMapSocBaseline } from "./soc-engine/baseline-processing.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -77,8 +78,112 @@ async function load(){
   ));
   if(request.sde_run_id)select.value=request.sde_run_id;
   updateReadiness();
+  $("run-baseline").disabled = !boundary.geometry_geojson;
+  $("run-baseline").textContent = baseline ? "Re-run OpenLandMap baseline" : "Run OpenLandMap baseline";
   select.addEventListener("change",updateReadiness);
 }
+
+
+function dateOnly(value){
+  if(!value)return null;
+  const date=String(value).slice(0,10);
+  return /^\\d{4}-\\d{2}-\\d{2}$/.test(date)?date:null;
+}
+
+$("run-baseline").addEventListener("click",async()=>{
+  if(!boundary?.geometry_geojson){show("The registered KML boundary geometry is unavailable.",true);return;}
+  const button=$("run-baseline");
+  button.disabled=true;button.textContent="Resolving source and processing raster…";
+  show("Fetching the OpenLandMap STAC item. The browser will read only the raster window intersecting this registered field.");
+  try{
+    await rest("soc_audit_requests?id=eq."+encodeURIComponent(request.id),{
+      method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"BASELINE_RUNNING",failure_reason:null})
+    });
+    request.status="BASELINE_RUNNING";
+    const {item,resolved,itemUrl}=await fetchOpenLandMapSocItem();
+    const result=await processOpenLandMapSocBaseline({
+      geometry:boundary.geometry_geojson,
+      stacItem:item,
+      resolvedAssets:resolved,
+      minimumCoverage:Number(request.minimum_valid_coverage||0.95)
+    });
+    const blocked=result.status==="BLOCKED_LOW_COVERAGE";
+    const payload={
+      request_id:request.id,
+      dataset_collection_id:resolved.collectionId,
+      dataset_item_id:resolved.itemId,
+      dataset_version:resolved.sourceMetadata.itemVersion,
+      dataset_period_start:dateOnly(resolved.periodStart),
+      dataset_period_end:dateOnly(resolved.periodEnd),
+      mean_asset_key:resolved.assets.mean30m.key,
+      uncertainty_p16_asset_key:resolved.assets.p16_120m.key,
+      uncertainty_p84_asset_key:resolved.assets.p84_120m.key,
+      mean_asset_resolution_m:30,
+      uncertainty_asset_resolution_m:120,
+      depth_top_cm:0,
+      depth_bottom_cm:30,
+      mean_soc_density_kg_m3:result.meanSocDensityKgM3,
+      valid_coverage_fraction:result.validCoverageFraction,
+      valid_pixel_count:result.validPixelCount,
+      field_area_m2:result.fieldAreaM2,
+      baseline_soc_stock_t_ha:result.baselineSocStockTHa,
+      baseline_soc_stock_covered_area_t_c:result.baselineSocStockCoveredAreaTC,
+      baseline_soc_stock_total_t_c:result.baselineSocStockTotalTC,
+      whole_field_total_available:result.wholeFieldTotalAvailable,
+      area_weighting_method:result.processing.method,
+      stock_conversion_method:"SOC_DENSITY_KG_M3_X_0_30_M_X_10_T_HA",
+      uncertainty_interpretation:"120 m provider p16/p84 assets are recorded as context only; no 30 m uncertainty or field confidence interval is inferred.",
+      data_sha256:result.processing.dataSha256,
+      processing_config_sha256:result.processing.processingConfigSha256,
+      result_status:blocked?"BLOCKED_LOW_COVERAGE":"PROVISIONAL",
+      quality_flags:blocked?["VALID_DATA_COVERAGE_BELOW_THRESHOLD"]:[],
+      limitations:result.limitations,
+      source_metadata:{
+        item_url:itemUrl,
+        item_license:resolved.sourceMetadata.license,
+        providers:resolved.sourceMetadata.providers,
+        item_version:resolved.sourceMetadata.itemVersion,
+        mean_asset_href:resolved.assets.mean30m.href,
+        raster_crs:result.source.rasterCrs,
+        raster_resolution:result.source.rasterResolution,
+        raster_window:result.source.rasterWindow,
+        band_metadata:result.source.bandMetadata,
+        processing:result.processing
+      }
+    };
+    const saved=await rest("soc_baseline_results",{
+      method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([payload])
+    });
+    baseline=saved?.[0]||payload;
+    await rest("soc_audit_requests?id=eq."+encodeURIComponent(request.id),{
+      method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({
+        status:blocked?"BLOCKED":"BASELINE_READY",
+        source_item_id:resolved.itemId,
+        baseline_period_start:dateOnly(resolved.periodStart),
+        baseline_period_end:dateOnly(resolved.periodEnd),
+        failure_reason:null
+      })
+    });
+    request.status=blocked?"BLOCKED":"BASELINE_READY";
+    show(blocked
+      ?"Baseline extraction completed, but valid raster coverage is below the required threshold. Stock outputs are blocked."
+      :"Provisional OpenLandMap baseline saved. This is a modelled gridded-soil baseline, not a laboratory measurement.");
+    button.textContent="Re-run OpenLandMap baseline";
+    updateReadiness();
+  }catch(error){
+    try{
+      await rest("soc_audit_requests?id=eq."+encodeURIComponent(request.id),{
+        method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"FAILED",failure_reason:String(error.message||error).slice(0,2000)})
+      });
+      request.status="FAILED";
+    }catch(statusError){console.error("Could not record SOC baseline failure status:",statusError);}
+    show(error.message||"OpenLandMap baseline processing failed.",true);
+  }finally{
+    button.disabled=false;
+    if(!baseline)button.textContent="Retry OpenLandMap baseline";
+    updateReadiness();
+  }
+});
 
 function selectedRun(){return sdeRuns.find((run)=>run.id===$("sde-run-select").value)||null;}
 function updateReadiness(){
