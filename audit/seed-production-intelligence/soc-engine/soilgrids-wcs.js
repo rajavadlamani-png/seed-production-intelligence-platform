@@ -63,7 +63,7 @@ function rasterMetadata(image){
   const noData=Number(noDataRaw);
   if(noDataRaw===undefined||noDataRaw===null||noDataRaw===""||!Number.isFinite(noData))throw new Error("SoilGrids GeoTIFF NoData metadata is absent; clay aggregation is blocked.");
   const width=image.getWidth(),height=image.getHeight();
-  if(!Number.isInteger(width)||!Number.isInteger(height)||width<=0||height<=0||width*height>MAX_RASTER_PIXELS)throw new Error("SoilGrids WCS raster exceeds the 5-million-pixel safety limit.");
+  if(!Number.isInteger(width)||!Number.isInteger(height)||width<=0||height<=0||width*height>MAX_RASTER_PIXELS)throw new Error("SoilGrids WCS raster exceeds the 1-million-pixel safety limit.");
   return {origin,resolution,noData,width,height};
 }
 function pixelIntersectionArea(field,col,row,origin,resolution){
