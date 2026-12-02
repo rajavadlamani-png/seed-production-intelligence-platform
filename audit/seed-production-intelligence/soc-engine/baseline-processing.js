@@ -95,6 +95,11 @@ function identifyRasterCrs(geoKeys) {
 }
 
 function affineForNorthUp(image) {
+  const fileDirectory = image.getFileDirectory();
+  const transform = fileDirectory?.ModelTransformation;
+  if (Array.isArray(transform) && (Math.abs(Number(transform[1]) || 0) > 1e-12 || Math.abs(Number(transform[4]) || 0) > 1e-12)) {
+    throw new Error("Rotated or sheared GeoTIFF grids are not supported.");
+  }
   const origin = image.getOrigin();
   const resolution = image.getResolution();
   if (!origin || !resolution || !origin.every(Number.isFinite) || !resolution.every(Number.isFinite)) {
