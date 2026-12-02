@@ -1,4 +1,6 @@
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, AUTHORIZED_USER_ID, APP_VERSION } from "../config.js";
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, AUTHORIZED_USER_ID } from "../config.js";
+
+const APP_VERSION = "ANVORA-AUDIT-WORKBENCH-DEV-0.1.0";
 
 const $ = (id) => document.getElementById(id);
 const state = {
