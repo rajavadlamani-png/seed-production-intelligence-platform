@@ -72,7 +72,7 @@ test("missing NoData metadata and missing WCS coverage IDs fail closed",async()=
     fetchImpl:async(url)=>url.includes("GetCapabilities")?responseForCapabilities():{
       ok:true,arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer
     },
-    openTiff:async()=>({getImage:async()=>fakeImage(250,undefined)})
+    openTiff:async()=>({getImage:async()=>fakeImage(250,null)})
   }),/NoData metadata is absent/);
   await assert.rejects(()=>fetchSoilGridsClay0To30({
     geometry,
