@@ -106,7 +106,25 @@
           </dl>
           <p id="source-metadata" class="muted small"></p>
         </div>
-        <label class="consent-row"><input id="data-terms-consent" type="checkbox" required><span>I confirm that I am authorised to submit this original KML and accept the existing Data Governance, Preservation &amp; Ownership terms of the Single Drainage evidence store. The original file will be retained unchanged with its SHA-256 hash and versioned boundary record.</span></label>
+        <details class="terms-details">
+          <summary>Read Data Governance, Preservation &amp; Ownership terms</summary>
+          <h3>1. Information handled by this workspace</h3>
+          <p>ANVORA processes project details, field metadata, original KML boundary files, parsed boundary geometry, source-file hashes, satellite observations, audit events, evidence records, derived datasets and reports generated through the platform. Submitted information may include commercially or operationally sensitive information and personal data contained in source files or metadata.</p>
+          <h3>2. Original KML files and submitted source material</h3>
+          <p>The submitter must have the authority and necessary rights to provide each KML file and the accompanying information. The original KML is retained as submitted, with its source-file hash and associated boundary record, to preserve provenance and audit traceability. Submission does not, by itself, transfer ownership of the original KML or other pre-existing source material to Sage Harvest Agro Pvt. Limited.</p>
+          <h3>3. Preservation, immutability and non-return</h3>
+          <p>Once a KML submission has been successfully registered, the original file, its registered geometry/version record and the associated platform audit evidence are preserved as part of the platform record. Finalised evidence records are append-only and are not available for editing or deletion through the platform. Submitted KML files and registered records cannot be withdrawn, deleted or returned to the submitter through the platform. Corrections, where permitted, must be recorded as a new, linked version or an additional audit entry; the earlier record remains part of the history.</p>
+          <p>Platform-generated evidence and records are retained to maintain the integrity, reproducibility and traceability of the audit history. This operational retention statement is subject to applicable law and any mandatory legal or regulatory requirement.</p>
+          <h3>4. Ownership of platform-generated data and outputs</h3>
+          <p>As between the submitter and Sage Harvest Agro Pvt. Limited, and subject to applicable law and any separate written agreement, the analyses, derived datasets, processed satellite-evidence compilations, audit records, platform-generated metadata and reports produced by or through ANVORA are the property of Sage Harvest Agro Pvt. Limited. This does not claim ownership of third-party satellite data, licensed materials, public datasets or the submitter's pre-existing source material; those remain subject to their respective rights and licence terms.</p>
+          <h3>5. Submitter acknowledgement and acceptance</h3>
+          <p>By selecting the required acknowledgement and submitting a KML file, the submitter confirms that they are authorised to provide the file and associated information, has read and agrees to these data governance, preservation, retention and ownership terms, and understands that a successfully registered submission cannot be edited, withdrawn, deleted or returned through the platform. The platform records the acceptance against the authenticated account and the relevant KML submission for audit purposes.</p>
+          <h3>6. Access, security and enquiries</h3>
+          <p>Access is restricted to the configured authorised administrator account. Authentication and access to database records and private evidence storage are handled through the signed-in session and configured backend controls. Do not share passwords, session tokens or unnecessary personal information through support requests.</p>
+          <p>For questions about a submission or these terms, contact the platform administrator through the published Sage Harvest Agro support details.</p>
+          <p class="muted small">These operational terms are not a substitute for a complete privacy notice or legal review. Applicable law and mandatory legal or regulatory requirements prevail.</p>
+        </details>
+        <label class="consent-row"><input id="data-terms-consent" type="checkbox" required><span>I confirm that I am authorised to submit this KML and its associated information. I have read and agree to the Data Governance, Preservation &amp; Ownership terms above. I understand that, once registered, the KML and its associated platform records are preserved, cannot be edited, withdrawn, deleted or returned through the platform, and that ANVORA-generated analyses, evidence records, derived datasets and reports belong to Sage Harvest Agro Pvt. Limited, subject to the stated terms.</span></label>
         <div class="actions"><button class="button primary" id="upload-button" type="submit" disabled>Preserve KML and continue</button></div>
       </form>
       <p id="upload-message" class="message" role="status"></p>
