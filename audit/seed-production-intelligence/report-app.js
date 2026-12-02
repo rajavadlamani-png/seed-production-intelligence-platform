@@ -185,6 +185,68 @@ $("run-baseline").addEventListener("click",async()=>{
   }
 });
 
+$("assess-model-inputs").addEventListener("click",async()=>{
+  const button=$("assess-model-inputs");
+  if(!baseline||baseline.result_status==="BLOCKED_LOW_COVERAGE"||
+     Number(baseline.valid_coverage_fraction)<Number(request.minimum_valid_coverage||0.95)){
+    show("A valid OpenLandMap baseline is required before assessing RothC inputs.",true);return;
+  }
+  button.disabled=true;button.textContent="Assessing monthly input provenance…";
+  try{
+    const {assessRothcInputReadiness}=await import("./soc-engine/model-input-manifest.js");
+    const assessmentYear=new Date().getFullYear();
+    const existingInputs=model?.id
+      ? await rest("soc_model_inputs?model_run_id=eq."+encodeURIComponent(model.id)+"&select=*&limit=500")
+      : [];
+    const assessment=assessRothcInputReadiness({
+      assessmentYear,
+      baseline,
+      inputs:existingInputs||[]
+    });
+    const executionBlocker="ROTHC_EXECUTION_NOT_IMPLEMENTED";
+    const blockers=[...assessment.blockers,executionBlocker];
+    const payload={
+      request_id:request.id,
+      baseline_result_id:baseline.id||null,
+      model_name:"RothC",
+      model_version:null,
+      model_status:"NOT_VALIDATED",
+      status:"BLOCKED",
+      assessment_year:assessmentYear,
+      depth_cm:30,
+      baseline_soc_stock_t_ha:baseline.baseline_soc_stock_t_ha,
+      input_provenance:{
+        ...assessment,
+        blockers,
+        source_assessment:"No source values are fabricated or backfilled by this assessment.",
+        model_execution:"Not invoked; a source-complete and locally validated model runner is still required."
+      },
+      limitations:[
+        "This record is an input-readiness assessment, not a RothC simulation.",
+        "The baseline total SOC stock does not determine the initial RothC carbon-pool partition.",
+        "No annual SOC change, sequestration or CO2e result has been calculated."
+      ],
+      result_status:"VALIDATION_ONLY"
+    };
+    const saved=await rest("soc_model_runs",{
+      method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([payload])
+    });
+    model=saved?.[0]||payload;
+    await rest("soc_audit_requests?id=eq."+encodeURIComponent(request.id),{
+      method:"PATCH",headers:{Prefer:"return=minimal"},
+      body:JSON.stringify({status:"BLOCKED",failure_reason:"RothC model input readiness is blocked; see latest model-run provenance."})
+    });
+    request.status="BLOCKED";
+    show("RothC readiness assessment saved. "+assessment.blockers.length+
+      " input/source gate(s) remain unresolved, and model execution is not implemented. No SOC change was calculated.");
+    updateReadiness();
+  }catch(error){
+    show(error.message||"RothC input readiness assessment failed.",true);
+  }finally{
+    button.disabled=false;button.textContent="Reassess RothC input readiness";
+  }
+});
+
 function selectedRun(){return sdeRuns.find((run)=>run.id===$("sde-run-select").value)||null;}
 function updateReadiness(){
   const run=selectedRun();
