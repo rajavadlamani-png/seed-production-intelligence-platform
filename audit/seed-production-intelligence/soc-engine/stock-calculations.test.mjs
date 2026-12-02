@@ -54,7 +54,9 @@ test("120 m uncertainty is described as contextual, not 30 m per-pixel uncertain
 test("invalid and missing density, depth and area are rejected", () => {
   assert.throws(() => densityKgM3ToStockTPerHa(-1));
   assert.throws(() => densityKgM3ToStockTPerHa(null), /required/);
+  assert.throws(() => densityKgM3ToStockTPerHa("   "), /required/);
   assert.throws(() => densityKgM3ToStockTPerHa(20, null), /required/);
+  assert.throws(() => densityKgM3ToStockTPerHa(20, "  "), /required/);
   assert.throws(() => calculateAreaWeightedBaseline([], 0));
 });
 
