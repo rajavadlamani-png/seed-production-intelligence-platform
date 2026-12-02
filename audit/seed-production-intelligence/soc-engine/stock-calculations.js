@@ -17,9 +17,9 @@ export function densityKgM3ToStockTPerHa(densityKgM3, depthM = SOC_DEPTH_M) {
 }
 
 /**
- * Each pixel must carry its polygon-intersection area in an equal-area CRS.
- * Missing/no-data pixels contribute to total field area but not valid area.
- * The function never extrapolates missing pixels.
+ * Pixel intersections are integrated only over valid observed area.
+ * No-data area counts against the coverage gate and is never extrapolated.
+ * A whole-field total is emitted only when the entire field is covered.
  */
 export function calculateAreaWeightedBaseline(pixels, fieldAreaM2, options = {}) {
   const minCoverage = options.minimumCoverage ?? MIN_VALID_COVERAGE;
@@ -30,7 +30,7 @@ export function calculateAreaWeightedBaseline(pixels, fieldAreaM2, options = {})
   if (!Number.isFinite(minCoverage) || minCoverage <= 0 || minCoverage > 1) throw new Error("Minimum valid coverage must be in (0, 1].");
 
   let validAreaM2 = 0;
-  let weightedDensity = 0;
+  let weightedDensityArea = 0;
   let validPixelCount = 0;
   for (const pixel of pixels) {
     const area = Number(pixel?.intersectionAreaM2);
@@ -40,7 +40,7 @@ export function calculateAreaWeightedBaseline(pixels, fieldAreaM2, options = {})
     const value = Number(density);
     if (!Number.isFinite(value) || value < 0) continue;
     validAreaM2 += area;
-    weightedDensity += value * area;
+    weightedDensityArea += value * area;
     validPixelCount += 1;
   }
 
@@ -49,6 +49,8 @@ export function calculateAreaWeightedBaseline(pixels, fieldAreaM2, options = {})
     throw new Error("Valid pixel intersection area exceeds the field area; overlapping or duplicated pixel coverage was detected.");
   }
   const coverage = Math.min(1, validAreaM2 / totalArea);
+  const meanDensity = validAreaM2 > 0 ? weightedDensityArea / validAreaM2 : null;
+  const coverageIsComplete = Math.abs(totalArea - validAreaM2) <= areaToleranceM2;
   const result = {
     fieldAreaM2: totalArea,
     validAreaM2,
@@ -57,16 +59,22 @@ export function calculateAreaWeightedBaseline(pixels, fieldAreaM2, options = {})
     minimumValidCoverage: minCoverage,
     depthCm: depthM * 100,
     status: coverage >= minCoverage ? "PROVISIONAL" : "BLOCKED_LOW_COVERAGE",
-    meanSocDensityKgM3: validAreaM2 > 0 ? weightedDensity / validAreaM2 : null,
+    meanSocDensityKgM3: meanDensity,
     baselineSocStockTHa: null,
+    baselineSocStockCoveredAreaTC: null,
     baselineSocStockTotalTC: null,
-    noDataTreatment: "No-data pixels are excluded from the mean and count against the valid-coverage gate; no spatial extrapolation is applied.",
+    wholeFieldTotalAvailable: false,
+    noDataTreatment: "No-data pixels are excluded from the mean and count against the valid-coverage gate; no spatial extrapolation is applied. The whole-field total is withheld unless valid coverage is complete.",
     areaWeightingMethod: "Equal-area polygon/pixel intersection area",
   };
 
   if (coverage >= minCoverage && validAreaM2 > 0) {
-    result.baselineSocStockTHa = densityKgM3ToStockTPerHa(result.meanSocDensityKgM3, depthM);
-    result.baselineSocStockTotalTC = result.meanSocDensityKgM3 * depthM * totalArea / 1000;
+    result.baselineSocStockTHa = densityKgM3ToStockTPerHa(meanDensity, depthM);
+    result.baselineSocStockCoveredAreaTC = weightedDensityArea * depthM / 1000;
+    if (coverageIsComplete) {
+      result.baselineSocStockTotalTC = result.baselineSocStockCoveredAreaTC;
+      result.wholeFieldTotalAvailable = true;
+    }
   }
   return result;
 }
