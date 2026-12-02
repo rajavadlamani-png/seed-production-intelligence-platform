@@ -332,7 +332,7 @@ async function registerKml() {
   if (!file || !parsed || !hash || !state.user) throw new Error("Sign in and select a valid KML file first.");
   const projectId = $("project-select").value || null;
   const fromKml = parsed.metadata.fieldCode;
-  const sourceFieldCode = fromKml ? safeName(fromKml).replace(/\\.[^.]+$/, "").toUpperCase() : "";
+  const sourceFieldCode = fromKml ? safeName(fromKml).replace(/\.[^.]+$/, "").toUpperCase() : "";
   const fieldCode = sourceFieldCode && sourceFieldCode !== "BOUNDARY"
     ? sourceFieldCode.slice(0, 100)
     : "KML-" + hash.slice(0, 20).toUpperCase();
