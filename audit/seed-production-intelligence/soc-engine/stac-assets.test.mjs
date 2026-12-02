@@ -60,3 +60,18 @@ test("rejects null and zero raster scales rather than decoding them as zero", ()
 test("refuses to decode when STAC NoData metadata is absent", () => {
   assert.throws(() => decodeScaledSocDensity(200, { scale: 0.1, offset: 0 }), /NoData metadata is missing/);
 });
+
+
+test("rejects a STAC item with a missing collection identity", () => {
+  assert.throws(() => resolveOpenLandMapSocAssets({
+    id: "item-without-collection",
+    assets: {}
+  }), /collection is missing or does not match/);
+});
+
+test("rejects a STAC item with no stable item ID", () => {
+  assert.throws(() => resolveOpenLandMapSocAssets({
+    collection: "oc_iso.10694.1995.mg.cm3",
+    assets: {}
+  }), /no valid item ID/);
+});
