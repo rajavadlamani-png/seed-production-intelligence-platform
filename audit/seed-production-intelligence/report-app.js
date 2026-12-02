@@ -78,7 +78,7 @@ function selectedRun(){return sdeRuns.find((run)=>run.id===$("sde-run-select").v
 function updateReadiness(){
   const run=selectedRun();
   const socReady=!!baseline&&!!model&&model.status==="COMPLETED";
-  const sdeReady=!!run&&run.status==="completed";
+  const sdeReady=!!run&&String(run.status).toLowerCase()==="completed";
   const both=request?.audit_mode==="BOTH";
   const ready=socReady&&(!both||sdeReady);
   $("generate-report").disabled=!ready;
@@ -95,7 +95,7 @@ $("generate-report").addEventListener("click",async()=>{
   const button=$("generate-report");button.disabled=true;button.textContent="Generating report…";
   try{
     if(request.audit_mode==="BOTH"){
-      if(!run||run.status!=="completed")throw new Error("Select a completed Single Drainage audit run.");
+      if(!run||String(run.status).toLowerCase()!=="completed")throw new Error("Select a completed Single Drainage audit run.");
       await rest("soc_audit_requests?id=eq."+encodeURIComponent(request.id),{
         method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({sde_run_id:run.id})
       });
