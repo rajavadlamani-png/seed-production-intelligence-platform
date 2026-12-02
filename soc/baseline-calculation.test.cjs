@@ -4,8 +4,8 @@ const { socCalculateBaselineStock } = require('./baseline-calculation');
 const result = socCalculateBaselineStock({
   depthTopCm: 0, depthBottomCm: 30,
   layers: [
-    { depthTopCm: 0, depthBottomCm: 10, socConcentrationGKg: 8, bulkDensityGCm3: 1.3, coarseFragmentVolumeFraction: 0.1 },
-    { depthTopCm: 10, depthBottomCm: 30, socConcentrationGKg: 6, bulkDensityGCm3: 1.4, coarseFragmentVolumeFraction: 0.05 }
+    { depthTopCm: 0, depthBottomCm: 10, socConcentrationGKg: 8, bulkDensityGCm3: 1.3, socConcentrationBasis: 'FINE_EARTH', bulkDensityBasis: 'FINE_EARTH', coarseFragmentVolumeFraction: 0.1 },
+    { depthTopCm: 10, depthBottomCm: 30, socConcentrationGKg: 6, bulkDensityGCm3: 1.4, socConcentrationBasis: 'FINE_EARTH', bulkDensityBasis: 'FINE_EARTH', coarseFragmentVolumeFraction: 0.05 }
   ]
 });
 assert.ok(Math.abs(result.layers[0].stockTCPerHa - 9.36) < 1e-10);
@@ -16,14 +16,14 @@ assert.equal(result.status, 'CALCULATED');
 const unsorted = socCalculateBaselineStock({
   depthTopCm: 0, depthBottomCm: 30,
   layers: [
-    { depthTopCm: 15, depthBottomCm: 30, socConcentrationGKg: 6, bulkDensityGCm3: 1.4, coarseFragmentCorrection: 'NOT_APPLICABLE' },
-    { depthTopCm: 0, depthBottomCm: 15, socConcentrationGKg: 8, bulkDensityGCm3: 1.3, coarseFragmentCorrection: 'NOT_APPLICABLE' }
+    { depthTopCm: 15, depthBottomCm: 30, socConcentrationGKg: 6, bulkDensityGCm3: 1.4, socConcentrationBasis: 'FINE_EARTH', bulkDensityBasis: 'FINE_EARTH', coarseFragmentCorrection: 'NOT_APPLICABLE' },
+    { depthTopCm: 0, depthBottomCm: 15, socConcentrationGKg: 8, bulkDensityGCm3: 1.3, socConcentrationBasis: 'FINE_EARTH', bulkDensityBasis: 'FINE_EARTH', coarseFragmentCorrection: 'NOT_APPLICABLE' }
   ]
 });
 assert.equal(unsorted.layers[0].depthTopCm, 0);
 const rejects = (input, pattern) => assert.throws(() => socCalculateBaselineStock(input), pattern);
 const base = { depthTopCm: 0, depthBottomCm: 30, layers: [
-  { depthTopCm: 0, depthBottomCm: 30, socConcentrationGKg: 8, bulkDensityGCm3: 1.3, coarseFragmentVolumeFraction: 0 }
+  { depthTopCm: 0, depthBottomCm: 30, socConcentrationGKg: 8, bulkDensityGCm3: 1.3, socConcentrationBasis: 'FINE_EARTH', bulkDensityBasis: 'FINE_EARTH', coarseFragmentVolumeFraction: 0 }
 ]};
 rejects({ ...base, layers: [{ ...base.layers[0], coarseFragmentVolumeFraction: undefined }] }, /volume-based coarse-fragment/);
 rejects({ ...base, layers: [{ ...base.layers[0], coarseFragmentVolumeFraction: 1.2 }] }, /between 0 and 1/);
