@@ -91,10 +91,15 @@ async function aggregateCoverage(image,field){
       validArea+=area;weighted+=clayPercent*area;pixelCount++;
     }
   }
+  const fieldAreaM2=multiPolygonArea(field);
+  const coverageFraction=validArea/fieldAreaM2;
+  const rasterFraction=intersectedArea/fieldAreaM2;
   return {
     meanClayPercent:validArea>0?weighted/validArea:null,
-    validCoverageFraction:validArea/multiPolygonArea(field),
-    rasterCoverageFraction:Math.min(1,intersectedArea/multiPolygonArea(field)),
+    // Floating-point polygon clipping can produce a tiny overshoot at shared edges.
+    // Clamp only the reported fractions; do not alter the area-weighted mean.
+    validCoverageFraction:Math.max(0,Math.min(1,coverageFraction)),
+    rasterCoverageFraction:Math.max(0,Math.min(1,rasterFraction)),
     validAreaM2:validArea,
     intersectedAreaM2:intersectedArea,
     validPixelCount:pixelCount,
