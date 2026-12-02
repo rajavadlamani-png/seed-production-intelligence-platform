@@ -228,9 +228,13 @@ $("assess-model-inputs").addEventListener("click",async()=>{
       ],
       result_status:"VALIDATION_ONLY"
     };
-    const saved=await rest("soc_model_runs",{
-      method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([payload])
-    });
+    const saved=model?.id
+      ? await rest("soc_model_runs?id=eq."+encodeURIComponent(model.id),{
+          method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify(payload)
+        })
+      : await rest("soc_model_runs",{
+          method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([payload])
+        });
     model=saved?.[0]||payload;
     await rest("soc_audit_requests?id=eq."+encodeURIComponent(request.id),{
       method:"PATCH",headers:{Prefer:"return=minimal"},
@@ -254,7 +258,7 @@ function updateReadiness(){
   const sdeReady=!!run&&String(run.status).toLowerCase()==="completed";
   const both=request?.audit_mode==="BOTH";
   const ready=socReady&&(!both||sdeReady);
-  $("generate-report").disabled=!ready;
+  $("generate-report").disabled=!ready;\n  $("assess-model-inputs").disabled=!baseline||baseline.result_status==="BLOCKED_LOW_COVERAGE"||Number(baseline.valid_coverage_fraction)<Number(request.minimum_valid_coverage||0.95);
   let text="SOC baseline: "+(baseline?"available":"pending")+". SOC model: "+(model?.status||"pending")+".";
   if(both)text+=" Single Drainage run: "+(run?run.status:"not selected")+".";
   if(ready)text+=" Required evidence is available for the selected report preference.";
