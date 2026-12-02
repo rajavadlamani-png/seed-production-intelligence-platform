@@ -1,0 +1,8 @@
+{
+  "name": "anvora-soc-audit-engine",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  }
+}
