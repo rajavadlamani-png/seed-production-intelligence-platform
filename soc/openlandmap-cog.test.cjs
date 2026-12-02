@@ -40,7 +40,11 @@ const asset = {
   nodata: 65535,
   datasetVersion: 'v20250204'
 };
-const imageBounds = [0,0,0.001,0.001];
+const imageBounds = [0,0,0.0005,0.0005];
+const testField = {
+  type: 'Polygon',
+  coordinates: [[[0,0],[0.0005,0],[0.0005,0.0005],[0,0.0005],[0,0]]]
+};
 const mockImage = {
   getBoundingBox: () => imageBounds,
   getWidth: () => 2,
@@ -62,7 +66,7 @@ const mockFromUrl = async () => ({ getImage: async () => mockImage });
   const originalResolution = mockImage.getResolution;
   mockImage.getResolution = () => [0.00025, -0.00025];
   const result = await extractOpenLandMapSocFromAssets({
-    geometry: square,
+    geometry: testField,
     minimumCoverageFraction: 0.95,
     assets: [asset]
   }, mockFromUrl);
@@ -74,7 +78,7 @@ const mockFromUrl = async () => ({ getImage: async () => mockImage });
   mockImage.getResolution = originalResolution;
   const invalid = { ...asset, href: 'https://example.com/bad.tif' };
   await assert.rejects(() => extractOpenLandMapSocFromAssets({
-    geometry:square, minimumCoverageFraction:0.9, assets:[invalid]
+    geometry:testField, minimumCoverageFraction:0.9, assets:[invalid]
   }, mockFromUrl), /approved OpenLandMap/);
   console.log('OpenLandMap COG polygon extraction tests passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
