@@ -87,7 +87,7 @@ async function load(){
 function dateOnly(value){
   if(!value)return null;
   const date=String(value).slice(0,10);
-  return /^\\d{4}-\\d{2}-\\d{2}$/.test(date)?date:null;
+  return /^\d{4}-\d{2}-\d{2}$/.test(date)?date:null;
 }
 
 $("run-baseline").addEventListener("click",async()=>{
