@@ -43,7 +43,7 @@ Its actual temporal metadata must be read from the STAC item at run time and rec
 
    `SOC stock (t C/ha) = SOC density (kg C/m³) × 0.30 m × 10`
 
-7. Field total stock is the area-weighted stock density multiplied by field area in hectares.
+7. The valid-area stock total is integrated only across valid pixel/polygon intersections. The whole-field total is withheld unless valid raster coverage is complete; the 95% threshold permits a provisional density baseline, not extrapolation into the remaining no-data area.
 8. Do not apply a second bulk-density or coarse-fragment correction: the selected SOC-density layer already represents density derived from SOC content, fine-earth bulk density and coarse fragments.
 
 The 30 m layer's mean SOC density is the baseline source. Provider p16/p84 values at 120 m are retained as contextual uncertainty only. A field-level uncertainty interval requires a separately defined spatial aggregation and uncertainty propagation method; do not invent one.
@@ -80,7 +80,7 @@ The SOC report must contain:
 
 - KML-only shared intake and SOC request registration: frontend implementation on development branch.
 - SOC-specific database schema: migration draft only; not applied.
-- OpenLandMap STAC asset contract and SOC stock/coverage calculation primitives: implemented with unit-test files.
+- OpenLandMap STAC asset contract and SOC stock/coverage calculation primitives: implemented with unit-test files. A no-data extrapolation issue was corrected: valid-area stock is integrated only over observed valid area, and a whole-field total is withheld unless coverage is complete.
 - OpenLandMap STAC item retrieval, COG window reading, 30 m pixel/polygon intersection in EPSG:6933, 95% coverage gating, and raster/config/source-geometry provenance hashing: initial engine implementation added in `baseline-processing.js`. Geographic edges are densified to a 5 m target segment length before projection; this is a numerical approximation, not a mathematically exact curved-edge intersection.
 - Processing currently supports north-up single-band COGs whose CRS is explicitly identified as EPSG:4326 or EPSG:6933. Missing CRS/scale metadata, unsupported CRS, rotated grids, antimeridian-crossing extents and oversized raster windows fail closed. The supplied resolved asset must match the exact STAC item passed to the processor.
 - The processor has unit-test source for holes, multipolygons, partial pixel intersections, a synthetic one-pixel raster adapter, no-data coverage blocking, missing STAC scale, low coverage and duplicate-area detection. These are deterministic software fixtures, not independent validation of the provider's real COG values. Test execution is still pending: this environment has no installed Node dependencies and outbound DNS resolution for the STAC host failed, so neither npm dependency installation nor live COG range-read/CORS validation could be completed.
