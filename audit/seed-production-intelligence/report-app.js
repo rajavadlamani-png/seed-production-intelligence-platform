@@ -185,175 +185,10 @@ $("run-baseline").addEventListener("click",async()=>{
   }
 });
 
-$("assess-model-inputs").addEventListener("click",async()=>{
-  const button=$("assess-model-inputs");
-  if(!baseline||baseline.result_status==="BLOCKED_LOW_COVERAGE"||
-     Number(baseline.valid_coverage_fraction)<Number(request.minimum_valid_coverage||0.95)){
-    show("A valid OpenLandMap baseline is required before assessing RothC inputs.",true);return;
-  }
-  button.disabled=true;button.textContent="Assessing monthly input provenance…";
-  try{
-    const {assessRothcInputReadiness}=await import("./soc-engine/model-input-manifest.js");
-    const assessmentYear=new Date().getUTCFullYear()-1;
-    const existingInputs=model?.id
-      ? await rest("soc_model_inputs?model_run_id=eq."+encodeURIComponent(model.id)+"&select=*&limit=500")
-      : [];
-    const assessment=assessRothcInputReadiness({
-      assessmentYear,
-      baseline,
-      inputs:existingInputs||[]
-    });
-    const executionBlocker="ROTHC_EXECUTION_NOT_IMPLEMENTED";
-    const blockers=[...assessment.blockers,executionBlocker];
-    const payload={
-      request_id:request.id,
-      baseline_result_id:baseline.id||null,
-      model_name:"RothC",
-      model_version:null,
-      model_status:"NOT_VALIDATED",
-      status:"BLOCKED",
-      assessment_year:assessmentYear,
-      depth_cm:30,
-      baseline_soc_stock_t_ha:baseline.baseline_soc_stock_t_ha,
-      input_provenance:{
-        ...assessment,
-        blockers,
-        source_assessment:"No source values are fabricated or backfilled by this assessment.",
-        model_execution:"Not invoked; a source-complete and locally validated model runner is still required."
-      },
-      limitations:[
-        "This record is an input-readiness assessment, not a RothC simulation.",
-        "The baseline total SOC stock does not determine the initial RothC carbon-pool partition.",
-        "No annual SOC change, sequestration or CO2e result has been calculated."
-      ],
-      result_status:"VALIDATION_ONLY"
-    };
-    const saved=model?.id
-      ? await rest("soc_model_runs?id=eq."+encodeURIComponent(model.id),{
-          method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify(payload)
-        })
-      : await rest("soc_model_runs",{
-          method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([payload])
-        });
-    model=saved?.[0]||payload;
-    await rest("soc_audit_requests?id=eq."+encodeURIComponent(request.id),{
-      method:"PATCH",headers:{Prefer:"return=minimal"},
-      body:JSON.stringify({status:"BLOCKED",failure_reason:"RothC model input readiness is blocked; see latest model-run provenance."})
-    });
-    request.status="BLOCKED";
-    show("RothC readiness assessment saved. "+assessment.blockers.length+
-      " input/source gate(s) remain unresolved, and model execution is not implemented. No SOC change was calculated.");
-    updateReadiness();
-  }catch(error){
-    show(error.message||"RothC input readiness assessment failed.",true);
-  }finally{
-    button.disabled=false;button.textContent="Reassess RothC input readiness";
-  }
-});
-
-$("fetch-climate-inputs").addEventListener("click",async()=>{
-  const button=$("fetch-climate-inputs");
-  if(!model?.id){show("First create a RothC readiness record using Assess RothC input readiness.",true);return;}
-  if(!boundary?.geometry_geojson){show("The registered KML boundary geometry is unavailable.",true);return;}
-  button.disabled=true;button.textContent="Fetching NASA POWER monthly data…";
-  try{
-    const {fetchNasaPowerMonthlyClimate}=await import("./soc-engine/nasa-power-monthly.js");
-    const year=Number(model.assessment_year||new Date().getUTCFullYear()-1);
-    const result=await fetchNasaPowerMonthlyClimate({geometry:boundary.geometry_geojson,year});
-    const existing=await rest("soc_model_inputs?model_run_id=eq."+encodeURIComponent(model.id)+
-      "&select=id,variable_name,period_start,period_end&limit=1000");
-    const inserts=[];
-    for(const record of result.records){
-      const found=(existing||[]).find((row)=>row.variable_name===record.variable_name&&
-        row.period_start===record.period_start&&row.period_end===record.period_end);
-      const payload={model_run_id:model.id,...record};
-      if(found){
-        await rest("soc_model_inputs?id=eq."+encodeURIComponent(found.id),{
-          method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify(payload)
-        });
-      }else inserts.push(payload);
-    }
-    if(inserts.length){
-      await rest("soc_model_inputs",{
-        method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(inserts)
-      });
-    }
-    const available=result.records.filter((row)=>row.quality_status==="AVAILABLE").length;
-    const missing=result.records.filter((row)=>row.quality_status==="MISSING").length;
-    show("NASA POWER source records saved for "+year+": "+available+
-      " available, "+missing+" missing. Rainfall is converted from mm/day to calendar-month total. "+
-      "The coordinate is a representative grid-cell point, not a field-average climate value. "+
-      "Open-pan evaporation and management-derived carbon inputs remain unresolved.");
-    updateReadiness();
-  }catch(error){
-    show(error.message||"NASA POWER monthly climate retrieval failed.",true);
-  }finally{
-    button.disabled=false;button.textContent="Refresh NASA POWER climate inputs";
-  }
-});
-
-$("fetch-soil-inputs").addEventListener("click",async()=>{
-  const button=$("fetch-soil-inputs");
-  if(!model?.id){show("First create a RothC readiness record using Assess RothC input readiness.",true);return;}
-  if(!boundary?.geometry_geojson){show("The registered KML boundary geometry is unavailable.",true);return;}
-  button.disabled=true;button.textContent="Fetching SoilGrids clay rasters…";
-  try{
-    const {fetchSoilGridsClay0To30}=await import("./soc-engine/soilgrids-wcs.js");
-    const result=await fetchSoilGridsClay0To30({
-      geometry:boundary.geometry_geojson,
-      minimumCoverage:Number(request.minimum_valid_coverage||0.95)
-    });
-    const existing=await rest("soc_model_inputs?model_run_id=eq."+encodeURIComponent(model.id)+
-      "&variable_name=eq.clay_content_percent&select=id&limit=5");
-    const payload={
-      model_run_id:model.id,
-      variable_name:"clay_content_percent",
-      period_start:null,
-      period_end:null,
-      value_numeric:result.clayContentPercent,
-      unit:"%",
-      source_name:"ISRIC SoilGrids 2.0 WCS",
-      source_uri:result.sourceUrl,
-      source_version:result.sourceVersion,
-      data_sha256:result.dataSha256,
-      quality_status:result.status==="PROVISIONAL"?"AVAILABLE":"FLAGGED",
-      metadata:{
-        result_status:result.status,
-        depth_cm:"0-30",
-        depth_weighted_method:result.depthWeightedMethod,
-        conversion:result.conversion,
-        valid_coverage_fraction:result.validCoverageFraction,
-        field_area_m2:result.fieldAreaM2,
-        layers:result.layers,
-        limitations:result.limitations,
-        retrieved_at:result.retrievedAt
-      }
-    };
-    if(existing?.[0]){
-      await rest("soc_model_inputs?id=eq."+encodeURIComponent(existing[0].id),{
-        method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify(payload)
-      });
-    }else{
-      await rest("soc_model_inputs",{
-        method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([payload])
-      });
-    }
-    show(result.status==="PROVISIONAL"
-      ?"SoilGrids 0–30 cm clay estimate saved ("+result.clayContentPercent.toFixed(2)+
-        "%). This is a 250 m modelled soil prediction, not a laboratory result. The three depth layers and coverage are retained."
-      :"SoilGrids extraction completed below the required coverage. The clay input is flagged and cannot pass RothC readiness.");
-    updateReadiness();
-  }catch(error){
-    show(error.message||"SoilGrids WCS clay extraction failed.",true);
-  }finally{
-    button.disabled=false;button.textContent="Refresh SoilGrids clay input";
-  }
-});
-
 function selectedRun(){return sdeRuns.find((run)=>run.id===$("sde-run-select").value)||null;}
 function updateReadiness(){
   const run=selectedRun();
-  const socReady=!!baseline&&baseline.result_status!=="BLOCKED_LOW_COVERAGE"&&Number(baseline.valid_coverage_fraction)>=Number(request.minimum_valid_coverage||0.95)&&!!model&&model.status==="COMPLETED";
+  const socReady=!!baseline&&baseline.result_status!=="BLOCKED_LOW_COVERAGE"&&Number(baseline.valid_coverage_fraction)>=Number(request.minimum_valid_coverage||0.95);
   const sdeReady=!!run&&String(run.status).toLowerCase()==="completed";
   const both=request?.audit_mode==="BOTH";
   const ready=socReady&&(!both||sdeReady);
@@ -370,7 +205,7 @@ function updateReadiness(){
 
 $("generate-report").addEventListener("click",async()=>{
   const run=selectedRun();
-  if(!baseline||!model||model.status!=="COMPLETED"){show("SOC baseline and completed model output are required.",true);return;}
+  if(!baseline){show("A valid SOC baseline is required before report generation.",true);return;}
   const button=$("generate-report");button.disabled=true;button.textContent="Generating report…";
   try{
     if(request.audit_mode==="BOTH"){
