@@ -51,3 +51,8 @@ test("rejects an unexpected collection", () => {
     assets: {}
   }), /Unexpected OpenLandMap collection/);
 });
+
+test("rejects null and zero raster scales rather than decoding them as zero", () => {
+  assert.throws(() => decodeScaledSocDensity(200, { scale: null }), /scale is missing/);
+  assert.throws(() => decodeScaledSocDensity(200, { scale: 0 }), /scale is missing/);
+});
