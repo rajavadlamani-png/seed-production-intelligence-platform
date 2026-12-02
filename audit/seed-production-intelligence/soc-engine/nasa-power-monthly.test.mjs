@@ -23,7 +23,7 @@ test("representative point is derived from registered polygon geometry",()=>{
   const point=representativeFieldPoint(square);
   assert.ok(point.longitude>78&&point.longitude<78.01);
   assert.ok(point.latitude>17&&point.latitude<17.01);
-  assert.equal(point.method,"AREA_WEIGHTED_POLYGON_CENTROID");
+  assert.equal(point.method,"PLANAR_LON_LAT_AREA_WEIGHTED_CENTROID");
   assert.match(point.spatialWarning,/not a field-polygon spatial average/);
 });
 
