@@ -69,6 +69,13 @@ async function extractOpenLandMapSocFromAssets(input, fromUrl) {
     const height = image.getHeight();
     const epsg = image.getGeoKeys()?.GeographicTypeGeoKey;
     if (epsg !== 4326) throw new Error('COG GeoTIFF internal CRS is not EPSG:4326.');
+    const nativeResolution = image.getResolution();
+    if (!Array.isArray(nativeResolution) || nativeResolution.length < 2 ||
+        nativeResolution[0] <= 0 || nativeResolution[1] >= 0 ||
+        Math.abs(nativeResolution[0] - 0.00025) > 1e-8 ||
+        Math.abs(Math.abs(nativeResolution[1]) - 0.00025) > 1e-8) {
+      throw new Error('Only north-up 0.00025-degree OpenLandMap 30 m source grids are supported.');
+    }
     const windowInfo = rasterWindowForBounds(bounds, imageBounds, width, height);
     if (!windowInfo) continue;
     const [left, top, right, bottom] = windowInfo.window;
@@ -112,6 +119,10 @@ async function extractOpenLandMapSocFromAssets(input, fromUrl) {
     pixelCount += assetPixels;
   }
 
+  const areaToleranceM2 = Math.max(0.05, fieldAreaM2 * 0.001);
+  if (validAreaM2 > fieldAreaM2 + areaToleranceM2) {
+    throw new Error('Valid pixel overlap exceeds field area; duplicate or overlapping COG tiles may have been supplied.');
+  }
   const coverageFraction = Math.min(1, validAreaM2 / fieldAreaM2);
   const sufficient = validAreaM2 > 0 && coverageFraction >= input.minimumCoverageFraction;
   const meanDensity = sufficient ? weightedDensity / validAreaM2 : null;
