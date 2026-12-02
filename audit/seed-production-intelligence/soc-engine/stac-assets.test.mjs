@@ -56,3 +56,7 @@ test("rejects null and zero raster scales rather than decoding them as zero", ()
   assert.throws(() => decodeScaledSocDensity(200, { scale: null }), /scale is missing/);
   assert.throws(() => decodeScaledSocDensity(200, { scale: 0 }), /scale is missing/);
 });
+
+test("refuses to decode when STAC NoData metadata is absent", () => {
+  assert.throws(() => decodeScaledSocDensity(200, { scale: 0.1, offset: 0 }), /NoData metadata is missing/);
+});
