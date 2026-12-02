@@ -570,7 +570,14 @@ async function restoreSession() {
     const saved = JSON.parse(sessionStorage.getItem("sda_session") || "null");
     if (!saved?.access_token || !saved?.refresh_token) return;
     state.accessToken = saved.access_token; state.refreshToken = saved.refresh_token;
-    const user = await getCurrentUser();
+    let user;
+    try {
+      user = await getCurrentUser();
+    } catch (validationError) {
+      // An expired access token may still have a valid refresh token.
+      await refreshSession();
+      user = await getCurrentUser();
+    }
     setSignedIn(user);
   } catch {
     sessionStorage.removeItem("sda_session");
