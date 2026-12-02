@@ -180,7 +180,7 @@
   };
 
   window.combinedAuditPdfGenerate = async ({request,field,boundary,baseline,model,sdeRun,sdeObservations}) => {
-    if (!sdeRun || sdeRun.status !== "completed") throw new Error("A completed Single Drainage audit run is required for a combined report.");
+    if (!sdeRun || String(sdeRun.status).toLowerCase() !== "completed") throw new Error("A completed Single Drainage audit run is required for a combined report.");
     const soc = socSections({request,field,boundary,baseline,model});
     const generatedAt = new Date().toISOString();
     const reportRef = "SH-COMBINED-" + generatedAt.slice(0,10).replaceAll("-","") + "-" + String(request.id).slice(0,8).toUpperCase();
