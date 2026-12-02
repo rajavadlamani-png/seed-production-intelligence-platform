@@ -118,8 +118,10 @@ export async function fetchNasaPowerMonthlyClimate({geometry,year,fetchImpl=fetc
   const missing=[];
   for(let month=1;month<=12;month++){
     const key=String(year)+String(month).padStart(2,"0");
-    const rain=Number(parameters.PRECTOTCORR[key]);
-    const temp=Number(parameters.T2M[key]);
+    const rawRain=parameters.PRECTOTCORR[key];
+    const rawTemp=parameters.T2M[key];
+    const rain=rawRain===null||rawRain===undefined||rawRain===""?NaN:Number(rawRain);
+    const temp=rawTemp===null||rawTemp===undefined||rawTemp===""?NaN:Number(rawTemp);
     const start=year+"-"+String(month).padStart(2,"0")+"-01";
     const end=monthEnd(year,month);
     const rainAvailable=Number.isFinite(rain)&&!FILL_VALUES.has(rain);
