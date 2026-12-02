@@ -108,19 +108,7 @@ revoke insert, update, delete, truncate, references, trigger
 grant select on public.soc_assessments, public.soc_baselines, public.soc_baseline_layers, public.soc_model_versions to authenticated;
 grant all on public.soc_assessments, public.soc_baselines, public.soc_baseline_layers, public.soc_model_versions to service_role;
 
-create policy soc_assessments_admin_all on public.soc_assessments
-  for all to authenticated
-  using (audit_private.is_authorized_admin())
-  with check (audit_private.is_authorized_admin());
-create policy soc_baselines_admin_all on public.soc_baselines
-  for all to authenticated
-  using (audit_private.is_authorized_admin())
-  with check (audit_private.is_authorized_admin());
-create policy soc_baseline_layers_admin_all on public.soc_baseline_layers
-  for all to authenticated
-  using (audit_private.is_authorized_admin())
-  with check (audit_private.is_authorized_admin());
-create policy soc_model_versions_admin_all on public.soc_model_versions
-  for all to authenticated
-  using (audit_private.is_authorized_admin())
-  with check (audit_private.is_authorized_admin());
+-- No authenticated-user policies are defined in this foundation migration.
+-- RLS therefore denies authenticated access by default. Trusted server-side
+-- ingestion uses service_role, which bypasses RLS. A user-facing SOC API must
+-- add reviewed, environment-specific authorization policies in a later phase.
