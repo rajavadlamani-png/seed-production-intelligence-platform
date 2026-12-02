@@ -2,10 +2,10 @@
 
 ## Isolation and release boundary
 
-This is a separate scientific capability alongside Single Drainage Audit (SDE). It reuses only the existing field registry and the selected version of the field boundary. It does not alter SDE calculations, run records, extraction functions, evidence tables, storage policies, PDF generation, or the current audit UI.
+This is a separate scientific capability alongside Single Drainage Audit (SDE). It shares field and boundary identifiers at the service-contract level, but does not require the SDE schema to be installed in every environment. It does not alter SDE calculations, run records, extraction functions, evidence tables, storage policies, PDF generation, or the current audit UI.
 
 Phase 1 creates four additive `soc_*` tables only:
-- `soc_assessments`: annual assessment linked to `audit_fields.id` and a specific `audit_boundaries.id`.
+- `soc_assessments`: annual assessment with opaque UUID references to a field and a specific boundary version. The service layer must validate those identifiers against the configured field registry when available.
 - `soc_baselines`: versioned baseline source snapshot, source provenance, source resolution, uncertainty and status.
 - `soc_baseline_layers`: depth-resolved 0–30 cm soil properties with explicit unit and uncertainty metadata.
 - `soc_model_versions`: model implementation/version/configuration registry.
@@ -25,11 +25,11 @@ All new tables have RLS enabled. Authenticated reads and writes are restricted b
 
 ## Release checks required before merge/deployment
 
-1. Migration applies cleanly to a disposable/test database containing the current audit schema.
+1. Migration applies cleanly to the repository's disposable local-stack database and to a separate SDE-enabled test database.
 2. Confirm all four new tables have RLS enabled and expected grants/policies.
 3. Confirm the migration creates no ALTER/DROP/CREATE OR REPLACE operations against any non-`soc_*` object.
 4. Run existing frontend syntax, SDE smoke, migration smoke and Pages build/deploy checks unchanged.
-5. Compare the live SDE tables, policies and key functions before/after migration; they must be unchanged.
+5. Compare the live SDE tables, policies and key functions before/after any eventual production migration; they must be unchanged.
 
 ## Rollback
 
