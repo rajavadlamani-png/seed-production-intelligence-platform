@@ -13,7 +13,7 @@ const CLAY_COVERAGES=[
   {id:"clay_5-15cm_mean",depthCm:10},
   {id:"clay_15-30cm_mean",depthCm:15}
 ];
-const MAX_RASTER_PIXELS=5_000_000;
+const MAX_RASTER_PIXELS=1_000_000;
 proj4.defs(OUTPUT_CRS,"+proj=moll +lon_0=0 +datum=WGS84 +units=m +no_defs");
 
 function geometryCoordinates(geometry){
@@ -93,8 +93,8 @@ async function aggregateCoverage(image,field){
   }
   return {
     meanClayPercent:validArea>0?weighted/validArea:null,
-    validCoverageFraction:validArea/intersectedArea,
-    rasterCoverageFraction:intersectedArea/multiPolygonArea(field),
+    validCoverageFraction:validArea/multiPolygonArea(field),
+    rasterCoverageFraction:Math.min(1,intersectedArea/multiPolygonArea(field)),
     validAreaM2:validArea,
     intersectedAreaM2:intersectedArea,
     validPixelCount:pixelCount,
@@ -137,7 +137,7 @@ export async function fetchSoilGridsClay0To30({geometry,minimumCoverage=0.95,fet
     const dataSha256=await sha256Hex(bytes);
     layers.push({...coverage,url,dataSha256,...aggregate});
   }
-  const coverageFractions=layers.map((layer)=>Math.min(layer.validCoverageFraction,layer.rasterCoverageFraction));
+  const coverageFractions=layers.map((layer)=>layer.validCoverageFraction);
   const minimumObservedCoverage=Math.min(...coverageFractions);
   const blocked=minimumObservedCoverage<minimumCoverage;
   const weightedClay=blocked?null:layers.reduce((sum,layer)=>sum+layer.meanClayPercent*layer.depthCm,0)/30;
