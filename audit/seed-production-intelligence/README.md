@@ -46,7 +46,7 @@ Production deployment is intentionally not performed from this branch.
 
 - SOC SQL migration is committed as a draft only; it has not been applied to Supabase.
 - OpenLandMap baseline browser execution remains unverified against live STAC/COG CORS and HTTP range support.
-- Copernicus Edge Function deployment, secret verification, live API tests, yearly orchestration, persistence and report-centre integration remain to be implemented and live-tested.
+- Copernicus Edge Function deployment, secret verification, live API tests, yearly orchestration, persistence and report-centre browser testing remain pending.
 - SOC-specific tests are authored but have not been executed.
 - No RothC execution, calibrated SOC-change output, sequestration, CO2e or carbon-credit eligibility is produced.
 - End-to-end live integration test against the SOC tables and report centre remains pending.
