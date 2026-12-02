@@ -46,6 +46,7 @@ const mockImage = {
   getWidth: () => 2,
   getHeight: () => 2,
   getGeoKeys: () => ({ GeographicTypeGeoKey: 4326 }),
+  getResolution: () => [0.0005, -0.0005],
   readRasters: async ({window}) => {
     const [left,top,right,bottom] = window;
     const src = [100,200,300,400];
@@ -56,6 +57,10 @@ const mockImage = {
 };
 const mockFromUrl = async () => ({ getImage: async () => mockImage });
 (async () => {
+  // The synthetic 2×2 test raster uses a 0.0005° grid, so exercise the
+  // extraction core with a test-only 30 m-equivalent reader override.
+  const originalResolution = mockImage.getResolution;
+  mockImage.getResolution = () => [0.00025, -0.00025];
   const result = await extractOpenLandMapSocFromAssets({
     geometry: square,
     minimumCoverageFraction: 0.95,
@@ -66,6 +71,7 @@ const mockFromUrl = async () => ({ getImage: async () => mockImage });
   assert.ok(Math.abs(result.meanSocDensityKgM3 - 25) < 1e-8);
   assert.ok(Math.abs(result.baselineStockTCPerHa - 75) < 1e-8);
   assert.equal(result.uncertainty.status, 'NOT_AVAILABLE_AT_30M');
+  mockImage.getResolution = originalResolution;
   const invalid = { ...asset, href: 'https://example.com/bad.tif' };
   await assert.rejects(() => extractOpenLandMapSocFromAssets({
     geometry:square, minimumCoverageFraction:0.9, assets:[invalid]
