@@ -53,12 +53,13 @@ test("NASA fill values remain missing and do not become fabricated zeros",async(
   const response=makeResponse();
   const original=JSON.parse(await response.text());
   original.properties.parameter.PRECTOTCORR["202501"]=-999;
+  original.properties.parameter.T2M["202501"]=null;
   const result=await fetchNasaPowerMonthlyClimate({
     geometry:square,year:2025,
     fetchImpl:async()=>({ok:true,text:async()=>JSON.stringify(original)})
   });
   assert.equal(result.records.length,24);
-  assert.equal(result.records.filter((row)=>row.quality_status==="MISSING").length,1);
+  assert.equal(result.records.filter((row)=>row.quality_status==="MISSING").length,2);
   assert.equal(result.records.find((row)=>row.variable_name==="rainfall_mm"&&row.period_start==="2025-01-01").value_numeric,null);
   assert.deepEqual(result.missingMonths,["2025-01-01"]);
   assert.equal(result.complete,false);
