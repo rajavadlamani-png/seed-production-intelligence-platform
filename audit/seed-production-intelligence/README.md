@@ -1,49 +1,49 @@
-# ANVORA Audit Workbench — shared entry point
+# ANVORA Audit Workbench
 
-Entry URL:
-`https://rajavadlamani-png.github.io/seed-production-intelligence-platform/audit/seed-production-intelligence/`
+## Development branch
 
-## Scope implemented in this phase
+`soc-audit-workbench-dev`
 
-- Desktop-only audit selection screen.
-- User can select Single Drainage, SOC, or Both.
-- When Both is selected, the user can choose a combined-report preference or separate reports.
-- Single Drainage selection opens the existing workbench at `/audit/`.
-- Selecting Both clearly warns that only the existing Single Drainage module can currently be opened.
-- SOC-only selection is marked as not yet available.
-- No existing file directly under `/audit/` has been modified.
+Production deployment is intentionally not performed from this branch.
 
-## Shared workflow target
+## Entry point
 
-The intended common workflow is:
+`/audit/seed-production-intelligence/`
 
-1. Administrator sign-in.
-2. Create or select audit/project reference.
-3. Upload the original KML, preserve the source, calculate SHA-256 and preview/validate geometry.
+## Implemented in this development phase
 
-The existing Single Drainage Workbench already implements its current authentication, project registration, KML intake and SDE PDF report workflow. This phase links to that existing workbench; it does not duplicate or change its implementation.
+- Audit selection: Single Drainage, SOC, or Both.
+- Combined or separate report preference when Both is selected.
+- Shared administrator sign-in using the existing authorised Single Drainage account/session.
+- Existing project selection and optional project registration.
+- KML-only field intake: no manual field attributes, Excel/CSV, photos, GPS visits or mobile data capture.
+- Original KML preservation in the existing private evidence bucket.
+- Browser-side SHA-256, Polygon/MultiPolygon parsing and geometry preview.
+- Automatic field reference from the KML hash when a matching boundary does not already exist.
+- SOC request record creation through the new SOC-specific table contract.
+- Existing Single Drainage Workbench remains the destination for the SDE extraction and its existing PDF report.
 
-## Not yet implemented
+## SOC analytical design carried into this branch
 
-The following are intentionally not represented as operational:
+- Annual assessment, 0–30 cm.
+- OpenLandMap-soildb SOC density baseline.
+- 30 m mean SOC-density asset, area-weighted by KML/pixel intersection.
+- Minimum 95% valid-data coverage; lower coverage blocks the baseline result.
+- Provider p16/p84 uncertainty assets are 120 m and must remain separately labelled; do not invent 30 m uncertainty.
+- RothC is a candidate model for annual modelled change, subject to input-source and local validation gates.
+- KML is the only user-provided field input. Climate, soil, vegetation and other model inputs must be system-sourced and provenance-recorded.
 
-- SOC audit processing or SOC results.
-- SOC-specific backend tables/storage and audit-run lifecycle.
+## Not yet implemented or activated
+
+- SOC SQL migration has been committed as a draft only; it has not been applied to Supabase.
+- OpenLandMap COG download/window read and polygon-intersection processing.
+- System-side monthly RothC inputs and model execution.
 - SOC PDF report generation.
-- A combined PDF containing both SDE and SOC findings.
-- Two independent reports generated from a single dual-audit run.
-- A unified sign-in/project/KML intake session shared technically between the two modules.
+- Combined PDF composition and separate SOC/SDE report orchestration.
+- End-to-end live integration test against the SOC tables.
 
-The report preference is currently a UI selection only; it is not persisted or passed into the existing SDE workbench. The current SDE report generator continues to produce the existing Single Drainage report only.
-
-## Dependencies before enabling SOC and dual-audit reporting
-
-1. Approve the SOC methodology and define its analytical inputs, baseline, assumptions, uncertainty and validation rules.
-2. Define the SOC data model and backend isolation/access policy. The KML remains the only user-uploaded field input; other datasets must be system-side sources.
-3. Connect SOC audit runs to the common field/project identity and preserve the original KML provenance.
-4. Define the SOC report content and then extend report orchestration to support separate or combined outputs without changing the evidentiary meaning of either audit.
-5. Test authentication, KML reuse, access controls, run isolation, report reproducibility and failure handling.
+The frontend handles a missing SOC table by preserving the KML first and clearly reporting that SOC request registration is pending. It does not claim that an SOC analysis or report has been generated.
 
 ## Preservation boundary
 
-All new files for this phase are contained in `/audit/seed-production-intelligence/`. The existing Single Drainage Workbench files directly under `/audit/` remain unchanged.
+All new development files are under `/audit/seed-production-intelligence/`. Existing files directly under `/audit/` are not modified.
