@@ -158,8 +158,17 @@
   async function download(definition, filename) {
     if (!window.pdfMake) throw new Error("PDF report library did not load.");
     await new Promise((resolve,reject)=>{
-      try { window.pdfMake.createPdf(definition).download(filename,()=>resolve()); }
-      catch (error) { reject(error); }
+      try {
+        window.pdfMake.createPdf(definition).getBlob((blob)=>{
+          if(!blob){reject(new Error("PDF renderer returned an empty file."));return;}
+          const url=URL.createObjectURL(blob);
+          const anchor=document.createElement("a");
+          anchor.href=url;anchor.download=filename;
+          document.body.append(anchor);anchor.click();anchor.remove();
+          window.setTimeout(()=>URL.revokeObjectURL(url),30000);
+          resolve();
+        });
+      } catch (error) { reject(error); }
     });
   }
 
