@@ -17,6 +17,9 @@ function socValidateLayer(layer, index) {
   }
   if (layer.socConcentrationGKg < 0) throw new Error(label + ': SOC concentration cannot be negative');
   if (layer.bulkDensityGCm3 <= 0) throw new Error(label + ': bulk density must be greater than zero');
+  if (layer.socConcentrationBasis !== 'FINE_EARTH' || layer.bulkDensityBasis !== 'FINE_EARTH') {
+    throw new Error(label + ': SOC concentration and bulk density must both use the documented FINE_EARTH basis');
+  }
   if (layer.coarseFragmentVolumeFraction !== undefined &&
       (!Number.isFinite(layer.coarseFragmentVolumeFraction) ||
        layer.coarseFragmentVolumeFraction < 0 || layer.coarseFragmentVolumeFraction > 1)) {
