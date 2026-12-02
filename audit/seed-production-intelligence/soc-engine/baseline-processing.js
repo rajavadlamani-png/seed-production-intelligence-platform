@@ -149,7 +149,7 @@ export async function processOpenLandMapSocBaseline({
   const fieldAreaM2 = multiPolygonArea(sourcePolygon);
   if (!Number.isFinite(fieldAreaM2) || fieldAreaM2 <= 0) throw new Error("The equal-area field geometry has no positive area.");
 
-  const tiff = await fromUrl(asset.href, { fetch: fetchImpl || fetch });
+  const tiff = await fromUrl(asset.href);
   const image = await tiff.getImage();
   if (image.getSamplesPerPixel() !== 1) throw new Error("The SOC mean COG must contain exactly one raster band.");
   const rasterCrs = identifyRasterCrs(image.getGeoKeys());
