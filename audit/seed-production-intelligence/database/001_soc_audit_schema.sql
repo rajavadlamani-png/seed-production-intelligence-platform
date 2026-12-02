@@ -177,3 +177,55 @@ comment on table public.soc_model_runs is
   'Annual SOC model runs, initially planned around RothC. Outputs remain validation-only until inputs and model are locally validated.';
 comment on table public.soc_model_inputs is
   'System-sourced monthly climate, soil, cover and management-proxy inputs with explicit source and quality provenance.';
+
+
+-- System-sourced CLMS NDVI observations for the KML-boundary vegetation trend.
+-- This table stores vegetation evidence only; it is not an SOC stock-change result.
+create table if not exists public.soc_vegetation_observations (
+  id uuid primary key default gen_random_uuid(),
+  request_id uuid not null references public.soc_audit_requests(id) on delete restrict,
+  source_name text not null default 'Copernicus Land Monitoring Service',
+  collection_id text not null,
+  product_version text not null default 'V3',
+  nominal_resolution_m integer not null default 300 check (nominal_resolution_m = 300),
+  interval_start timestamptz not null,
+  interval_end timestamptz not null,
+  ndvi_mean numeric,
+  ndvi_median numeric,
+  ndvi_p10 numeric,
+  ndvi_p90 numeric,
+  ndvi_standard_deviation numeric,
+  valid_pixel_count integer not null default 0 check (valid_pixel_count >= 0),
+  no_data_count integer check (no_data_count is null or no_data_count >= 0),
+  spatial_support_status text not null default 'UNASSESSED'
+    check (spatial_support_status in ('NO_VALID_PIXELS', 'LOW_PIXEL_SUPPORT', 'PIXEL_SUPPORT_RECORDED')),
+  geometry_sha256 text not null check (geometry_sha256 ~ '^[0-9a-f]{64}$'),
+  response_sha256 text not null check (response_sha256 ~ '^[0-9a-f]{64}$'),
+  processing_version text not null,
+  provider_statistics jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  constraint soc_vegetation_observations_interval_valid check (interval_end > interval_start),
+  constraint soc_vegetation_observations_unique_interval
+    unique (request_id, collection_id, interval_start, interval_end, processing_version)
+);
+
+create index if not exists soc_vegetation_observations_request_interval_idx
+  on public.soc_vegetation_observations(request_id, interval_start);
+
+alter table public.soc_vegetation_observations enable row level security;
+
+drop policy if exists soc_vegetation_observations_admin_select on public.soc_vegetation_observations;
+create policy soc_vegetation_observations_admin_select
+  on public.soc_vegetation_observations for select to authenticated
+  using ((select audit_private.is_authorized_admin()));
+
+drop policy if exists soc_vegetation_observations_admin_insert on public.soc_vegetation_observations;
+create policy soc_vegetation_observations_admin_insert
+  on public.soc_vegetation_observations for insert to authenticated
+  with check ((select audit_private.is_authorized_admin()));
+
+grant select on public.soc_vegetation_observations to authenticated;
+grant insert on public.soc_vegetation_observations to authenticated;
+
+comment on table public.soc_vegetation_observations is
+  'Immutable-by-policy Copernicus CLMS NDVI V3 per-dekad field-polygon statistics. Vegetation evidence only; not SOC stock change.';
