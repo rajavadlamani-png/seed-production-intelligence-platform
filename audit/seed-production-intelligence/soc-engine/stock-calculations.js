@@ -44,6 +44,10 @@ export function calculateAreaWeightedBaseline(pixels, fieldAreaM2, options = {})
     validPixelCount += 1;
   }
 
+  const areaToleranceM2 = Math.max(0.01, totalArea * 1e-8);
+  if (validAreaM2 > totalArea + areaToleranceM2) {
+    throw new Error("Valid pixel intersection area exceeds the field area; overlapping or duplicated pixel coverage was detected.");
+  }
   const coverage = Math.min(1, validAreaM2 / totalArea);
   const result = {
     fieldAreaM2: totalArea,
