@@ -1,6 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2.95.0";
 import { fromUrl } from "npm:geotiff@2.1.3";
-import { extractOpenLandMapSocFromAssets } from "../../../soc/openlandmap-cog.js";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { extractOpenLandMapSocFromAssets } = require("../../../soc/openlandmap-cog.js");
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
