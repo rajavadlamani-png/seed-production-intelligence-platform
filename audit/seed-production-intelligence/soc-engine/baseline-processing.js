@@ -11,6 +11,7 @@ import { calculateAreaWeightedBaseline } from "./stock-calculations.js";
 const EQUAL_AREA_CRS = "EPSG:6933";
 const WGS84_CRS = "EPSG:4326";
 const MAX_WINDOW_PIXELS = 20_000_000;
+proj4.defs(EQUAL_AREA_CRS, "+proj=cea +lat_ts=30 +lon_0=0 +datum=WGS84 +units=m +no_defs +type=crs");
 
 function asMultiPolygon(geometry) {
   if (!geometry || !["Polygon", "MultiPolygon"].includes(geometry.type)) {
@@ -21,7 +22,7 @@ function asMultiPolygon(geometry) {
   return coordinates;
 }
 
-function projectGeometry(geometry, sourceCrs, targetCrs) {
+export function projectGeometry(geometry, sourceCrs, targetCrs) {
   const transform = proj4(sourceCrs, targetCrs);
   return asMultiPolygon(geometry).map((polygon) =>
     polygon.map((ring) => ring.map(([x, y]) => transform.forward([x, y])))
