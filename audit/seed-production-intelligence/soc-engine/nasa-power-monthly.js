@@ -75,7 +75,7 @@ export function representativeFieldPoint(geometry) {
       return a>b?current:best;
     },polygons[0]);
     const ring=largest[0];
-    point=ring.slice(0,-1).reduce((acc,p)=>[acc[0]+p[0]/(ring.length-1),acc[1]+p[1]/(ring.length-1)],[0,0]);
+    point=[ring[0][0],ring[0][1]];
   }
   if(!point||!point.every(Number.isFinite))throw new Error("Could not determine a representative field coordinate.");
   return {longitude:Number(point[0].toFixed(6)),latitude:Number(point[1].toFixed(6)),
