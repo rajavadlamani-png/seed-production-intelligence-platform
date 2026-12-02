@@ -292,6 +292,64 @@ $("fetch-climate-inputs").addEventListener("click",async()=>{
   }
 });
 
+$("fetch-soil-inputs").addEventListener("click",async()=>{
+  const button=$("fetch-soil-inputs");
+  if(!model?.id){show("First create a RothC readiness record using Assess RothC input readiness.",true);return;}
+  if(!boundary?.geometry_geojson){show("The registered KML boundary geometry is unavailable.",true);return;}
+  button.disabled=true;button.textContent="Fetching SoilGrids clay rasters…";
+  try{
+    const {fetchSoilGridsClay0To30}=await import("./soc-engine/soilgrids-wcs.js");
+    const result=await fetchSoilGridsClay0To30({
+      geometry:boundary.geometry_geojson,
+      minimumCoverage:Number(request.minimum_valid_coverage||0.95)
+    });
+    const existing=await rest("soc_model_inputs?model_run_id=eq."+encodeURIComponent(model.id)+
+      "&variable_name=eq.clay_content_percent&select=id&limit=5");
+    const payload={
+      model_run_id:model.id,
+      variable_name:"clay_content_percent",
+      period_start:null,
+      period_end:null,
+      value_numeric:result.clayContentPercent,
+      unit:"%",
+      source_name:"ISRIC SoilGrids 2.0 WCS",
+      source_uri:result.sourceUrl,
+      source_version:result.sourceVersion,
+      data_sha256:result.dataSha256,
+      quality_status:result.status==="PROVISIONAL"?"AVAILABLE":"FLAGGED",
+      metadata:{
+        result_status:result.status,
+        depth_cm:"0-30",
+        depth_weighted_method:result.depthWeightedMethod,
+        conversion:result.conversion,
+        valid_coverage_fraction:result.validCoverageFraction,
+        field_area_m2:result.fieldAreaM2,
+        layers:result.layers,
+        limitations:result.limitations,
+        retrieved_at:result.retrievedAt
+      }
+    };
+    if(existing?.[0]){
+      await rest("soc_model_inputs?id=eq."+encodeURIComponent(existing[0].id),{
+        method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify(payload)
+      });
+    }else{
+      await rest("soc_model_inputs",{
+        method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify([payload])
+      });
+    }
+    show(result.status==="PROVISIONAL"
+      ?"SoilGrids 0–30 cm clay estimate saved ("+result.clayContentPercent.toFixed(2)+
+        "%). This is a 250 m modelled soil prediction, not a laboratory result. The three depth layers and coverage are retained."
+      :"SoilGrids extraction completed below the required coverage. The clay input is flagged and cannot pass RothC readiness.");
+    updateReadiness();
+  }catch(error){
+    show(error.message||"SoilGrids WCS clay extraction failed.",true);
+  }finally{
+    button.disabled=false;button.textContent="Refresh SoilGrids clay input";
+  }
+});
+
 function selectedRun(){return sdeRuns.find((run)=>run.id===$("sde-run-select").value)||null;}
 function updateReadiness(){
   const run=selectedRun();
@@ -302,6 +360,7 @@ function updateReadiness(){
   $("generate-report").disabled=!ready;
   $("assess-model-inputs").disabled=!baseline||baseline.result_status==="BLOCKED_LOW_COVERAGE"||Number(baseline.valid_coverage_fraction)<Number(request.minimum_valid_coverage||0.95);
   $("fetch-climate-inputs").disabled=!model?.id;
+  $("fetch-soil-inputs").disabled=!model?.id;
   let text="SOC baseline: "+(baseline?"available":"pending")+". SOC model: "+(model?.status||"pending")+".";
   if(both)text+=" Single Drainage run: "+(run?run.status:"not selected")+".";
   if(ready)text+=" Required evidence is available for the selected report preference.";
