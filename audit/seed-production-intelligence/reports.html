@@ -44,11 +44,13 @@
       <div class="notice" id="report-readiness">A valid SOC baseline is required. Indicative change evidence will be added from system-sourced satellite history.</div>
       <div class="actions">
         <button class="button secondary" id="run-baseline" type="button" disabled>Run OpenLandMap baseline</button>
+        <button class="button secondary" id="run-ndvi" type="button" disabled>Fetch Copernicus vegetation history</button>
         <button class="button primary" id="generate-report" type="button" disabled>Generate selected report</button>
         <a class="button secondary" href="./">Back to Audit Workbench</a>
       </div>
       <p class="message" id="report-message" role="status"></p>
-      <p class="footnote">The existing Single Drainage report remains unchanged. A combined report retains separate sections, findings, datasets and limitations for each audit. The indicative change assessment will use system-sourced satellite vegetation history. Vegetation trends are contextual evidence and are not converted directly into SOC stock change.</p>
+      <p class="muted small" id="ndvi-progress" role="status">Copernicus vegetation history is not yet connected.</p>
+      <p class="footnote">The existing Single Drainage report remains unchanged. A combined report retains separate sections, findings, datasets and limitations for each audit. The indicative change assessment uses system-sourced Copernicus NDVI V3 history. It is a vegetation indicator only and is not converted directly into SOC stock change.</p>
     </section>
   </main>
   <footer>SAGE HARVEST · ANVORA · SOC baseline and satellite vegetation trends are indicative evidence, not laboratory measurements or verified carbon removals.</footer>
