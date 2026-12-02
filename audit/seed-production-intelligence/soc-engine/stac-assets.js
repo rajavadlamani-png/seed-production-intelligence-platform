@@ -34,8 +34,11 @@ function resolveAsset(assets, logicalName) {
 export function resolveOpenLandMapSocAssets(item) {
   if (!item || typeof item !== "object") throw new Error("A STAC Item object is required.");
   const collection = item.collection || item.properties?.collection;
-  if (collection && collection !== OPENLANDMAP_SOC_COLLECTION) {
-    throw new Error("Unexpected OpenLandMap collection: " + collection);
+  if (collection !== OPENLANDMAP_SOC_COLLECTION) {
+    throw new Error("STAC item collection is missing or does not match the required OpenLandMap collection.");
+  }
+  if (typeof item.id !== "string" || !item.id.trim()) {
+    throw new Error("The OpenLandMap STAC item has no valid item ID.");
   }
   const assets = item.assets || {};
   const resolved = {
