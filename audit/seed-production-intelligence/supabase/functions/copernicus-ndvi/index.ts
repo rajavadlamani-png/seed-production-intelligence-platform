@@ -223,7 +223,9 @@ Deno.serve(async (request: Request) => {
     global: { headers: { Authorization: authorization } },
     auth: { persistSession: false, autoRefreshToken: false }
   });
-  const { data: userData, error: authError } = await authClient.auth.getUser();
+  const accessToken = authorization.slice("Bearer ".length).trim();
+  if (!accessToken) return json({ error: "Sign in required." }, 401);
+  const { data: userData, error: authError } = await authClient.auth.getUser(accessToken);
   if (authError || !userData.user) return json({ error: "Session invalid or expired." }, 401);
   if (userData.user.id !== AUTHORIZED_USER_ID) return json({ error: "Not authorised for this audit workspace." }, 403);
 
