@@ -509,6 +509,13 @@ function showCompletion(record, socRequest, socError) {
       : "SOC request recorded. The existing Single Drainage PDF remains available; combined/separate report generation will be enabled after SOC results are available.";
     actions.append(note);
   }
+  if (socRequest?.id) {
+    const reportLink = document.createElement("a");
+    reportLink.className = "button secondary";
+    reportLink.href = "reports.html?request_id=" + encodeURIComponent(socRequest.id);
+    reportLink.textContent = "Open SOC / combined report centre";
+    actions.append(reportLink);
+  }
 }
 
 $("upload-form").addEventListener("submit", async (event) => {
