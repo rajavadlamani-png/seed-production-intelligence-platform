@@ -8,7 +8,8 @@
       headerRows: 1, widths: headers.map(() => "*"),
       body: [
         headers.map((value) => ({text:String(value),bold:true,color:"#FFFFFF",fillColor:GREEN,fontSize,margin:[4,4,4,4]})),
-        ...(rows?.length ? rows : [["No records available."]]).map((row) => row.map((value) => ({text:String(value ?? "—"),fontSize:fontSize-0.2,color:INK,margin:[4,3,4,3],noWrap:false}))),
+        ...(rows?.length ? rows : [[ "No records available.", ...Array(Math.max(0, headers.length - 1)).fill("") ]])
+          .map((row) => headers.map((_, index) => ({text:String(row[index] ?? "—"),fontSize:fontSize-0.2,color:INK,margin:[4,3,4,3],noWrap:false}))),
       ],
     },
     layout: {hLineColor:()=>"#CBD5CE",vLineColor:()=>"#D7DFD9",paddingLeft:()=>4,paddingRight:()=>4,paddingTop:()=>3,paddingBottom:()=>3},
@@ -218,6 +219,7 @@
           fmt(o.indices?.ndvi?.mean,3),fmt(o.indices?.ndmi?.mean,3),
           (Array.isArray(o.quality_flags)?o.quality_flags:[]).join(", ") || "—"
         ]),5.8),
+      ...(sdeObservations?.length > 100 ? [{text:"Showing the first 100 of "+sdeObservations.length+" saved SDE observations in this combined report. The full observation register remains available in the audit workbench.",fontSize:7,color:MUTED,italics:true,margin:[0,0,0,8]}] : []),
       {text:"3. Soil Organic Carbon Audit evidence",style:"section"},
       ...soc.content,
       {text:"4. Combined-report interpretation boundary",style:"section"},
