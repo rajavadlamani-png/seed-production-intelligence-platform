@@ -34,9 +34,10 @@ Production deployment is intentionally not performed from this branch.
 - OpenLandMap-soildb 30 m mean SOC-density baseline, area-weighted to the registered KML polygon, with a 95% valid-coverage gate and no-data safeguards.
 - Copernicus Global Land Service NDVI 300 m, 10-daily, version 3 is the selected satellite source for an indicative vegetation-greenness trend.
 - The annual NDVI trend calculator is implemented using quality-screened annual medians and a Theil-Sen slope. Synthetic tests are authored but have not been executed.
-- Copernicus NDVI V3 source contract is now documented in `soc-engine/copernicus-ndvi.js`: confirmed BYOC collection ID, band scale/offset and no-data values, QFLAG/NOBS quality screening, and a geometry-scoped Process API request builder. Source-specific tests are authored but not executed.
-- End-to-end retrieval is still pending: Sentinel Hub BYOC/Process access is authenticated, so a secure server-side token broker/proxy is required. No client secret is stored in the browser or repository, and no proxy has been deployed.
-- Field/pixel spatial aggregation, provenance persistence and browser integration remain pending. Reports state this clearly and do not report an SOC-change number until this pipeline is connected.
+- Copernicus NDVI V3 source contract is documented in `soc-engine/copernicus-ndvi.js`, using the confirmed BYOC collection ID, official DN scale/offset and official V3 NoData/dataMask rules. It builds a field-geometry Statistics API request at 10-day intervals.
+- An authenticated Supabase Edge Function source file is added at `supabase/functions/copernicus-ndvi/index.ts` under the SOC workbench directory. It validates the existing administrator JWT and keeps Copernicus OAuth credentials server-side. It is not deployed; no production configuration or secrets were changed.
+- The Statistics API provides pixel-sample statistics for the polygon, not exact area-weighted pixel-intersection statistics. Valid sample counts and low-sample flags are returned; no field-area coverage percentage is inferred from NoData counts.
+- The function limits each request to 366 days. Full history must be orchestrated in yearly chunks. Persistence and browser/report integration remain pending.
 - NDVI is contextual vegetation evidence only. It is not converted into SOC stock change, t C/ha, CO2e or carbon-credit quantities.
 - KML is the only user-provided field input. No crop-cover, residue, plant-carbon, FYM or open-pan evaporation questionnaire is part of the prototype.
 - NASA POWER and SoilGrids adapters remain optional supporting source components, not mandatory RothC readiness gates.
@@ -45,7 +46,7 @@ Production deployment is intentionally not performed from this branch.
 
 - SOC SQL migration is committed as a draft only; it has not been applied to Supabase.
 - OpenLandMap baseline browser execution remains unverified against live STAC/COG CORS and HTTP range support.
-- Copernicus NDVI authenticated retrieval, server-side token broker/proxy, field-area aggregation, persistence and report-centre integration remain to be implemented and live-tested.
+- Copernicus Edge Function deployment, secret verification, live API tests, yearly orchestration, persistence and report-centre integration remain to be implemented and live-tested.
 - SOC-specific tests are authored but have not been executed.
 - No RothC execution, calibrated SOC-change output, sequestration, CO2e or carbon-credit eligibility is produced.
 - End-to-end live integration test against the SOC tables and report centre remains pending.
