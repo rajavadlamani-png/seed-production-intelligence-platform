@@ -43,3 +43,20 @@ test("projection preserves multipolygon components and ring holes", () => {
   assert.equal(projected[0].length, 2);
   assert.deepEqual(projected[0][1], geometry.coordinates[0][1]);
 });
+
+test("pixel entirely inside a field hole contributes no intersection area", () => {
+  const fieldWithHole = [[
+    [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]],
+    [[2, 2], [8, 2], [8, 8], [2, 8], [2, 2]]
+  ]];
+  const pixelInsideHole = [square(3, 3, 4, 4)];
+  const intersection = polygonClipping.intersection(fieldWithHole, pixelInsideHole);
+  assert.equal(intersection.length, 0);
+});
+
+test("multipolygon clipping keeps both separated field components", () => {
+  const field = [square(0, 0, 5, 5), square(10, 0, 15, 5)];
+  const pixel = [square(0, 0, 15, 5)];
+  const intersection = polygonClipping.intersection(field, pixel);
+  assert.equal(multiPolygonArea(intersection), 50);
+});
