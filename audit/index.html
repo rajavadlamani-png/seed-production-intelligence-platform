@@ -240,6 +240,17 @@
               <pre id="soc-s2-pilot-result" class="result-output" aria-live="polite">No Sentinel-2 request has been sent.</pre>
               <p class="muted small">Results are vegetation evidence only, not soil-carbon change. Pixel coverage is reported only when the provider supplies geometry pixel counts. This pilot does not modify the existing CLMS observations, SOC baseline, or SDE workflow.</p>
             </section>
+            <section class="panel">
+              <div class="panel-kicker">SOC WORKBENCH · BASELINE EXTRACTION PILOT</div>
+              <h3>Ballure · OpenLandMap SOC baseline · 0–30 cm</h3>
+              <div class="notice"><strong>Fixed one-off scope:</strong> uses the existing Ballure SOC request and its registered KML boundary. Reads the 2020–2021 OpenLandMap 30 m mean SOC-density raster and the 120 m P16/P84 surfaces where available. Applies the registered minimum 95% valid-area coverage rule. No field records, CLMS observations, Sentinel-2 observations or SDE records are modified.</div>
+              <p><strong>Request ID:</strong> fbf09d62-5863-48ed-b1fa-ba94047cfcb3<br><strong>Source:</strong> OpenLandMap-soildb · 0–30 cm · mean density at 30 m · uncertainty surfaces at 120 m<br><strong>Calculation:</strong> kg/m³ × 0.30 m × 10 = t C/ha</p>
+              <label class="check-row"><input id="soc-baseline-confirm" type="checkbox"> I confirm that I want to run this isolated OpenLandMap baseline extraction for the existing Ballure SOC request.</label>
+              <button id="soc-baseline-run" class="button primary" type="button" disabled>Run Ballure SOC baseline extraction</button>
+              <p id="soc-baseline-status" class="message" role="status">Waiting for confirmation.</p>
+              <pre id="soc-baseline-result" class="result-output" aria-live="polite">No baseline extraction has been requested.</pre>
+              <p class="muted small">A saved result will be marked PROVISIONAL only if coverage meets the registered threshold; otherwise it will be BLOCKED_LOW_COVERAGE and no whole-field total will be extrapolated. This is a model-derived baseline estimate, not a soil-laboratory result or evidence of SOC change. A failed raster or metadata check writes no result.</p>
+            </section>
           </section>
           <section class="workspace-view" data-page="how-to">
             <div class="page-intro"><div class="panel-kicker">GUIDANCE & SUPPORT</div><h2>How to Use This Platform</h2><p class="muted">The current operating sequence for the Single Drainage Audit workspace.</p></div>
