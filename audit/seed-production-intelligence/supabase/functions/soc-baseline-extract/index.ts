@@ -167,7 +167,7 @@ async function fetchStacJson(url: string, label: string) {
   const contentType = response.headers.get("content-type") ?? "";
   const body = await response.text();
   const trimmed = body.trimStart();
-  if (/text\\/html/i.test(contentType) || /^<!doctype\\s+html|^<html/i.test(trimmed)) {
+  if (/text\/html/i.test(contentType) || /^<!doctype\s+html|^<html/i.test(trimmed)) {
     throw new Error(label + " endpoint returned HTML instead of JSON: " + url);
   }
   try {
