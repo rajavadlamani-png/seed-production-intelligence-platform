@@ -94,21 +94,31 @@ for (const key of REQUIRED_ASSETS) {
   const assetUrl = new URL(asset.href, itemUrl);
   if (assetUrl.protocol !== "https:") throw new Error(`Asset URL is not HTTPS: ${key}`);
   const bands = asset["raster:bands"] ?? asset.bands;
-  console.log(`STAC asset metadata ${key}: ${JSON.stringify(asset)}`);
-  await verifyAsset(assetUrl.href, key);
+  await verifyAssetUrl(assetUrl.href, key);
   const tiff = await fromUrl(assetUrl.href);
   const image = await tiff.getImage();
   const geoKeys = image.getGeoKeys?.() ?? {};
   const epsg = Number(geoKeys.GeographicTypeGeoKey ?? geoKeys.ProjectedCSTypeGeoKey ?? 0);
   if (epsg !== 4326) throw new Error(`Asset is not explicitly EPSG:4326: ${key} (EPSG:${epsg})`);
   if (image.getSamplesPerPixel() !== 1) throw new Error(`Asset is not single-band: ${key}`);
+  const directory = image.getFileDirectory();
+  const xml = String(directory.GDAL_METADATA ?? "");
+  const readNumber = (name: string) => {
+    const match = new RegExp(`<Item\\b[^>]*name=["']${name}["'][^>]*>([^<]+)</Item>`, "i").exec(xml);
+    return match ? Number(match[1].trim()) : null;
+  };
+  const scale = Number.isFinite(Number(bands?.[0]?.scale)) ? Number(bands[0].scale) : readNumber("SCALE");
+  const offset = Number.isFinite(Number(bands?.[0]?.offset)) ? Number(bands[0].offset) : readNumber("OFFSET");
   const nodata = bands?.[0]?.nodata ?? image.getGDALNoData();
+  if (scale !== 0.1 || offset !== 0 || Number(nodata) !== 32767) {
+    throw new Error(`Unexpected calibration metadata for ${key}: scale=${scale}, offset=${offset}, nodata=${nodata}`);
+  }
   const origin = image.getOrigin();
   const resolution = image.getResolution();
   if (![...origin, ...resolution].every((value) => Number.isFinite(Number(value))) ||
       Number(resolution[0]) === 0 || Number(resolution[1]) === 0) {
     throw new Error(`Asset has incomplete GeoTIFF georeferencing: ${key}`);
   }
-  console.log(`GeoTIFF header ${key}: EPSG:${epsg}, nodata=${nodata}, origin=${origin.join(",")}, resolution=${resolution.join(",")}, fileDirectory=${JSON.stringify(image.getFileDirectory())}`);
+  console.log(`PASS GeoTIFF ${key}: EPSG:${epsg}, scale=${scale}, offset=${offset}, nodata=${nodata}, resolution=${resolution.join(",")}`);
 }
 console.log("PASS OpenLandMap STAC metadata and all required raster asset endpoints");
