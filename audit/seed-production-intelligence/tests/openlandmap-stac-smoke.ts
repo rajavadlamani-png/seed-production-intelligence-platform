@@ -79,8 +79,10 @@ if (collection?.id !== COLLECTION_ID || !Array.isArray(collection.links)) {
 }
 const itemUrl = findLinkedUrl(collection.links, "item", ITEM_ID, collectionUrl, "item");
 console.log(`PASS collection -> item: ${itemUrl}`);
+console.log("Collection calibration metadata:", JSON.stringify({ scale: collection.scale, offset: collection.offset, layer_unit: collection.layer_unit, properties: collection.properties }));
 
 const item = await fetchJson(itemUrl, "OpenLandMap item");
+console.log("Item properties:", JSON.stringify(item.properties));
 if (item?.id !== ITEM_ID || item?.collection !== COLLECTION_ID || !item?.assets) {
   throw new Error("OpenLandMap item ID, collection ID or assets do not match");
 }
