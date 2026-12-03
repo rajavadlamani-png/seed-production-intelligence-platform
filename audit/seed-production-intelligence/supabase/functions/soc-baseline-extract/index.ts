@@ -191,10 +191,14 @@ async function verifyAssetUrl(url: string, assetKey: string) {
   if (response.body) await response.body.cancel();
 }
 function linkedUrl(links: any[], rel: string, id: string, baseUrl: string, label: string) {
-  const match = (Array.isArray(links) ? links : []).find((link: any) =>
-    link?.rel === rel && typeof link.href === "string" &&
-    decodeURIComponent(new URL(link.href, baseUrl).pathname).includes(id)
-  );
+  const match = (Array.isArray(links) ? links : []).find((link: any) => {
+    if (link?.rel !== rel || typeof link.href !== "string") return false;
+    try {
+      return decodeURIComponent(new URL(link.href, baseUrl).pathname).includes(id);
+    } catch {
+      return false;
+    }
+  });
   if (!match) throw new Error("OpenLandMap STAC " + label + " link for " + id + " was not found in catalog metadata.");
   const resolved = new URL(match.href, baseUrl);
   if (resolved.protocol !== "https:") throw new Error("OpenLandMap STAC " + label + " link must use HTTPS.");
