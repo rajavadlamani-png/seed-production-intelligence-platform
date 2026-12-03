@@ -18,7 +18,8 @@ const ADMIN_UID = "3ea28d32-2c4c-4a95-8918-d80c71b0234a";
 const REQUEST_ID = "fbf09d62-5863-48ed-b1fa-ba94047cfcb3";
 const COLLECTION_ID = "oc_iso.10694.1995.mg.cm3";
 const ITEM_ID = "oc_iso.10694.1995.mg.cm3_20200101_20211231";
-const ITEM_URL = "https://s3.eu-central-1.wasabisys.com/stac/openlandmap/" + COLLECTION_ID + "/" + ITEM_ID + "/" + ITEM_ID + ".json";
+const CATALOG_URL = "https://s3.eu-central-1.wasabisys.com/stac/openlandmap/catalog.json";
+let resolvedItemUrl = "";
 const MEAN_KEY = "oc_iso.10694.1995.mg.cm3_m_30m_b0cm..30cm";
 const P16_KEY = "oc_iso.10694.1995.mg.cm3_p16_120m_b0cm..30cm";
 const P84_KEY = "oc_iso.10694.1995.mg.cm3_p84_120m_b0cm..30cm";
@@ -158,26 +159,70 @@ async function extractWeighted(asset: any, assetKey: string, geometry: any, bbox
     samples
   };
 }
-async function loadStacItem() {
-  const response = await fetch(ITEM_URL, { headers: { Accept: "application/geo+json, application/json" } });
+async function fetchStacJson(url: string, label: string) {
+  const response = await fetch(url, { headers: { Accept: "application/geo+json, application/json" } });
   if (!response.ok) {
-    throw new Error("OpenLandMap raw STAC item request failed (HTTP " + response.status + ").");
+    throw new Error(label + " request failed (HTTP " + response.status + "): " + url);
   }
   const contentType = response.headers.get("content-type") ?? "";
   const body = await response.text();
   const trimmed = body.trimStart();
-  if (/text\/html/i.test(contentType) || /^<!doctype\s+html|^<html/i.test(trimmed)) {
-    throw new Error("OpenLandMap STAC endpoint returned an HTML page instead of item JSON. The raw Wasabi STAC endpoint is required.");
+  if (/text\\/html/i.test(contentType) || /^<!doctype\\s+html|^<html/i.test(trimmed)) {
+    throw new Error(label + " endpoint returned HTML instead of JSON: " + url);
   }
-  let item: any;
   try {
-    item = JSON.parse(body);
+    return JSON.parse(body);
   } catch {
-    throw new Error("OpenLandMap raw STAC endpoint returned a non-JSON response; no raster extraction was attempted.");
+    throw new Error(label + " endpoint returned malformed or non-JSON content: " + url);
   }
-  if (item?.id !== ITEM_ID || item?.collection !== COLLECTION_ID || !item?.assets) {
+}
+function linkedUrl(links: any[], rel: string, id: string, baseUrl: string, label: string) {
+  const match = (Array.isArray(links) ? links : []).find((link: any) =>
+    link?.rel === rel && typeof link.href === "string" &&
+    decodeURIComponent(new URL(link.href, baseUrl).pathname).includes(id)
+  );
+  if (!match) throw new Error("OpenLandMap STAC " + label + " link for " + id + " was not found in catalog metadata.");
+  const resolved = new URL(match.href, baseUrl);
+  if (resolved.protocol !== "https:") throw new Error("OpenLandMap STAC " + label + " link must use HTTPS.");
+  return resolved.href;
+}
+async function loadStacItem() {
+  const catalog = await fetchStacJson(CATALOG_URL, "OpenLandMap STAC catalog");
+  if (catalog?.type !== "Catalog" || !Array.isArray(catalog.links)) {
+    throw new Error("OpenLandMap STAC root catalog has an unexpected structure.");
+  }
+  const collectionUrl = linkedUrl(catalog.links, "child", COLLECTION_ID, CATALOG_URL, "collection");
+  const collection = await fetchStacJson(collectionUrl, "OpenLandMap STAC collection");
+  if (collection?.id !== COLLECTION_ID || !Array.isArray(collection.links)) {
+    throw new Error("OpenLandMap STAC collection ID or link structure does not match the requested collection.");
+  }
+  const itemUrl = linkedUrl(collection.links, "item", ITEM_ID, collectionUrl, "item");
+  const item = await fetchStacJson(itemUrl, "OpenLandMap STAC item");
+  if (item?.id !== ITEM_ID || item?.collection !== COLLECTION_ID || !item?.assets || typeof item.assets !== "object") {
     throw new Error("OpenLandMap returned an unexpected STAC item or asset structure.");
   }
+
+  const requiredAssets = [
+    [MEAN_KEY, "30 m mean SOC"],
+    [P16_KEY, "P16 SOC uncertainty"],
+    [P84_KEY, "P84 SOC uncertainty"]
+  ] as const;
+  for (const [key, description] of requiredAssets) {
+    const asset = item.assets[key];
+    if (!asset || typeof asset.href !== "string" || !asset.href.trim()) {
+      throw new Error("OpenLandMap STAC item is missing the required " + description + " asset: " + key);
+    }
+    const assetUrl = new URL(asset.href, itemUrl);
+    if (assetUrl.protocol !== "https:") {
+      throw new Error("OpenLandMap STAC asset must use HTTPS: " + key);
+    }
+    asset.href = assetUrl.href;
+    const bands = asset["raster:bands"] ?? asset.bands;
+    if (bands !== undefined && (!Array.isArray(bands) || bands.length !== 1)) {
+      throw new Error("OpenLandMap STAC asset must describe exactly one raster band: " + key);
+    }
+  }
+  resolvedItemUrl = itemUrl;
   return item;
 }
 
@@ -315,7 +360,7 @@ Deno.serve(async (request: Request) => {
         "No bulk-density remeasurement, coarse-fragment adjustment or equivalent-soil-mass correction is performed here."
       ],
       source_metadata: {
-        stac_item_url: ITEM_URL, collection_id: COLLECTION_ID, item_id: ITEM_ID,
+        stac_item_url: resolvedItemUrl, collection_id: COLLECTION_ID, item_id: ITEM_ID,
         item_datetime: item.properties?.datetime ?? null,
         item_start_datetime: item.properties?.start_datetime ?? null,
         item_end_datetime: item.properties?.end_datetime ?? null,
