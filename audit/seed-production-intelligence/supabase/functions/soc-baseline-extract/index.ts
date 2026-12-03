@@ -78,13 +78,28 @@ function inspectGeometry(geometry: any) {
   }
   return { bbox, vertices: count };
 }
-function getBandMetadata(asset: any, image: any) {
+function getGdalMetadataNumber(image: any, name: string): number | null {
+  const xml = String(image.getFileDirectory?.()?.GDAL_METADATA ?? "");
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\function getBandMetadata(asset: any, image: any) {
   const band = asset?.["raster:bands"]?.[0] ?? asset?.bands?.[0] ?? {};
   const scale = finite(band.scale);
   const offset = finite(band.offset);
   const nodata = finite(band.nodata) ?? finite(image.getGDALNoData());
   if (scale === null || offset === null || nodata === null) {
     throw new Error("STAC raster metadata must explicitly provide scale, offset and NoData. No raster-value assumptions will be applied.");
+  }
+  return { scale, offset, nodata, unit: band.unit ?? band.units ?? null, dataType: band.data_type ?? null };
+}");
+  const match = new RegExp(`<Item\\b[^>]*name=["']${escapedName}["'][^>]*>([^<]+)</Item>`, "i").exec(xml);
+  return finite(match?.[1]?.trim());
+}
+function getBandMetadata(asset: any, image: any) {
+  const band = asset?.["raster:bands"]?.[0] ?? asset?.bands?.[0] ?? {};
+  const scale = finite(band.scale) ?? getGdalMetadataNumber(image, "SCALE");
+  const offset = finite(band.offset) ?? getGdalMetadataNumber(image, "OFFSET");
+  const nodata = finite(band.nodata) ?? finite(image.getGDALNoData());
+  if (scale === null || offset === null || nodata === null) {
+    throw new Error("STAC raster-band or embedded GeoTIFF GDAL metadata must provide scale, offset and NoData. No raster-value assumptions will be applied.");
   }
   return { scale, offset, nodata, unit: band.unit ?? band.units ?? null, dataType: band.data_type ?? null };
 }
