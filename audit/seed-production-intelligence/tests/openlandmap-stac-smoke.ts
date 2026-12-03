@@ -1,6 +1,6 @@
 const CATALOG_URL = "https://s3.eu-central-1.wasabisys.com/stac/openlandmap/catalog.json";
 const COLLECTION_ID = "oc_iso.10694.1995.mg.cm3";
-const ITEM_ID = "oc_iso.10694.1995.mg.cm3_20200101_20211231";
+const ITEM_ID = "oc_iso.10694.1995.mg.cm3_20200101_20221231";
 const REQUIRED_ASSETS = [
   "oc_iso.10694.1995.mg.cm3_m_30m_b0cm..30cm",
   "oc_iso.10694.1995.mg.cm3_p16_120m_b0cm..30cm",
@@ -72,7 +72,6 @@ const collectionUrl = findLinkedUrl(catalog.links, "child", COLLECTION_ID, CATAL
 console.log(`PASS catalog -> collection: ${collectionUrl}`);
 
 const collection = await fetchJson(collectionUrl, "OpenLandMap collection");
-console.log("Collection link relations:", JSON.stringify((collection.links ?? []).map((link: any) => ({ rel: link.rel, href: link.href }))));
 if (collection?.id !== COLLECTION_ID || !Array.isArray(collection.links)) {
   throw new Error("OpenLandMap collection ID or links do not match");
 }
