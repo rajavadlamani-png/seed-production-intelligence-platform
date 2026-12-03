@@ -1,4 +1,5 @@
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, AUTHORIZED_USER_ID, APP_VERSION } from "./config.js";
+import { initializeCopernicusControlledTest } from "./seed-production-intelligence/copernicus-controlled-test.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -7,6 +8,7 @@ const workspaceViewTitles = {
   projects: "Project Register",
   fields: "Field Register",
   satellite: "Satellite Evidence",
+  "soc-controlled-test": "SOC Controlled Test",
   "how-to": "How to Use This Platform",
   faqs: "Frequently Asked Questions",
   science: "Scientific References & Methodology",
@@ -1178,6 +1180,19 @@ async function restoreSession() {
     state.refreshToken = null;
   }
 }
+
+initializeCopernicusControlledTest({
+  getAccessToken: async () => {
+    try {
+      await getCurrentUser();
+    } catch (error) {
+      await refreshSession();
+      await getCurrentUser();
+    }
+    return state.accessToken;
+  },
+  refreshAccessToken: refreshSession,
+});
 
 restoreSession();
 
