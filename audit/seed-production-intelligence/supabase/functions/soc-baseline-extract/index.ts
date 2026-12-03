@@ -353,7 +353,7 @@ Deno.serve(async (request: Request) => {
       dataset_item_id: ITEM_ID,
       dataset_version: PROCESSING_VERSION,
       dataset_period_start: item.properties?.start_datetime?.slice(0, 10) ?? "2020-01-01",
-      dataset_period_end: item.properties?.end_datetime?.slice(0, 10) ?? "2021-12-31",
+      dataset_period_end: item.properties?.end_datetime?.slice(0, 10) ?? "2022-12-31",
       mean_asset_key: MEAN_KEY,
       uncertainty_p16_asset_key: p16Asset ? P16_KEY : null,
       uncertainty_p84_asset_key: p84Asset ? P84_KEY : null,
@@ -380,7 +380,7 @@ Deno.serve(async (request: Request) => {
       quality_flags: flags,
       limitations: [
         "OpenLandMap is a model-derived gridded estimate, not a field soil-laboratory result.",
-        "The source item represents 2020-2021 data; it is not a 2025 measurement.",
+        "The source item represents 2020-2022 data; it is not a 2025 measurement.",
         "The 30 m mean surface and 120 m P16/P84 surfaces have different spatial support.",
         "The result covers 0-30 cm only and depends on source model assumptions and raster validity.",
         "Satellite vegetation indices are not converted into SOC density or SOC stock change.",
