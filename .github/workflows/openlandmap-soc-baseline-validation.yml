@@ -40,4 +40,4 @@ jobs:
         run: deno check audit/seed-production-intelligence/supabase/functions/soc-baseline-extract/index.ts
 
       - name: Resolve live OpenLandMap STAC metadata and verify required raster endpoints
-        run: deno run --allow-net=s3.eu-central-1.wasabisys.com,s3.openlandmap.org audit/seed-production-intelligence/tests/openlandmap-stac-smoke.ts
+        run: deno run --allow-net=s3.eu-central-1.wasabisys.com,s3.openlandmap.org,s3.opengeohub.org audit/seed-production-intelligence/tests/openlandmap-stac-smoke.ts
