@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>ANVORA · Controlled Copernicus Test</title>
+  <style>
+    :root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#20372b;background:#f3f6f2}
+    body{max-width:760px;margin:48px auto;padding:0 20px}
+    main{background:#fff;border:1px solid #dce5dc;border-radius:14px;padding:28px;box-shadow:0 8px 28px #173d2c10}
+    h1{font-size:24px;margin:0 0 8px}p{line-height:1.55;color:#58675d}
+    .notice{padding:12px 14px;background:#f7f4e8;border-left:3px solid #b08b39;border-radius:6px}
+    button{border:0;border-radius:8px;background:#1c573b;color:white;font-weight:600;padding:12px 18px;cursor:pointer}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    label{display:flex;gap:10px;align-items:flex-start;margin:18px 0;color:#34463a}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f7f4;padding:14px;border-radius:8px;min-height:40px}
+    #status{font-weight:600;margin-top:18px}
+    a{color:#1c573b}
+  </style>
+</head>
+<body>
+<main>
+  <p><strong>ANVORA · ADMINISTRATOR TEST UTILITY</strong></p>
+  <h1>Controlled Copernicus NDVI test</h1>
+  <p>This temporary page uses the existing Single Drainage Audit browser session. It does not ask for or display your password, access token, refresh token, or secret API key.</p>
+  <p class="notice"><strong>Test scope:</strong> one registered SOC request, field 0040046121 (Samrudhi), and the calendar year 2025 only. This action retrieves Copernicus NDVI statistics and may write the returned observation intervals to the SOC observations table. It does not modify Single Drainage Audit records.</p>
+  <p><strong>Request ID:</strong> fbf09d62-5863-48ed-b1fa-ba94047cfcb3<br><strong>Period:</strong> 2025-01-01 to 2025-12-31</p>
+  <label><input id="confirm" type="checkbox"> I confirm that I want to run this one-year controlled test for the registered Samrudhi SOC request.</label>
+  <button id="run" type="button" disabled>Run 2025 Copernicus test</button>
+  <p id="status" role="status">Waiting for confirmation.</p>
+  <pre id="result" aria-live="polite">No request has been sent.</pre>
+  <p><a href="../">Return to the Single Drainage Audit Workbench</a></p>
+</main>
+<script type="module">
+const SUPABASE_URL = "https://sixohrerrhocotvlnzaq.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_NsvV1QlCiXCk6hK43N-aGQ_bgyEJ9yM";
+const AUTHORIZED_USER_ID = "3ea28d32-2c4c-4a95-8918-d80c71b0234a";
+const REQUEST_ID = "fbf09d62-5863-48ed-b1fa-ba94047cfcb3";
+const FROM = "2025-01-01";
+const TO = "2025-12-31";
+const $ = (id) => document.getElementById(id);
+let session = null;
+let busy = false;
+
+function setStatus(text, error = false) {
+  $("status").textContent = text;
+  $("status").style.color = error ? "#a12d27" : "#1c573b";
+}
+function readSession() {
+  const saved = JSON.parse(sessionStorage.getItem("sda_session") || "null");
+  if (!saved?.access_token || !saved?.refresh_token) {
+    throw new Error("No Single Drainage Audit session was found in this browser tab. Open the audit workbench, sign in, then reopen this test page in the same browser.");
+  }
+  session = { access_token: saved.access_token, refresh_token: saved.refresh_token };
+}
+function authHeaders() {
+  return { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + session.access_token };
+}
+async function refreshSession() {
+  const response = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
+    method: "POST",
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: session.refresh_token })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token || !data.refresh_token) {
+    throw new Error(data.msg || data.message || "The saved login session could not be refreshed. Sign in again through the audit workbench.");
+  }
+  session = { access_token: data.access_token, refresh_token: data.refresh_token };
+  sessionStorage.setItem("sda_session", JSON.stringify(session));
+}
+async function verifyAdmin() {
+  let response = await fetch(SUPABASE_URL + "/auth/v1/user", { headers: authHeaders() });
+  if (response.status === 401) {
+    await refreshSession();
+    response = await fetch(SUPABASE_URL + "/auth/v1/user", { headers: authHeaders() });
+  }
+  const user = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(user.msg || user.message || "The saved administrator session is no longer valid.");
+  if (user.id !== AUTHORIZED_USER_ID) throw new Error("The signed-in account is not the authorised audit administrator.");
+  return user;
+}
+$("confirm").addEventListener("change", () => {
+  $("run").disabled = !$("confirm").checked || busy;
+});
+$("run").addEventListener("click", async () => {
+  if (busy || !$("confirm").checked) return;
+  busy = true;
+  $("run").disabled = true;
+  setStatus("Checking the existing administrator session…");
+  $("result").textContent = "No result yet.";
+  try {
+    readSession();
+    const user = await verifyAdmin();
+    setStatus("Administrator verified. Sending the one-year Copernicus request…");
+    const response = await fetch(SUPABASE_URL + "/functions/v1/copernicus-ndvi", {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ requestId: REQUEST_ID, from: FROM, to: TO })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || data.message || "Copernicus function returned HTTP " + response.status + ".");
+    setStatus("Copernicus function returned a successful response for the controlled request.");
+    $("result").textContent = JSON.stringify({
+      authenticatedUserId: user.id,
+      requestId: REQUEST_ID,
+      period: { from: FROM, to: TO },
+      functionResponse: data
+    }, null, 2);
+    $("run").textContent = "Test completed";
+  } catch (error) {
+    setStatus(error.message || "The controlled test failed.", true);
+    $("result").textContent = "No credentials are displayed. Review the status above. If the function returned an error, the response was: " + (error.message || String(error));
+    busy = false;
+    $("run").disabled = !$("confirm").checked;
+  }
+});
+try {
+  readSession();
+  setStatus("A saved audit session was found. It will be validated when you run the test.");
+} catch (error) {
+  setStatus(error.message, true);
+}
+</script>
+</body>
+</html>
