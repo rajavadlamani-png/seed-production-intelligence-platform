@@ -1,6 +1,7 @@
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, AUTHORIZED_USER_ID, APP_VERSION } from "./config.js";
 import { initializeCopernicusControlledTest } from "./seed-production-intelligence/copernicus-controlled-test.js";
 import { initializeSocSentinel2Pilot } from "./seed-production-intelligence/sentinel2-pilot.js";
+import { initializeSocBaselinePilot } from "./seed-production-intelligence/soc-baseline-pilot.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -1196,6 +1197,19 @@ initializeCopernicusControlledTest({
 });
 
 initializeSocSentinel2Pilot({
+  getAccessToken: async () => {
+    try {
+      await getCurrentUser();
+    } catch (error) {
+      await refreshSession();
+      await getCurrentUser();
+    }
+    return state.accessToken;
+  },
+  refreshAccessToken: refreshSession,
+});
+
+initializeSocBaselinePilot({
   getAccessToken: async () => {
     try {
       await getCurrentUser();
