@@ -176,6 +176,20 @@ async function fetchStacJson(url: string, label: string) {
     throw new Error(label + " endpoint returned malformed or non-JSON content: " + url);
   }
 }
+async function verifyAssetUrl(url: string, assetKey: string) {
+  let response = await fetch(url, { method: "HEAD" });
+  if (response.status === 405 || response.status === 501) {
+    response = await fetch(url, { headers: { Range: "bytes=0-0" } });
+  }
+  if (!response.ok && response.status !== 206) {
+    throw new Error("OpenLandMap raster asset is not reachable (HTTP " + response.status + "): " + assetKey);
+  }
+  const contentType = response.headers.get("content-type") ?? "";
+  if (/text\/html/i.test(contentType)) {
+    throw new Error("OpenLandMap raster asset returned HTML instead of raster content: " + assetKey);
+  }
+  if (response.body) await response.body.cancel();
+}
 function linkedUrl(links: any[], rel: string, id: string, baseUrl: string, label: string) {
   const match = (Array.isArray(links) ? links : []).find((link: any) =>
     link?.rel === rel && typeof link.href === "string" &&
@@ -217,6 +231,7 @@ async function loadStacItem() {
       throw new Error("OpenLandMap STAC asset must use HTTPS: " + key);
     }
     asset.href = assetUrl.href;
+    await verifyAssetUrl(asset.href, key);
     const bands = asset["raster:bands"] ?? asset.bands;
     if (bands !== undefined && (!Array.isArray(bands) || bands.length !== 1)) {
       throw new Error("OpenLandMap STAC asset must describe exactly one raster band: " + key);
