@@ -79,10 +79,8 @@ if (collection?.id !== COLLECTION_ID || !Array.isArray(collection.links)) {
 }
 const itemUrl = findLinkedUrl(collection.links, "item", ITEM_ID, collectionUrl, "item");
 console.log(`PASS collection -> item: ${itemUrl}`);
-console.log("Collection calibration metadata:", JSON.stringify({ scale: collection.scale, offset: collection.offset, layer_unit: collection.layer_unit, properties: collection.properties }));
 
 const item = await fetchJson(itemUrl, "OpenLandMap item");
-console.log("Item properties:", JSON.stringify(item.properties));
 if (item?.id !== ITEM_ID || item?.collection !== COLLECTION_ID || !item?.assets) {
   throw new Error("OpenLandMap item ID, collection ID or assets do not match");
 }
@@ -94,7 +92,7 @@ for (const key of REQUIRED_ASSETS) {
   const assetUrl = new URL(asset.href, itemUrl);
   if (assetUrl.protocol !== "https:") throw new Error(`Asset URL is not HTTPS: ${key}`);
   const bands = asset["raster:bands"] ?? asset.bands;
-  await verifyAssetUrl(assetUrl.href, key);
+  await verifyAsset(assetUrl.href, key);
   const tiff = await fromUrl(assetUrl.href);
   const image = await tiff.getImage();
   const geoKeys = image.getGeoKeys?.() ?? {};
@@ -104,14 +102,17 @@ for (const key of REQUIRED_ASSETS) {
   const directory = image.getFileDirectory();
   const xml = String(directory.GDAL_METADATA ?? "");
   const readNumber = (name: string) => {
-    const match = new RegExp(`<Item\\b[^>]*name=["']${name}["'][^>]*>([^<]+)</Item>`, "i").exec(xml);
-    return match ? Number(match[1].trim()) : null;
+    const pattern = /<Item\b[^>]*name=["'](SCALE|OFFSET)["'][^>]*>([^<]+)<\/Item>/gi;
+    for (const match of xml.matchAll(pattern)) {
+      if (match[1].toUpperCase() === name.toUpperCase()) return Number(match[2].trim());
+    }
+    return null;
   };
   const scale = Number.isFinite(Number(bands?.[0]?.scale)) ? Number(bands[0].scale) : readNumber("SCALE");
   const offset = Number.isFinite(Number(bands?.[0]?.offset)) ? Number(bands[0].offset) : readNumber("OFFSET");
   const nodata = bands?.[0]?.nodata ?? image.getGDALNoData();
   if (scale !== 0.1 || offset !== 0 || Number(nodata) !== 32767) {
-    throw new Error(`Unexpected calibration metadata for ${key}: scale=${scale}, offset=${offset}, nodata=${nodata}`);
+    throw new Error(\`Unexpected calibration metadata for \${key}: scale=\${scale}, offset=\${offset}, nodata=\${nodata}\`);
   }
   const origin = image.getOrigin();
   const resolution = image.getResolution();
