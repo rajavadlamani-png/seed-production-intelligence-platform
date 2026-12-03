@@ -18,7 +18,7 @@ const ADMIN_UID = "3ea28d32-2c4c-4a95-8918-d80c71b0234a";
 const REQUEST_ID = "fbf09d62-5863-48ed-b1fa-ba94047cfcb3";
 const COLLECTION_ID = "oc_iso.10694.1995.mg.cm3";
 const ITEM_ID = "oc_iso.10694.1995.mg.cm3_20200101_20211231";
-const ITEM_URL = "https://stac.openlandmap.org/" + COLLECTION_ID + "/" + ITEM_ID + "/" + ITEM_ID + ".json";
+const ITEM_URL = "https://s3.eu-central-1.wasabisys.com/stac/openlandmap/" + COLLECTION_ID + "/" + ITEM_ID + "/" + ITEM_ID + ".json";
 const MEAN_KEY = "oc_iso.10694.1995.mg.cm3_m_30m_b0cm..30cm";
 const P16_KEY = "oc_iso.10694.1995.mg.cm3_p16_120m_b0cm..30cm";
 const P84_KEY = "oc_iso.10694.1995.mg.cm3_p84_120m_b0cm..30cm";
@@ -160,8 +160,21 @@ async function extractWeighted(asset: any, assetKey: string, geometry: any, bbox
 }
 async function loadStacItem() {
   const response = await fetch(ITEM_URL, { headers: { Accept: "application/geo+json, application/json" } });
-  if (!response.ok) throw new Error("OpenLandMap STAC item request failed (HTTP " + response.status + ").");
-  const item = await response.json();
+  if (!response.ok) {
+    throw new Error("OpenLandMap raw STAC item request failed (HTTP " + response.status + ").");
+  }
+  const contentType = response.headers.get("content-type") ?? "";
+  const body = await response.text();
+  const trimmed = body.trimStart();
+  if (/text\/html/i.test(contentType) || /^<!doctype\s+html|^<html/i.test(trimmed)) {
+    throw new Error("OpenLandMap STAC endpoint returned an HTML page instead of item JSON. The raw Wasabi STAC endpoint is required.");
+  }
+  let item: any;
+  try {
+    item = JSON.parse(body);
+  } catch {
+    throw new Error("OpenLandMap raw STAC endpoint returned a non-JSON response; no raster extraction was attempted.");
+  }
   if (item?.id !== ITEM_ID || item?.collection !== COLLECTION_ID || !item?.assets) {
     throw new Error("OpenLandMap returned an unexpected STAC item or asset structure.");
   }
