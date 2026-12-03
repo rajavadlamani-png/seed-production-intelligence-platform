@@ -72,6 +72,7 @@ const collectionUrl = findLinkedUrl(catalog.links, "child", COLLECTION_ID, CATAL
 console.log(`PASS catalog -> collection: ${collectionUrl}`);
 
 const collection = await fetchJson(collectionUrl, "OpenLandMap collection");
+console.log("Collection link relations:", JSON.stringify((collection.links ?? []).map((link: any) => ({ rel: link.rel, href: link.href }))));
 if (collection?.id !== COLLECTION_ID || !Array.isArray(collection.links)) {
   throw new Error("OpenLandMap collection ID or links do not match");
 }
