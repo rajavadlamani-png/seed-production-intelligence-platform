@@ -403,6 +403,34 @@ Deno.serve(async (request: Request) => {
       },
       processed_at: new Date().toISOString()
     };
+    if (body.dryRun === true) {
+      return json({
+        status: "DRY_RUN_OK",
+        dry_run: true,
+        database_write: "SKIPPED",
+        message: "STAC retrieval, raster calibration, polygon intersection, coverage assessment and SOC calculations completed. No baseline row was inserted.",
+        preview: resultRow,
+        extraction: {
+          field_area_m2: Number(mean.fieldAreaM2.toFixed(2)),
+          valid_area_m2: Number(mean.validAreaM2.toFixed(2)),
+          valid_area_coverage_percent: Number((mean.coverage * 100).toFixed(2)),
+          valid_pixels: mean.validPixels,
+          nodata_pixels: mean.nodataPixels,
+          mean_soc_density_kg_m3: Number(mean.mean.toFixed(4)),
+          stock_t_c_ha: Number(stockPerHa.toFixed(4)),
+          covered_area_stock_t_c: Number(coveredStock.toFixed(4)),
+          whole_field_total_t_c: totalStock === null ? null : Number(totalStock.toFixed(4)),
+          coverage_threshold_percent: Number((threshold * 100).toFixed(2)),
+          coverage_pass: coveragePass,
+          uncertainty_p16_density_kg_m3: resultRow.p16_soc_density_kg_m3,
+          uncertainty_p84_density_kg_m3: resultRow.p84_soc_density_kg_m3
+        },
+        provenance: {
+          collection_id: COLLECTION_ID, item_id: ITEM_ID, data_sha256: dataHash,
+          processing_config_sha256: configHash, processing_version: PROCESSING_VERSION
+        }
+      });
+    }
     const { data: saved, error: saveError } = await admin.from("soc_baseline_results")
       .insert(resultRow).select("id,request_id,mean_soc_density_kg_m3,valid_coverage_fraction,baseline_soc_stock_t_ha,baseline_soc_stock_covered_area_t_c,baseline_soc_stock_total_t_c,whole_field_total_available,result_status,quality_flags,processed_at").single();
     if (saveError || !saved) {
