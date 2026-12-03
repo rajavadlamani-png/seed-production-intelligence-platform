@@ -229,6 +229,17 @@
               <pre id="soc-copernicus-result" class="result-output" aria-live="polite">No request has been sent.</pre>
               <p class="muted small">The test uses the authenticated session held in this workbench. It does not request, display or store your password, access token, refresh token or Copernicus secret.</p>
             </section>
+            <section class="panel">
+              <div class="panel-kicker">SOC WORKBENCH · SENTINEL-2 PILOT</div>
+              <h3>Ballure 2025 · Sentinel-2 L2A at 10 m</h3>
+              <div class="notice"><strong>Separate controlled pilot:</strong> uses the same registered Ballure KML boundary and existing SOC request. Retrieves 10-day Sentinel-2 L2A NDVI statistics and stores them in a separate pilot table. Existing CLMS observations and all SDE records remain unchanged.</div>
+              <p><strong>Request ID:</strong> fbf09d62-5863-48ed-b1fa-ba94047cfcb3<br><strong>Period:</strong> 2025-01-01 to 2025-12-31<br><strong>Source:</strong> Sentinel-2 L2A · B04/B08 · SCL cloud/shadow mask · approximately 10 m</p>
+              <label class="check-row"><input id="soc-s2-pilot-confirm" type="checkbox"> I confirm that I want to run this isolated Sentinel-2 pilot for the existing Ballure SOC request.</label>
+              <button id="soc-s2-pilot-run" class="button primary" type="button" disabled>Run Sentinel-2 2025 pilot</button>
+              <p id="soc-s2-pilot-status" class="message" role="status">Waiting for confirmation.</p>
+              <pre id="soc-s2-pilot-result" class="result-output" aria-live="polite">No Sentinel-2 request has been sent.</pre>
+              <p class="muted small">Results are vegetation evidence only, not soil-carbon change. Pixel coverage is reported only when the provider supplies geometry pixel counts. This pilot does not modify the existing CLMS observations, SOC baseline, or SDE workflow.</p>
+            </section>
           </section>
           <section class="workspace-view" data-page="how-to">
             <div class="page-intro"><div class="panel-kicker">GUIDANCE & SUPPORT</div><h2>How to Use This Platform</h2><p class="muted">The current operating sequence for the Single Drainage Audit workspace.</p></div>
