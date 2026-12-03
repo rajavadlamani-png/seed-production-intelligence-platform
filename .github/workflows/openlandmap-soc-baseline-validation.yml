@@ -1,0 +1,43 @@
+name: OpenLandMap SOC baseline validation
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "audit/seed-production-intelligence/supabase/functions/soc-baseline-extract/**"
+      - "audit/seed-production-intelligence/tests/openlandmap-stac-smoke.ts"
+      - ".github/workflows/openlandmap-soc-baseline-validation.yml"
+  push:
+    branches:
+      - "fix/ballure-openlandmap-stac-endpoint"
+    paths:
+      - "audit/seed-production-intelligence/supabase/functions/soc-baseline-extract/**"
+      - "audit/seed-production-intelligence/tests/openlandmap-stac-smoke.ts"
+      - ".github/workflows/openlandmap-soc-baseline-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openlandmap-soc-baseline-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check SOC baseline Edge Function
+        run: deno check audit/seed-production-intelligence/supabase/functions/soc-baseline-extract/index.ts
+
+      - name: Resolve live OpenLandMap STAC metadata and verify required raster endpoints
+        run: deno run --allow-net=s3.eu-central-1.wasabisys.com,s3.openlandmap.org,s3.opengeohub.org audit/seed-production-intelligence/tests/openlandmap-stac-smoke.ts

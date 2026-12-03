@@ -17,8 +17,9 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
 const ADMIN_UID = "3ea28d32-2c4c-4a95-8918-d80c71b0234a";
 const REQUEST_ID = "fbf09d62-5863-48ed-b1fa-ba94047cfcb3";
 const COLLECTION_ID = "oc_iso.10694.1995.mg.cm3";
-const ITEM_ID = "oc_iso.10694.1995.mg.cm3_20200101_20211231";
-const ITEM_URL = "https://stac.openlandmap.org/" + COLLECTION_ID + "/" + ITEM_ID + "/" + ITEM_ID + ".json";
+const ITEM_ID = "oc_iso.10694.1995.mg.cm3_20200101_20221231";
+const CATALOG_URL = "https://s3.eu-central-1.wasabisys.com/stac/openlandmap/catalog.json";
+let resolvedItemUrl = "";
 const MEAN_KEY = "oc_iso.10694.1995.mg.cm3_m_30m_b0cm..30cm";
 const P16_KEY = "oc_iso.10694.1995.mg.cm3_p16_120m_b0cm..30cm";
 const P84_KEY = "oc_iso.10694.1995.mg.cm3_p84_120m_b0cm..30cm";
@@ -77,13 +78,21 @@ function inspectGeometry(geometry: any) {
   }
   return { bbox, vertices: count };
 }
+function getGdalMetadataNumber(image: any, name: string): number | null {
+  const xml = String(image.getFileDirectory?.()?.GDAL_METADATA ?? "");
+  const pattern = /<Item\b[^>]*name=["'](SCALE|OFFSET)["'][^>]*>([^<]+)<\/Item>/gi;
+  for (const match of xml.matchAll(pattern)) {
+    if (match[1].toUpperCase() === name.toUpperCase()) return finite(match[2].trim());
+  }
+  return null;
+}
 function getBandMetadata(asset: any, image: any) {
   const band = asset?.["raster:bands"]?.[0] ?? asset?.bands?.[0] ?? {};
-  const scale = finite(band.scale);
-  const offset = finite(band.offset);
+  const scale = finite(band.scale) ?? getGdalMetadataNumber(image, "SCALE");
+  const offset = finite(band.offset) ?? getGdalMetadataNumber(image, "OFFSET");
   const nodata = finite(band.nodata) ?? finite(image.getGDALNoData());
   if (scale === null || offset === null || nodata === null) {
-    throw new Error("STAC raster metadata must explicitly provide scale, offset and NoData. No raster-value assumptions will be applied.");
+    throw new Error("STAC raster-band or embedded GeoTIFF GDAL metadata must provide scale, offset and NoData. No raster-value assumptions will be applied.");
   }
   return { scale, offset, nodata, unit: band.unit ?? band.units ?? null, dataType: band.data_type ?? null };
 }
@@ -158,13 +167,89 @@ async function extractWeighted(asset: any, assetKey: string, geometry: any, bbox
     samples
   };
 }
+async function fetchStacJson(url: string, label: string) {
+  const response = await fetch(url, { headers: { Accept: "application/geo+json, application/json" } });
+  if (!response.ok) {
+    throw new Error(label + " request failed (HTTP " + response.status + "): " + url);
+  }
+  const contentType = response.headers.get("content-type") ?? "";
+  const body = await response.text();
+  const trimmed = body.trimStart();
+  if (/text\/html/i.test(contentType) || /^<!doctype\s+html|^<html/i.test(trimmed)) {
+    throw new Error(label + " endpoint returned HTML instead of JSON: " + url);
+  }
+  try {
+    return JSON.parse(body);
+  } catch {
+    throw new Error(label + " endpoint returned malformed or non-JSON content: " + url);
+  }
+}
+async function verifyAssetUrl(url: string, assetKey: string) {
+  let response = await fetch(url, { method: "HEAD" });
+  if (response.status === 405 || response.status === 501) {
+    response = await fetch(url, { headers: { Range: "bytes=0-0" } });
+  }
+  if (!response.ok && response.status !== 206) {
+    throw new Error("OpenLandMap raster asset is not reachable (HTTP " + response.status + "): " + assetKey);
+  }
+  const contentType = response.headers.get("content-type") ?? "";
+  if (/text\/html/i.test(contentType)) {
+    throw new Error("OpenLandMap raster asset returned HTML instead of raster content: " + assetKey);
+  }
+  if (response.body) await response.body.cancel();
+}
+function linkedUrl(links: any[], rel: string, id: string, baseUrl: string, label: string) {
+  const match = (Array.isArray(links) ? links : []).find((link: any) => {
+    if (link?.rel !== rel || typeof link.href !== "string") return false;
+    try {
+      return decodeURIComponent(new URL(link.href, baseUrl).pathname).includes(id);
+    } catch {
+      return false;
+    }
+  });
+  if (!match) throw new Error("OpenLandMap STAC " + label + " link for " + id + " was not found in catalog metadata.");
+  const resolved = new URL(match.href, baseUrl);
+  if (resolved.protocol !== "https:") throw new Error("OpenLandMap STAC " + label + " link must use HTTPS.");
+  return resolved.href;
+}
 async function loadStacItem() {
-  const response = await fetch(ITEM_URL, { headers: { Accept: "application/geo+json, application/json" } });
-  if (!response.ok) throw new Error("OpenLandMap STAC item request failed (HTTP " + response.status + ").");
-  const item = await response.json();
-  if (item?.id !== ITEM_ID || item?.collection !== COLLECTION_ID || !item?.assets) {
+  const catalog = await fetchStacJson(CATALOG_URL, "OpenLandMap STAC catalog");
+  if (catalog?.type !== "Catalog" || !Array.isArray(catalog.links)) {
+    throw new Error("OpenLandMap STAC root catalog has an unexpected structure.");
+  }
+  const collectionUrl = linkedUrl(catalog.links, "child", COLLECTION_ID, CATALOG_URL, "collection");
+  const collection = await fetchStacJson(collectionUrl, "OpenLandMap STAC collection");
+  if (collection?.id !== COLLECTION_ID || !Array.isArray(collection.links)) {
+    throw new Error("OpenLandMap STAC collection ID or link structure does not match the requested collection.");
+  }
+  const itemUrl = linkedUrl(collection.links, "item", ITEM_ID, collectionUrl, "item");
+  const item = await fetchStacJson(itemUrl, "OpenLandMap STAC item");
+  if (item?.id !== ITEM_ID || item?.collection !== COLLECTION_ID || !item?.assets || typeof item.assets !== "object") {
     throw new Error("OpenLandMap returned an unexpected STAC item or asset structure.");
   }
+
+  const requiredAssets = [
+    [MEAN_KEY, "30 m mean SOC"],
+    [P16_KEY, "P16 SOC uncertainty"],
+    [P84_KEY, "P84 SOC uncertainty"]
+  ] as const;
+  for (const [key, description] of requiredAssets) {
+    const asset = item.assets[key];
+    if (!asset || typeof asset.href !== "string" || !asset.href.trim()) {
+      throw new Error("OpenLandMap STAC item is missing the required " + description + " asset: " + key);
+    }
+    const assetUrl = new URL(asset.href, itemUrl);
+    if (assetUrl.protocol !== "https:") {
+      throw new Error("OpenLandMap STAC asset must use HTTPS: " + key);
+    }
+    asset.href = assetUrl.href;
+    await verifyAssetUrl(asset.href, key);
+    const bands = asset["raster:bands"] ?? asset.bands;
+    if (bands !== undefined && (!Array.isArray(bands) || bands.length !== 1)) {
+      throw new Error("OpenLandMap STAC asset must describe exactly one raster band: " + key);
+    }
+  }
+  resolvedItemUrl = itemUrl;
   return item;
 }
 
@@ -268,7 +353,7 @@ Deno.serve(async (request: Request) => {
       dataset_item_id: ITEM_ID,
       dataset_version: PROCESSING_VERSION,
       dataset_period_start: item.properties?.start_datetime?.slice(0, 10) ?? "2020-01-01",
-      dataset_period_end: item.properties?.end_datetime?.slice(0, 10) ?? "2021-12-31",
+      dataset_period_end: item.properties?.end_datetime?.slice(0, 10) ?? "2022-12-31",
       mean_asset_key: MEAN_KEY,
       uncertainty_p16_asset_key: p16Asset ? P16_KEY : null,
       uncertainty_p84_asset_key: p84Asset ? P84_KEY : null,
@@ -295,14 +380,14 @@ Deno.serve(async (request: Request) => {
       quality_flags: flags,
       limitations: [
         "OpenLandMap is a model-derived gridded estimate, not a field soil-laboratory result.",
-        "The source item represents 2020-2021 data; it is not a 2025 measurement.",
+        "The source item represents 2020-2022 data; it is not a 2025 measurement.",
         "The 30 m mean surface and 120 m P16/P84 surfaces have different spatial support.",
         "The result covers 0-30 cm only and depends on source model assumptions and raster validity.",
         "Satellite vegetation indices are not converted into SOC density or SOC stock change.",
         "No bulk-density remeasurement, coarse-fragment adjustment or equivalent-soil-mass correction is performed here."
       ],
       source_metadata: {
-        stac_item_url: ITEM_URL, collection_id: COLLECTION_ID, item_id: ITEM_ID,
+        stac_item_url: resolvedItemUrl, collection_id: COLLECTION_ID, item_id: ITEM_ID,
         item_datetime: item.properties?.datetime ?? null,
         item_start_datetime: item.properties?.start_datetime ?? null,
         item_end_datetime: item.properties?.end_datetime ?? null,
@@ -318,6 +403,34 @@ Deno.serve(async (request: Request) => {
       },
       processed_at: new Date().toISOString()
     };
+    if (body.dryRun === true) {
+      return json({
+        status: "DRY_RUN_OK",
+        dry_run: true,
+        database_write: "SKIPPED",
+        message: "STAC retrieval, raster calibration, polygon intersection, coverage assessment and SOC calculations completed. No baseline row was inserted.",
+        preview: resultRow,
+        extraction: {
+          field_area_m2: Number(mean.fieldAreaM2.toFixed(2)),
+          valid_area_m2: Number(mean.validAreaM2.toFixed(2)),
+          valid_area_coverage_percent: Number((mean.coverage * 100).toFixed(2)),
+          valid_pixels: mean.validPixels,
+          nodata_pixels: mean.nodataPixels,
+          mean_soc_density_kg_m3: Number(mean.mean.toFixed(4)),
+          stock_t_c_ha: Number(stockPerHa.toFixed(4)),
+          covered_area_stock_t_c: Number(coveredStock.toFixed(4)),
+          whole_field_total_t_c: totalStock === null ? null : Number(totalStock.toFixed(4)),
+          coverage_threshold_percent: Number((threshold * 100).toFixed(2)),
+          coverage_pass: coveragePass,
+          uncertainty_p16_density_kg_m3: resultRow.p16_soc_density_kg_m3,
+          uncertainty_p84_density_kg_m3: resultRow.p84_soc_density_kg_m3
+        },
+        provenance: {
+          collection_id: COLLECTION_ID, item_id: ITEM_ID, data_sha256: dataHash,
+          processing_config_sha256: configHash, processing_version: PROCESSING_VERSION
+        }
+      });
+    }
     const { data: saved, error: saveError } = await admin.from("soc_baseline_results")
       .insert(resultRow).select("id,request_id,mean_soc_density_kg_m3,valid_coverage_fraction,baseline_soc_stock_t_ha,baseline_soc_stock_covered_area_t_c,baseline_soc_stock_total_t_c,whole_field_total_available,result_status,quality_flags,processed_at").single();
     if (saveError || !saved) {
