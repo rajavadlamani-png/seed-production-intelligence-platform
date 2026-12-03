@@ -112,7 +112,7 @@ for (const key of REQUIRED_ASSETS) {
   const offset = Number.isFinite(Number(bands?.[0]?.offset)) ? Number(bands[0].offset) : readNumber("OFFSET");
   const nodata = bands?.[0]?.nodata ?? image.getGDALNoData();
   if (scale !== 0.1 || offset !== 0 || Number(nodata) !== 32767) {
-    throw new Error(\`Unexpected calibration metadata for \${key}: scale=\${scale}, offset=\${offset}, nodata=\${nodata}\`);
+    throw new Error("Unexpected calibration metadata for " + key + ": scale=" + scale + ", offset=" + offset + ", nodata=" + nodata);
   }
   const origin = image.getOrigin();
   const resolution = image.getResolution();
