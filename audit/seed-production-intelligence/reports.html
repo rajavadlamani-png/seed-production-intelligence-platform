@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#173d2c">
+  <title>Audit Reports | ANVORA</title>
+  <link rel="icon" type="image/svg+xml" href="../../assets/sage-harvest-logo.svg">
+  <link rel="stylesheet" href="./styles.css?v=soc-dev-1">
+  <script defer src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.23/build/pdfmake.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.23/build/vfs_fonts.js"></script>
+  <script defer src="../sde-pdf.js?v=beta-pdfmake-port-20261130-v1"></script>
+  <script defer src="./soc-report.js?v=soc-dev-1"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "geotiff": "https://esm.sh/geotiff@2.1.3",
+        "proj4": "https://esm.sh/proj4@2.11.0",
+        "polygon-clipping": "https://esm.sh/polygon-clipping@0.15.7"
+      }
+    }
+  </script>
+  <script type="module" src="./report-app.js?v=soc-dev-4"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./"><img src="../../assets/sage-harvest-logo.svg" alt="Sage Harvest"></a>
+    <div class="divider"></div>
+    <div><div class="eyebrow">ANVORA · EVIDENCE WORKSPACE</div><h1>Audit Reports</h1></div>
+    <div class="topbar-note">Desktop workspace</div>
+  </header>
+  <main class="page">
+    <section class="intro"><div class="eyebrow dark">REPORT GENERATION</div><h2>Evidence-led audit reports</h2><p>Generate separate reports using the existing Single Drainage PDF generator and the SOC report generator, or create one combined report with distinct audit sections.</p></section>
+    <section class="panel">
+      <div class="step-heading"><span>01</span><div><h2>Selected audit request</h2><p id="request-summary">Loading the registered SOC request…</p></div></div>
+      <dl class="result-grid">
+        <div><dt>Project</dt><dd id="report-project">—</dd></div>
+        <div><dt>Field</dt><dd id="report-field">—</dd></div>
+        <div><dt>Boundary version</dt><dd id="report-boundary">—</dd></div>
+        <div><dt>Report preference</dt><dd id="report-preference">—</dd></div>
+      </dl>
+      <div class="section-rule"></div>
+      <label>Single Drainage audit run<select id="sde-run-select"><option value="">Loading saved runs…</option></select></label>
+      <div class="notice" id="report-readiness">A valid SOC baseline is required. Indicative change evidence will be added from system-sourced satellite history.</div>
+      <div class="actions">
+        <button class="button secondary" id="run-baseline" type="button" disabled>Run OpenLandMap baseline</button>
+        <button class="button secondary" id="run-ndvi" type="button" disabled>Fetch Copernicus vegetation history</button>
+        <button class="button primary" id="generate-report" type="button" disabled>Generate selected report</button>
+        <a class="button secondary" href="./">Back to Audit Workbench</a>
+      </div>
+      <p class="message" id="report-message" role="status"></p>
+      <p class="muted small" id="ndvi-progress" role="status">Copernicus vegetation history is not yet connected.</p>
+      <p class="footnote">The existing Single Drainage report remains unchanged. A combined report retains separate sections, findings, datasets and limitations for each audit. The indicative change assessment uses system-sourced Copernicus NDVI V3 history. It is a vegetation indicator only and is not converted directly into SOC stock change.</p>
+    </section>
+  </main>
+  <footer>SAGE HARVEST · ANVORA · SOC baseline and satellite vegetation trends are indicative evidence, not laboratory measurements or verified carbon removals.</footer>
+</body>
+</html>
