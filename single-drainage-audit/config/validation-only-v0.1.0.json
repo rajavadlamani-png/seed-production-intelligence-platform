@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0",
+  "configuration_name": "sde-surface-water-screening",
+  "configuration_version": "0.1.0",
+  "configuration_status": "VALIDATION_ONLY",
+  "screening_target": "satellite_observable_surface_water_recession_and_non_inundation_compatible_signature",
+  "not_claimed": [
+    "subsurface_soil_dryness",
+    "water_table_depth",
+    "farmer_drainage_action",
+    "methane_reduction",
+    "methodology_compliance"
+  ],
+  "duration_window_days": {
+    "minimum": 7,
+    "maximum": 14,
+    "status": "engineering_proposal_not_methodology_prescribed"
+  },
+  "sensor_state_model": {
+    "states": [
+      "wet",
+      "dry_compatible",
+      "vegetated",
+      "ambiguous",
+      "unclassified"
+    ],
+    "calibration_status": "not_calibrated",
+    "thresholds": null
+  },
+  "sentinel1": {
+    "polarizations": [
+      "VV",
+      "VH"
+    ],
+    "group_by": [
+      "relative_orbit",
+      "orbit_direction",
+      "platform"
+    ],
+    "cross_orbit_normalization": "disabled_until_validated",
+    "acquisition_time": "actual_product_sensing_time_required",
+    "required_statistics": [
+      "median",
+      "IQR",
+      "valid_pixel_count",
+      "no_data_count"
+    ]
+  },
+  "sentinel2": {
+    "collection": "sentinel-2-l2a",
+    "required_indices": [
+      "NDVI",
+      "NDMI",
+      "NDRE",
+      "EVI",
+      "SAVI",
+      "NDWI",
+      "MNDWI"
+    ],
+    "masking": "field_pixel_SCL_and_valid_data_mask",
+    "interval_composites_must_not_be_labelled_as_single_acquisitions": true
+  },
+  "rainfall": {
+    "primary_proposal": "CHIRPS v3 Final",
+    "role": "context_only",
+    "independent_comparison": "GPM IMERG Final",
+    "field_scale_claim": "prohibited"
+  },
+  "spatial": {
+    "extract_complete_original_polygon": true,
+    "inward_buffer_sensitivity": true,
+    "minimum_valid_pixel_fraction": null,
+    "mixed_pixel_risk": "required"
+  },
+  "evidence_grades": [
+    "Not supported",
+    "Possible",
+    "Probable",
+    "Satellite-consistent"
+  ],
+  "probability": {
+    "report_one_and_two_acquisition_sampling_opportunity": true,
+    "assumption": "steady_state_random_event_start_phase",
+    "not_model_accuracy": true
+  },
+  "provenance": [
+    "original_KML_SHA256",
+    "boundary_version",
+    "provider_request_response_SHA256",
+    "product_identifiers",
+    "actual_sensing_timestamps",
+    "processing_version",
+    "configuration_SHA256",
+    "derived_data_SHA256",
+    "report_SHA256"
+  ],
+  "created_for": "standalone_single_drainage_audit_workbench"
+}
