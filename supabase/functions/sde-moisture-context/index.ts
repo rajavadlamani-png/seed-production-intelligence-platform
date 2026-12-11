@@ -12,7 +12,7 @@ const CORS = {
   "Content-Type": "application/json"
 };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: CORS });
-const validDate = (value: unknown) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + "T00:00:00Z"));
+const validDate = (value: unknown) => { if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const d = new Date(value + "T00:00:00Z"); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value; };
 async function sha256(value: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map(v => v.toString(16).padStart(2, "0")).join("");
@@ -48,6 +48,8 @@ Deno.serve(async (req: Request) => {
   const to = String(body.to || "");
   const runId = body.runId ? String(body.runId) : null;
   if (!eventId || !validDate(from) || !validDate(to) || from > to) return json({ error: "eventId and valid start/end dates are required." }, 400);
+  const todayIst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  if (to > todayIst) return json({ error: "Historical archive end date cannot be later than today (Asia/Kolkata)." }, 400);
   if ((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000 > 365) return json({ error: "Historical window cannot exceed 365 days." }, 400);
 
   const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
