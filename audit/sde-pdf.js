@@ -281,7 +281,7 @@
         para("Requested period: "+extraction.requested_start+" to "+extraction.requested_end+". Spatial support: "+extraction.spatial_support);
         const rows=(extraction.observations||[]).map(o=>[o.date,o.value_m3_m3===null||o.value_m3_m3===undefined?"No data":Number(o.value_m3_m3).toFixed(4),o.rainfall_mm===null||o.rainfall_mm===undefined?"No data":Number(o.rainfall_mm).toFixed(2)]);
         addTable(["Date","ERA5-Land soil moisture (m³/m³)","ERA5-Land precipitation (mm/day)"],rows,6);
-        para("Response SHA-256: "+extraction.response_sha256+" · Retrieved: "+extraction.retrieved_at);
+        para("Normalized response JSON SHA-256: "+extraction.response_sha256+" · Retrieved: "+extraction.retrieved_at+" · Representative coordinate: "+extraction.latitude+", "+extraction.longitude);
       }
     } else para("No historical soil-moisture archive extraction is linked to this audit run. The archive retrieval is available from the SDE event panel.");
     para("Scientific qualification: ERA5-Land is a gridded model-derived reference at a representative coordinate rounded to 0.01°. It is not in-field measured VWC, not a polygon average and not proof of ponding or drainage. The existing Sentinel-1 model-alignment workflow uses this archive as a reference target; these are not independent corroborating measurements.");
