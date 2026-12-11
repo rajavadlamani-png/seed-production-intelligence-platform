@@ -276,7 +276,8 @@
     section("7B. Historical soil-moisture reference context");
     if((moistureExtractions||[]).length){
       for(const extraction of moistureExtractions){
-        const linkedEvent=(sdeEvents||[]).find(e=>e.id===extraction.sde_event_id);\n        para("Event: "+(linkedEvent?.event_ref||"Event reference unavailable")+" · "+extraction.provider+" · "+extraction.product+" · "+extraction.variable+" · depth "+extraction.depth_interval+" · "+extraction.units);
+        const linkedEvent=(sdeEvents||[]).find(e=>e.id===extraction.sde_event_id);
+        para("Event: "+(linkedEvent?.event_ref||"Event reference unavailable")+" · "+extraction.provider+" · "+extraction.product+" · "+extraction.variable+" · depth "+extraction.depth_interval+" · "+extraction.units);
         para("Requested period: "+extraction.requested_start+" to "+extraction.requested_end+". Spatial support: "+extraction.spatial_support);
         const rows=(extraction.observations||[]).map(o=>[o.date,o.value_m3_m3===null||o.value_m3_m3===undefined?"No data":Number(o.value_m3_m3).toFixed(4),o.rainfall_mm===null||o.rainfall_mm===undefined?"No data":Number(o.rainfall_mm).toFixed(2)]);
         addTable(["Date","ERA5-Land soil moisture (m³/m³)","ERA5-Land precipitation (mm/day)"],rows,6);
