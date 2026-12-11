@@ -47,6 +47,8 @@ jobs:
 
       - name: Type-check SDE Sentinel-2 extraction Edge Function
         run: deno check supabase/functions/sde-sentinel2-extract/index.ts
+      - name: Type-check SDE historical moisture context Edge Function
+        run: deno check supabase/functions/sde-moisture-context/index.ts
 
       - name: Set up Supabase CLI
         id: supabase_cli

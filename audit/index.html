@@ -190,7 +190,41 @@
     </section>
           <section class="workspace-view" data-page="satellite">
             <div class="page-intro"><div class="panel-kicker">WORKSPACE · SATELLITE EVIDENCE</div><h2>Satellite Evidence</h2><p class="muted">Retrieve Sentinel-1 and Sentinel-2 observations for a registered field and monitoring period.</p></div>
-            <section class="panel" id="audit-workflow">
+            <section class="panel" id="sde-evidence-intake">
+  <div class="panel-kicker">SDE FIELD EVIDENCE · EVENT REGISTER</div>
+  <h3>Register a reported Single Drainage Event</h3>
+  <p class="muted small">Record only the supplied event date and original photograph. Capture time, visible timestamp and upload time remain separate. A photograph is not required to preserve a known event date.</p>
+  <form id="sde-event-form" class="form-stack">
+    <label>Registered field<select id="sde-field-select" required><option value="">Loading registered fields…</option></select></label>
+    <div class="two-col">
+      <label>Reported SDE date<input id="sde-reported-date" type="date" required></label>
+      <label>Source register / reference (optional)<input id="sde-source-reference" type="text" maxlength="160" placeholder="Source sheet / row / reference"></label>
+    </div>
+    <label>Original event photograph (optional)<input id="sde-photo-file" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    <label>Timestamp visibly printed in photograph (optional)<input id="sde-visible-timestamp" type="text" maxlength="120" placeholder="Transcribe only if clearly visible"></label>
+    <button class="button primary" id="sde-save-button" type="submit">Save SDE event</button>
+  </form>
+  <p id="sde-event-message" class="message" role="status"></p>
+  <div class="table-wrap">
+    <table><thead><tr><th>Event reference</th><th>Field</th><th>Reported date</th><th>Photographs</th><th>Evidence status</th></tr></thead>
+    <tbody id="sde-event-rows"><tr><td colspan="5" class="muted">Sign in to load SDE events.</td></tr></tbody></table>
+  </div>
+  <div class="subnotice">
+    <h4>Historical soil-moisture context</h4>
+    <p class="muted small">Retrieve the existing Open-Meteo ERA5-Land historical reference for the selected event and date range. This is a gridded model estimate at a representative coordinate, not measured field VWC or a polygon average.</p>
+    <div class="two-col">
+      <label>SDE event<select id="sde-moisture-event"><option value="">Select a registered event</option></select></label>
+      <label>Start date<input id="sde-moisture-start" type="date"></label>
+    </div>
+    <div class="two-col">
+      <label>End date<input id="sde-moisture-end" type="date"></label>
+      <div class="form-action"><button class="button secondary" id="sde-moisture-button" type="button" disabled>Extract historical soil moisture</button></div>
+    </div>
+    <p id="sde-moisture-message" class="message" role="status"></p>
+    <div id="sde-moisture-results" class="table-wrap"></div>
+  </div>
+</section>
+<section class="panel" id="audit-workflow">
         <div class="panel-kicker">SATELLITE EVIDENCE · PHASE 2</div>
         <h3>Single Drainage Event screening</h3>
         <p class="muted small">Select one registered SDE field and a monitoring period. Extraction will use the complete registered KML polygon; a point-on-surface is for map reference only.</p>
@@ -445,7 +479,7 @@
   <footer><span class="footer-brand">SAGE HARVEST <span>·</span> ANVORA</span><span>Satellite observations are screening evidence only. This application does not certify drainage, soil dryness, methodology compliance or carbon-credit eligibility.</span></footer>
   <script defer src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.23/build/pdfmake.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.23/build/vfs_fonts.js"></script>
-  <script defer src="./sde-pdf.js?v=beta-pdfmake-port-20261130-v1"></script>
-  <script type="module" src="./app.js?v=anvora-field-imagery-20261201"></script>
+  <script defer src="./sde-pdf.js?v=sde-integrated-evidence-20261211-v1"></script>
+  <script type="module" src="./app.js?v=sde-integrated-evidence-20261211-v1"></script>
 </body>
 </html>

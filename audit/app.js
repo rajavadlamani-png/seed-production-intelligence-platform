@@ -791,7 +791,26 @@ async function generateAuditEvidenceReport(run,field,boundary){
       "&select=sensor,acquisition_key,product_name,provider,acquired_at,aggregation_start,aggregation_end,platform,relative_orbit,orbit_direction,vv_median_db,vh_median_db,vv_iqr_db,vh_iqr_db,indices,valid_pixel_count,no_data_pixel_count,valid_pixel_fraction,quality_flags,raw_response_path,raw_response_sha256,provider_metadata,processing_version&order=acquired_at.asc&limit=2000"
     );
     observations.sort((a,b)=>String(a.acquired_at||a.aggregation_start||"").localeCompare(String(b.acquired_at||b.aggregation_start||"")));
-    await window.sdePdfGenerate({run,field,boundary,observations});
+    const [sdeEvents,rainfall,moistureExtractions]=await Promise.all([
+      restRequest("audit_sde_events?field_id=eq."+encodeURIComponent(field.id)+"&select=id,event_ref,reported_sde_date,photograph_status,source_record_reference,registered_at&order=reported_sde_date.asc&limit=500"),
+      restRequest("audit_rainfall?run_id=eq."+encodeURIComponent(run.id)+"&select=observed_on,period_start,period_end,rainfall_mm,provider,dataset_version,spatial_resolution,temporal_support,source_product_type&order=observed_on.asc&limit=1000"),
+      restRequest("audit_sde_moisture_extractions?field_id=eq."+encodeURIComponent(field.id)+"&select=id,sde_event_id,requested_start,requested_end,provider,product,variable,depth_interval,units,latitude,longitude,spatial_support,retrieved_at,observation_count,observations,response_sha256,source_metadata&order=retrieved_at.desc&limit=50")
+    ]);
+    const eventIds=(sdeEvents||[]).map(e=>e.id);
+    const sdePhotos=eventIds.length?await restRequest("audit_sde_photographs?sde_event_id=in.("+eventIds.join(",")+")&select=sde_event_id,original_filename,mime_type,file_size_bytes,sha256,uploaded_at,capture_timestamp_exif,gps_latitude,gps_longitude,metadata_extraction_status,visible_timestamp_text,storage_path&order=uploaded_at.asc&limit=1000"):[];
+    for(const photo of (sdePhotos||[]).filter(p=>["image/jpeg","image/png"].includes(p.mime_type)).slice(0,8)){
+      try{
+        const storagePath=photo.storage_path.split("/").map(encodeURIComponent).join("/");
+        const signResponse=await apiFetch(SUPABASE_URL+"/storage/v1/object/sign/audit-evidence/"+storagePath,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({expiresIn:300})});
+        if(!signResponse.ok)continue;
+        const signed=await signResponse.json();const path=signed.signedURL||signed.signedUrl;if(!path)continue;
+        const signedUrl=path.startsWith("http")?path:path.startsWith("/storage/v1/")?SUPABASE_URL+path:SUPABASE_URL+"/storage/v1"+(path.startsWith("/")?path:"/"+path);
+        const imageResponse=await apiFetch(signedUrl);if(!imageResponse.ok)continue;
+        const blob=await imageResponse.blob();if(blob.size>4*1024*1024)continue;
+        photo.image_data_uri=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);});
+      }catch{}
+    }
+    await window.sdePdfGenerate({run,field,boundary,observations,sdeEvents,sdePhotos,rainfall,moistureExtractions});
     showMessage("audit-run-message","Beta-style SDE PDF generated from the selected completed run. Scientific interpretation remains VALIDATION ONLY.");
   }catch(error){
     showMessage("audit-run-message","Could not generate SDE PDF: "+(error?.message||"Unknown error"),true);
@@ -939,9 +958,174 @@ function initializeAuditWorkflow() {
   loadAuditFieldOptions();
 }
 
+
+function exifMetadataFromJpeg(buffer) {
+  const view = new DataView(buffer);
+  const result = { captureTimestamp: null, latitude: null, longitude: null, status: "NO_METADATA", method: "CLIENT_JPEG_EXIF_1.0" };
+  const readAscii = (offset, length) => {
+    let out = "";
+    for (let i = 0; i < length && offset + i < view.byteLength; i++) out += String.fromCharCode(view.getUint8(offset + i));
+    return out.replace(/\0+$/, "");
+  };
+  try {
+    if (view.getUint16(0) !== 0xffd8) return { ...result, status: "UNSUPPORTED" };
+    let offset = 2, tiff = -1;
+    while (offset + 4 < view.byteLength) {
+      if (view.getUint8(offset) !== 0xff) break;
+      const marker = view.getUint8(offset + 1), length = view.getUint16(offset + 2);
+      if (marker === 0xe1 && readAscii(offset + 4, 6) === "Exif") { tiff = offset + 10; break; }
+      if (length < 2) break;
+      offset += 2 + length;
+    }
+    if (tiff < 0) return result;
+    const little = view.getUint16(tiff) === 0x4949;
+    if (!little && view.getUint16(tiff) !== 0x4d4d) return { ...result, status: "FAILED" };
+    const u16 = o => view.getUint16(o, little), u32 = o => view.getUint32(o, little);
+    const ifd0 = tiff + u32(tiff + 4);
+    const entries = (base) => {
+      const count = u16(base), map = new Map();
+      for (let i=0;i<count;i++) { const p=base+2+i*12; map.set(u16(p),{type:u16(p+2),count:u32(p+4),value:p+8,raw:u32(p+8)}); }
+      return map;
+    };
+    const readValue = (entry) => {
+      const size = ({2:1,3:2,4:4,5:8,10:8}[entry.type]||1)*entry.count;
+      const p = size <= 4 ? entry.value : tiff + entry.raw;
+      if (entry.type === 2) return readAscii(p, entry.count);
+      if (entry.type === 3) return entry.count === 1 ? u16(p) : Array.from({length:entry.count},(_,i)=>u16(p+i*2));
+      if (entry.type === 4) return entry.count === 1 ? u32(p) : Array.from({length:entry.count},(_,i)=>u32(p+i*4));
+      if (entry.type === 5) return Array.from({length:entry.count},(_,i)=>({n:u32(p+i*8),d:u32(p+i*8+4)}).n/Math.max(1,({n:u32(p+i*8),d:u32(p+i*8+4)}).d));
+      return null;
+    };
+    const root=entries(ifd0), exifPointer=root.get(0x8769)?.raw, gpsPointer=root.get(0x8825)?.raw;
+    if(exifPointer){const exif=entries(tiff+exifPointer);const stamp=exif.get(0x9003)||exif.get(0x9004);if(stamp){const value=readValue(stamp);if(typeof value==="string"&&/^\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}$/.test(value)){const iso=value.replace(/^(.{4}):(.{2}):(.{2}) /,"$1-$2-$3T");result.captureTimestamp=iso;}}}
+    if(gpsPointer){const gps=entries(tiff+gpsPointer);const refLat=readValue(gps.get(1)),lat=readValue(gps.get(2)),refLon=readValue(gps.get(3)),lon=readValue(gps.get(4));const decimal=v=>Array.isArray(v)&&v.length>=3?v[0]+v[1]/60+v[2]/3600:null;if(decimal(lat)!==null&&decimal(lon)!==null){result.latitude=decimal(lat)*(refLat==="S"?-1:1);result.longitude=decimal(lon)*(refLon==="W"?-1:1);}}
+    result.status=(result.captureTimestamp||result.latitude!==null)?"EXTRACTED":"NO_METADATA";
+    return result;
+  } catch { return { ...result, status: "FAILED" }; }
+}
+async function extractPhotoMetadata(file) {
+  if(file.type!=="image/jpeg") return {captureTimestamp:null,latitude:null,longitude:null,status:"UNSUPPORTED",method:"CLIENT_JPEG_EXIF_1.0"};
+  return exifMetadataFromJpeg(await file.arrayBuffer());
+}
+function safeEvidenceFilename(name) {
+  return String(name||"photo").normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"_").replace(/^_+|_+$/g,"").slice(0,100)||"photo";
+}
+async function loadSdeEvents() {
+  const rows=$("sde-event-rows"), select=$("sde-moisture-event");
+  if(!rows||!select||!state.accessToken)return;
+  rows.replaceChildren();select.replaceChildren();
+  const empty=document.createElement("option");empty.value="";empty.textContent="Select a registered event";select.append(empty);
+  try {
+    const [events,fields]=await Promise.all([
+      restRequest("audit_sde_events?select=id,event_ref,field_id,reported_sde_date,photograph_status,source_record_reference,registered_at&order=reported_sde_date.desc&limit=500"),
+      restRequest("audit_fields?select=id,field_code&limit=500")
+    ]);
+    const fieldMap=new Map((fields||[]).map(f=>[f.id,f.field_code]));
+    const photos=events?.length?await restRequest("audit_sde_photographs?sde_event_id=in.("+events.map(e=>e.id).join(",")+")&select=id,sde_event_id,original_filename,sha256,uploaded_at,capture_timestamp_exif,visible_timestamp_text,metadata_extraction_status&order=uploaded_at.asc"): [];
+    const byEvent=new Map();for(const p of photos||[]){const a=byEvent.get(p.sde_event_id)||[];a.push(p);byEvent.set(p.sde_event_id,a);}
+    for(const event of events||[]){
+      const option=document.createElement("option");option.value=event.id;option.textContent=event.event_ref+" · "+event.reported_sde_date;select.append(option);
+      const tr=document.createElement("tr");
+      for(const value of [event.event_ref,fieldMap.get(event.field_id)||"Field unavailable",event.reported_sde_date,String((byEvent.get(event.id)||[]).length),event.photograph_status]){const td=document.createElement("td");td.textContent=String(value);tr.append(td);}
+      rows.append(tr);
+    }
+    if(!events?.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=5;td.textContent="No SDE events registered yet.";tr.append(td);rows.append(tr);}
+    select.dataset.photoRecords=JSON.stringify(photos||[]);
+    select.dataset.eventRecords=JSON.stringify(events||[]);
+  } catch(error) {
+    const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=5;td.textContent="Could not load SDE events: "+error.message;tr.append(td);rows.append(tr);
+  }
+}
+async function loadSdeFieldOptions() {
+  const select=$("sde-field-select");if(!select)return;
+  try{
+    const fields=await restRequest("audit_fields?select=id,field_code,crop,village,district,state,is_synthetic&order=created_at.desc&limit=500");
+    const current=select.value;select.replaceChildren();
+    const option=document.createElement("option");option.value="";option.textContent="Select a registered field";select.append(option);
+    for(const field of fields||[]){const o=document.createElement("option");o.value=field.id;o.textContent=[field.field_code,field.crop,field.village,field.district,field.state,field.is_synthetic?"DEMO":""].filter(Boolean).join(" · ");select.append(o);}
+    if(current)select.value=current;
+  }catch(error){showMessage("sde-event-message","Could not load registered fields: "+error.message,true);}
+}
+
+function initializeSdeEvidence() {
+  const form=$("sde-event-form");if(!form||form.dataset.initialized==="true")return;form.dataset.initialized="true";
+  const today=new Date(),iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  $("sde-reported-date").value=iso(today);
+  $("sde-field-select").replaceChildren();
+  const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Select a registered field";$("sde-field-select").append(placeholder);
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const fieldId=$("sde-field-select").value,date=$("sde-reported-date").value,file=$("sde-photo-file").files?.[0]||null;
+    if(!fieldId||!date){showMessage("sde-event-message","Select a registered field and reported SDE date.",true);return;}
+    if(file&&(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>25*1024*1024)){showMessage("sde-event-message","Use a JPEG, PNG or WebP image up to 25 MB.",true);return;}
+    const button=$("sde-save-button");button.disabled=true;button.textContent="Preserving evidence…";
+    try{
+      const [fieldRows,boundaries]=await Promise.all([
+        restRequest("audit_fields?id=eq."+encodeURIComponent(fieldId)+"&select=id,field_code&limit=1"),
+        restRequest("audit_boundaries?field_id=eq."+encodeURIComponent(fieldId)+"&select=id,version_no&order=version_no.desc&limit=1")
+      ]);
+      const field=fieldRows?.[0];if(!field)throw new Error("Selected field is not available.");
+      const boundary=boundaries?.[0]||null;
+      const eventId=crypto.randomUUID();
+      const eventRef="SDE-"+field.field_code+"-"+date.replaceAll("-","")+"-"+eventId.slice(0,6).toUpperCase();
+      const eventRows=await restRequest("audit_sde_events",{method:"POST",headers:{"Prefer":"return=representation"},body:JSON.stringify({
+        id:eventId,field_id:fieldId,boundary_id:boundary?.id||null,event_ref:eventRef,reported_sde_date:date,
+        source_record_reference:$("sde-source-reference").value.trim()||null,
+        photograph_status:file?"PENDING_INTAKE":"NOT_SUPPLIED"
+      })});
+      if(file){
+        const hash=await sha256(file),metadata=await extractPhotoMetadata(file);
+        const path="sde/"+eventId+"/"+hash.slice(0,16)+"-"+safeEvidenceFilename(file.name);
+        const upload=await apiFetch(SUPABASE_URL+"/storage/v1/object/audit-evidence/"+path,{method:"POST",headers:{"Content-Type":file.type,"x-upsert":"false"},body:file});
+        const uploadText=await upload.text();if(!upload.ok)throw new Error("Event saved, but original photograph upload failed: "+uploadText.slice(0,240));
+        const visible=$("sde-visible-timestamp").value.trim()||null;
+        await restRequest("audit_sde_photographs",{method:"POST",headers:{"Prefer":"return=minimal"},body:JSON.stringify({
+          sde_event_id:eventId,storage_path:path,original_filename:file.name,mime_type:file.type,file_size_bytes:file.size,sha256:hash,
+          capture_timestamp_exif:metadata.captureTimestamp,gps_latitude:metadata.latitude,gps_longitude:metadata.longitude,
+          metadata_extraction_status:metadata.status,metadata_extraction_method:metadata.method,
+          visible_timestamp_text:visible
+        })});
+        await restRequest("audit_sde_events?id=eq."+encodeURIComponent(eventId),{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({photograph_status:"ATTACHED"})});
+      }
+      showMessage("sde-event-message",file?"SDE event and original photograph preserved. EXIF values are source metadata, not tamper-proof.":"SDE date recorded. Photograph status is NOT_SUPPLIED.");
+      form.reset();$("sde-reported-date").value=iso(today);await loadSdeEvents();
+    }catch(error){showMessage("sde-event-message",error.message,true);await loadSdeEvents();}
+    finally{button.disabled=false;button.textContent="Save SDE event";}
+  });
+  $("sde-moisture-event").addEventListener("change",()=>{
+    const selected=$("sde-moisture-event").value;
+    const records=JSON.parse($("sde-moisture-event").dataset.eventRecords||"[]");
+    const row=records.find(e=>e.id===selected);if(!row)return;
+    const centre=new Date(row.reported_sde_date+"T12:00:00");
+    const from=new Date(centre);from.setDate(from.getDate()-30);
+    const to=new Date(centre);to.setDate(to.getDate()+30);
+    const today=new Date();today.setHours(23,59,59,999);const cappedTo=to>today?today:to;
+    $("sde-moisture-start").value=iso(from);$("sde-moisture-end").value=iso(cappedTo);
+    $("sde-moisture-button").disabled=false;
+  });
+  $("sde-moisture-button").addEventListener("click",async()=>{
+    const eventId=$("sde-moisture-event").value,from=$("sde-moisture-start").value,to=$("sde-moisture-end").value;
+    if(!eventId||!from||!to||from>to){showMessage("sde-moisture-message","Select an event and a valid date range.",true);return;}
+    const button=$("sde-moisture-button");button.disabled=true;button.textContent="Retrieving…";
+    try{
+      const eventRows=JSON.parse($("sde-moisture-event").dataset.eventRecords||"[]");const selectedEvent=eventRows.find(e=>e.id===eventId);const runs=selectedEvent?await restRequest("audit_runs?field_id=eq."+encodeURIComponent(selectedEvent.field_id)+"&status=eq.completed&monitoring_start=lte."+encodeURIComponent(selectedEvent.reported_sde_date)+"&monitoring_end=gte."+encodeURIComponent(selectedEvent.reported_sde_date)+"&select=id,requested_at&order=requested_at.desc&limit=1"):[];const response=await apiFetch(SUPABASE_URL+"/functions/v1/sde-moisture-context",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({eventId,from,to,runId:runs?.[0]?.id||null})});
+      const raw=await response.text();let result;try{result=JSON.parse(raw);}catch{throw new Error("Historical soil-moisture service returned an unreadable response.");}
+      if(!response.ok||!result.ok)throw new Error(result.error||"Historical soil-moisture extraction failed.");
+      const host=$("sde-moisture-results");host.replaceChildren();
+      const note=document.createElement("p");note.className="muted small";note.textContent=result.source+" · "+result.depth+" · "+result.units+" · "+result.spatialSupport;host.append(note);
+      const table=document.createElement("table"),thead=document.createElement("thead"),hr=document.createElement("tr");
+      for(const label of ["Date","ERA5-Land soil moisture (m³/m³)","ERA5-Land precipitation (mm/day)"]){const th=document.createElement("th");th.textContent=label;hr.append(th);}thead.append(hr);table.append(thead);
+      const tbody=document.createElement("tbody");for(const item of result.observations){const tr=document.createElement("tr");for(const v of [item.date,item.value_m3_m3===null?"No data":Number(item.value_m3_m3).toFixed(4),item.rainfall_mm===null||item.rainfall_mm===undefined?"No data":Number(item.rainfall_mm).toFixed(2)]){const td=document.createElement("td");td.textContent=String(v);tr.append(td);}tbody.append(tr);}table.append(tbody);host.append(table);
+      showMessage("sde-moisture-message","Saved "+result.observations.length+" daily reference record(s). SHA-256: "+result.responseSha256.slice(0,16)+"…");
+    }catch(error){showMessage("sde-moisture-message",error.message,true);}
+    finally{button.disabled=false;button.textContent="Extract historical soil moisture";}
+  });
+}
+
 async function loadWorkspaceData() {
   initializeAuditWorkflow();
-  await Promise.all([loadProjects(), loadRegisteredFields(), loadAuditFieldOptions()]);
+  initializeSdeEvidence();
+  await Promise.all([loadProjects(), loadRegisteredFields(), loadAuditFieldOptions(), loadSdeFieldOptions(), loadSdeEvents()]);
 }
 
 async function loadProjects() {
