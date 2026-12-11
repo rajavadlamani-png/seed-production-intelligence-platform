@@ -289,8 +289,8 @@
     section("7C. Remote rainfall context");
     const archiveRainfall=(moistureExtractions||[]).flatMap(extraction=>(extraction.observations||[]).map(o=>({
       event:(sdeEvents||[]).find(e=>e.id===extraction.sde_event_id)?.event_ref||"Event reference unavailable",
-      date:o.date,value:o.rainfall_mm,provider:extraction.provider,product:extraction.product,
-      temporal:"Daily archive · Asia/Kolkata",spatial:extraction.spatial_support
+      date:o.date,value:o.rainfall_mm,provider:extraction.source_metadata?.rainfall?.provider||"Open-Meteo",product:extraction.source_metadata?.rainfall?.product||"Rainfall source not recorded",
+      temporal:"Daily archive · Asia/Kolkata",spatial:extraction.source_metadata?.rainfall?.spatial_support||"Rainfall spatial support not recorded"
     })));
     if(archiveRainfall.length){
       addTable(["SDE event","Observed date","Rainfall (mm/day)","Provider / product","Temporal support","Spatial support"],archiveRainfall.map(r=>[r.event,r.date,r.value===null||r.value===undefined?"No data":Number(r.value).toFixed(2),[r.provider,r.product].filter(Boolean).join(" · "),r.temporal,r.spatial]),4.8);
