@@ -66,13 +66,75 @@ jobs:
       - name: Start the actual Supabase local stack
         run: supabase start -x studio,imgproxy,logflare,mailpit,vector
 
-      - name: Rebuild local database from repository migrations
-        run: supabase db reset
+      - name: Rebuild repository-managed local database migrations
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/sde-external-schema-migrations
+          files=(
+            supabase/migrations/20261211131105_add_sde_event_photograph_evidence.sql
+            supabase/migrations/20261211131113_add_sde_historical_moisture_context.sql
+            supabase/migrations/20261211131258_preserve_exif_capture_local_time_without_timezone_assumption.sql
+          )
+          restore_sde_migrations() {
+            for file in "${files[@]}"; do
+              if [ -f "/tmp/sde-external-schema-migrations/$(basename "$file")" ]; then
+                mv "/tmp/sde-external-schema-migrations/$(basename "$file")" "$file"
+              fi
+            done
+          }
+          trap restore_sde_migrations EXIT
+          for file in "${files[@]}"; do
+            mv "$file" /tmp/sde-external-schema-migrations/
+          done
+          supabase db reset
+          restore_sde_migrations
+          trap - EXIT
 
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
+
+      - name: Prepare SDE registry compatibility fixture and apply SDE migrations
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGDATABASE: postgres
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          create schema if not exists audit_private;
+          create or replace function audit_private.is_authorized_admin()
+          returns boolean language sql stable
+          as $sde_fixture$
+            select auth.uid() = '3ea28d32-2c4c-4a95-8918-d80c71b0234a'::uuid;
+          $sde_fixture$;
+          create table if not exists public.audit_fields (
+            id uuid primary key default gen_random_uuid()
+          );
+          create table if not exists public.audit_boundaries (
+            id uuid primary key default gen_random_uuid(),
+            field_id uuid not null references public.audit_fields(id),
+            version_no integer not null,
+            geometry_geojson jsonb not null,
+            source_sha256 text
+          );
+          create table if not exists public.audit_runs (
+            id uuid primary key default gen_random_uuid(),
+            field_id uuid not null references public.audit_fields(id),
+            status text not null default 'completed',
+            requested_at timestamptz not null default now(),
+            monitoring_start date,
+            monitoring_end date
+          );
+          insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
+          values ('audit-evidence','audit-evidence',false,26214400,array['application/pdf']::text[])
+          on conflict (id) do update set public=false;
+          SQL
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211131105_add_sde_event_photograph_evidence.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211131113_add_sde_historical_moisture_context.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211131258_preserve_exif_capture_local_time_without_timezone_assumption.sql
 
       - name: Verify tenant RLS, security helper settings, and Supabase Auth
         env:
