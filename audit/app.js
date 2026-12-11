@@ -953,7 +953,7 @@ function exifMetadataFromJpeg(buffer) {
   const readAscii = (offset, length) => {
     let out = "";
     for (let i = 0; i < length && offset + i < view.byteLength; i++) out += String.fromCharCode(view.getUint8(offset + i));
-    return out.replace(/\\0+$/, "");
+    return out.replace(/\0+$/, "");
   };
   try {
     if (view.getUint16(0) !== 0xffd8) return { ...result, status: "UNSUPPORTED" };
@@ -985,7 +985,7 @@ function exifMetadataFromJpeg(buffer) {
       return null;
     };
     const root=entries(ifd0), exifPointer=root.get(0x8769)?.raw, gpsPointer=root.get(0x8825)?.raw;
-    if(exifPointer){const exif=entries(tiff+exifPointer);const stamp=exif.get(0x9003)||exif.get(0x9004);if(stamp){const value=readValue(stamp);if(typeof value==="string"&&/^\\d{4}:\\d{2}:\\d{2} \\d{2}:\\d{2}:\\d{2}$/.test(value)){const iso=value.replace(/^(.{4}):(.{2}):(.{2}) /,"$1-$2-$3T");result.captureTimestamp=iso;}}}
+    if(exifPointer){const exif=entries(tiff+exifPointer);const stamp=exif.get(0x9003)||exif.get(0x9004);if(stamp){const value=readValue(stamp);if(typeof value==="string"&&/^\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}$/.test(value)){const iso=value.replace(/^(.{4}):(.{2}):(.{2}) /,"$1-$2-$3T");result.captureTimestamp=iso;}}}
     if(gpsPointer){const gps=entries(tiff+gpsPointer);const refLat=readValue(gps.get(1)),lat=readValue(gps.get(2)),refLon=readValue(gps.get(3)),lon=readValue(gps.get(4));const decimal=v=>Array.isArray(v)&&v.length>=3?v[0]+v[1]/60+v[2]/3600:null;if(decimal(lat)!==null&&decimal(lon)!==null){result.latitude=decimal(lat)*(refLat==="S"?-1:1);result.longitude=decimal(lon)*(refLon==="W"?-1:1);}}
     result.status=(result.captureTimestamp||result.latitude!==null)?"EXTRACTED":"NO_METADATA";
     return result;
