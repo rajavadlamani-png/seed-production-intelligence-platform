@@ -798,7 +798,7 @@ async function generateAuditEvidenceReport(run,field,boundary){
     ]);
     const eventIds=(sdeEvents||[]).map(e=>e.id);
     const sdePhotos=eventIds.length?await restRequest("audit_sde_photographs?sde_event_id=in.("+eventIds.join(",")+")&select=sde_event_id,original_filename,mime_type,file_size_bytes,sha256,uploaded_at,capture_timestamp_exif,gps_latitude,gps_longitude,metadata_extraction_status,visible_timestamp_text,storage_path&order=uploaded_at.asc&limit=1000"):[];
-    for(const photo of (sdePhotos||[]).filter(p=>["image/jpeg","image/png"].includes(p.mime_type)).slice(0,12)){
+    for(const photo of (sdePhotos||[]).filter(p=>["image/jpeg","image/png"].includes(p.mime_type)).slice(0,8)){
       try{
         const storagePath=photo.storage_path.split("/").map(encodeURIComponent).join("/");
         const signResponse=await apiFetch(SUPABASE_URL+"/storage/v1/object/sign/audit-evidence/"+storagePath,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({expiresIn:300})});
@@ -806,7 +806,7 @@ async function generateAuditEvidenceReport(run,field,boundary){
         const signed=await signResponse.json();const path=signed.signedURL||signed.signedUrl;if(!path)continue;
         const signedUrl=path.startsWith("http")?path:path.startsWith("/storage/v1/")?SUPABASE_URL+path:SUPABASE_URL+"/storage/v1"+(path.startsWith("/")?path:"/"+path);
         const imageResponse=await apiFetch(signedUrl);if(!imageResponse.ok)continue;
-        const blob=await imageResponse.blob();if(blob.size>8*1024*1024)continue;
+        const blob=await imageResponse.blob();if(blob.size>4*1024*1024)continue;
         photo.image_data_uri=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);});
       }catch{}
     }
