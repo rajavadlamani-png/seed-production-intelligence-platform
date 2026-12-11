@@ -1126,6 +1126,9 @@ function initializeSdeEvidence() {
     const to=new Date(centre);to.setDate(to.getDate()+30);
     const today=new Date();today.setHours(23,59,59,999);const cappedTo=to>today?today:to;
     $("sde-moisture-start").value=iso(from);$("sde-moisture-end").value=iso(cappedTo);
+    // The SDE event selection populates these dates programmatically. Dispatch a
+    // change event so the satellite monitoring window follows the selected range.
+    $("sde-moisture-end").dispatchEvent(new Event("change",{bubbles:true}));
     $("sde-moisture-button").disabled=false;
   });
   $("sde-moisture-button").addEventListener("click",async()=>{
