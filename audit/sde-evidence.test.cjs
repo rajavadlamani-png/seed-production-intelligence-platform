@@ -47,3 +47,25 @@ test("Sentinel-1 candidate uses adjacent actual acquisitions and the existing pa
     rows[0],{...rows[1],date:"2026-06-20"}
   ]).length, 0);
 });
+
+test("historical ERA5-Land chart plots actual extraction dates and values separately", () => {
+  const svg = rules.historicalSoilMoistureChartSvg({observations:[
+    {date:"2026-01-07",value_m3_m3:0.161},
+    {date:"2026-01-08",value_m3_m3:0.159},
+    {date:"2026-03-08",value_m3_m3:0.135}
+  ]});
+  assert.match(svg,/ERA5-Land historical soil-moisture reference/);
+  assert.match(svg,/2026-01-07/);
+  assert.match(svg,/2026-03-08/);
+  assert.match(svg,/0\.1610 m³\/m³/);
+  assert.match(svg,/no interpolation/);
+});
+
+test("historical chart excludes null and non-numeric observations", () => {
+  const svg = rules.historicalSoilMoistureChartSvg({observations:[
+    {date:"2026-01-07",value_m3_m3:null},
+    {date:"2026-01-08",value_m3_m3:"not-a-number"}
+  ]});
+  assert.match(svg,/No valid historical soil-moisture observations/);
+  assert.doesNotMatch(svg,/2026-01-07/);
+});
