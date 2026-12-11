@@ -961,7 +961,7 @@ function exifMetadataFromJpeg(buffer) {
     while (offset + 4 < view.byteLength) {
       if (view.getUint8(offset) !== 0xff) break;
       const marker = view.getUint8(offset + 1), length = view.getUint16(offset + 2);
-      if (marker === 0xe1 && readAscii(offset + 4, 6) === "Exif\\0\\0") { tiff = offset + 10; break; }
+      if (marker === 0xe1 && readAscii(offset + 4, 6) === "Exif") { tiff = offset + 10; break; }
       if (length < 2) break;
       offset += 2 + length;
     }
