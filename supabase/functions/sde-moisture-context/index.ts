@@ -138,7 +138,7 @@ Deno.serve(async (req: Request) => {
       sde_event_id: event.id, run_id: runId, field_id: event.field_id, boundary_id: boundary.id,
       requested_by: authData.user.id,
       requested_start: from, requested_end: to, provider: "Open-Meteo", product: "ERA5-Land Historical Archive",
-      variable: "soil_moisture_7_to_28cm_mean", depth_interval: "7–28 cm", units: data.daily_units?.soil_moisture_7_to_28cm_mean || "m³/m³",
+      variable: "soil_moisture_7_to_28cm_mean", depth_interval: "7–28 cm", units: soilData.daily_units?.soil_moisture_7_to_28cm_mean || "m³/m³",
       latitude: point.latitude, longitude: point.longitude, spatial_support: metadata.spatial_support,
       observation_count: observations.length, observations, source_metadata: metadata,
       response_sha256: hash, processing_version: VERSION
@@ -152,7 +152,7 @@ Deno.serve(async (req: Request) => {
       ok: true, eventRef: event.event_ref, extractionId: saved.id, runId,
       source: "Open-Meteo ERA5-Land Historical Archive",
       variable: "soil_moisture_7_to_28cm_mean", depth: "7–28 cm",
-      units: data.daily_units?.soil_moisture_7_to_28cm_mean || "m³/m³",
+      units: soilData.daily_units?.soil_moisture_7_to_28cm_mean || "m³/m³",
       spatialSupport: metadata.spatial_support, observations,
       retrievedAt: saved.retrieved_at, responseSha256: hash, metadata,
       scientificStatus: "CONTEXT_ONLY",
