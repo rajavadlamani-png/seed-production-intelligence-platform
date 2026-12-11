@@ -209,7 +209,7 @@ The current scope does **not** include:
 
 - General-purpose field observation forms.
 - Crop stage, crop health or agronomic inspection.
-- Soil moisture, VWC or water-level measurements.
+- New in-field soil-moisture, VWC or water-level measurements. Existing remote/model-derived soil-moisture context is covered separately in Section 12.
 - Rainfall or irrigation records.
 - GPS field walks or new boundary capture.
 - Audio, voice notes or AI-generated field narratives.
@@ -278,3 +278,76 @@ Use neutral interpretation such as: “Gridded rainfall estimate for the field a
 - Rainfall remains a contextual data stream and is never treated as proof of an SDE.
 
 **Recommended implementation:** verify the dedicated audit database and source format, then build the minimal event-date + original-photograph intake. Do not build a broader field data collection system around evidence that does not exist.
+
+
+## 12. Historical soil-moisture / VWC context — reuse existing application APIs
+
+The SDE platform should bring the available historical soil-moisture capability into the same field/event evidence view and PDF report. Do not introduce a new provider or a new field data-entry workflow for this phase.
+
+### 12.1 Existing code capability verified
+
+The existing general VWC daily-capture Edge Function already contains:
+
+- An Open-Meteo Forecast API request for hourly `soil_moisture_9_to_27cm`.
+- An Open-Meteo Historical Archive API request using `start_date`, `end_date`, `models=era5_land` and `daily=soil_moisture_7_to_28cm_mean`.
+- A Sentinel-1 Statistics API request over a date range using the registered field boundary/bounds and daily aggregation intervals.
+- A provisional Sentinel-1 VV/VH-to-soil-moisture alignment model, trained against the Open-Meteo ERA5-Land archive values when sufficient matched records exist.
+
+This confirms that historical archive retrieval is already implemented in the general VWC capture function. It does **not** establish that the SDE workbench currently exposes a user-selectable historical date-range control or that the general VWC database is available to the dedicated audit Supabase project. Those integration points must be inspected before implementation.
+
+### 12.2 Keep the data streams distinct
+
+Display the following as separate series and identify the source on every chart, table and report page:
+
+1. **Open-Meteo ERA5-Land historical soil-moisture reference:** daily `soil_moisture_7_to_28cm_mean`, returned for a coordinate rounded to two decimal places by the existing function. This is a gridded/model-derived reference estimate, not a field measurement and not a polygon-average extraction.
+2. **Open-Meteo forecast soil moisture:** hourly `soil_moisture_9_to_27cm`. Keep forecast values visibly separate from historical archive values; do not splice forecast and archive series into one unlabeled continuous observation series.
+3. **Sentinel-1 VV/VH:** actual radar backscatter statistics for the field boundary and available acquisition intervals. These are satellite observables, not VWC measurements.
+4. **Sentinel-1 model-derived VWC:** provisional estimates from the existing VV/VH alignment model. Show only when the model is available and label the model version, training-pair count, training-field count and alignment RMSE. Do not label these values as measured VWC.
+5. **Sentinel-2 indices, where already available in the SDE workbench:** show optical indices and their actual five-day composite intervals separately. They are vegetation/surface reflectance indicators, not direct soil-moisture measurements.
+
+The existing archive function uses a point coordinate rounded to 0.01 degrees. Do not describe its output as polygon-average VWC. If a polygon-level spatial statistic is later required, it must be implemented using a source that returns spatially resolved cells/pixels and an explicit area-weighted zonal calculation, with valid-area coverage reported. Do not imply that the existing point archive request performs this calculation.
+
+### 12.3 Scientific interpretation and limitations
+
+- Preserve the provider's variable name, depth interval, model/source, units and returned grid metadata. Confirm the API response units before display; do not silently convert or relabel depth intervals.
+- ERA5-Land archive soil moisture at 7–28 cm and the forecast variable at 9–27 cm are similar but not identical depth definitions. Show their depth labels separately and do not treat them as interchangeable without a documented harmonisation method.
+- The archive value is a reanalysis/model estimate at a representative grid location. It is not a direct observation of the registered field's soil profile, ponding, standing water, drainage flow or water-table depth.
+- Sentinel-1 VV/VH backscatter is affected by more than soil moisture, including vegetation structure, surface roughness, incidence/acquisition geometry and water conditions. It cannot independently prove drainage or quantify VWC without a validated calibration.
+- The existing Sentinel-1 VWC alignment model uses ERA5-Land archive values as its reference target. Therefore the model output is not independent validation against in-situ ground truth. Report this dependency prominently; do not present the model and its ERA5-Land reference as two independent corroborating measurements.
+- Record missing dates, missing acquisitions, cloud/quality gaps, invalid values, model unavailability and spatial coverage. Do not interpolate or fill gaps unless a separately documented method is approved and clearly labelled.
+- Do not apply universal wet/dry or drainage thresholds as scientific conclusions. Any threshold must be justified for the soil, crop, depth, season and intended inference, and must be labelled as a screening criterion if not field-calibrated.
+- A temporal association between a reported SDE date and a change in a remote estimate is a review signal only. It is not proof that drainage occurred or that the event date is correct.
+
+### 12.4 Single SDE platform presentation
+
+Add a **Soil Moisture & VWC Context** section to the existing SDE event detail and PDF report. It should include:
+
+- Historical date-range selector linked to the SDE event and registered field.
+- Daily ERA5-Land reference series, with source and 7–28 cm depth label.
+- Sentinel-1 acquisition-level VV/VH series and actual acquisition dates.
+- Provisional Sentinel-1 model-derived VWC series, only where model output exists.
+- Forecast series in a visually separate panel/line, never merged silently with historical values.
+- Event-date marker and clearly stated date windows before/after the reported SDE date.
+- A compact data-quality/provenance table: provider, product/model, variable, depth, units, spatial reference/grid, temporal interval, retrieval time, valid/missing observations, model version and calibration dependency.
+
+The report should interpret trends descriptively (for example, increase, decrease, stable or insufficient data) and explain what each indicator can and cannot support. It must not automatically classify the SDE as verified, successful or compliant.
+
+### 12.5 Integration and security sequence
+
+1. Confirm whether the SDE audit environment can securely access the existing VWC observations/function and whether the two Supabase projects are separate.
+2. Reuse the existing Open-Meteo archive and Sentinel-1 extraction logic rather than creating a parallel provider implementation.
+3. Add a date-range extraction path to the SDE workbench, using the existing field boundary and event date.
+4. Persist source response/provenance and derived summaries in the SDE platform's approved data store only after its schema, RLS and access rules are inspected. Do not assume cross-project table access.
+5. Generate the SDE PDF from the same stored extraction run so charts, tables and interpretation are reproducible.
+
+### 12.6 Acceptance criteria
+
+- Historical retrieval accepts a field and explicit start/end dates.
+- The report identifies the existing Open-Meteo ERA5-Land archive as a model-derived point/grid reference, not polygon-average or ground-measured VWC.
+- Sentinel-1 backscatter and model-derived VWC are separate, with the model's ERA5-Land calibration dependency disclosed.
+- Forecast and historical data are not conflated.
+- The event date is marked without implying causal proof.
+- All charts and interpretations show data gaps, depth, units, temporal interval and provenance.
+- No new field measurement fields or additional field data-entry burden are introduced.
+- All historical evidence and report outputs remain within the SDE platform's access controls and audit trail.
+
