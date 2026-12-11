@@ -69,3 +69,22 @@ test("historical chart excludes null and non-numeric observations", () => {
   assert.match(svg,/No valid historical soil-moisture observations/);
   assert.doesNotMatch(svg,/2026-01-07/);
 });
+
+test("moisture chart uses ERA5-Land reference when no field-registered VWC exists", () => {
+  const svg = rules.vwcChartSvg([], {observations:[
+    {date:"2026-01-07",value_m3_m3:0.161},
+    {date:"2026-01-08",value_m3_m3:0.159},
+    {date:"2026-03-08",value_m3_m3:0.135}
+  ]});
+  assert.match(svg,/ERA5-Land historical soil-moisture reference/);
+  assert.match(svg,/Field-registered VWC remains unavailable/);
+  assert.doesNotMatch(svg,/FIELD-MATCHED VWC DATA UNAVAILABLE/);
+  assert.match(svg,/2026-01-07/);
+  assert.match(svg,/2026-03-08/);
+});
+
+test("moisture chart does not invent a series when both sources are empty", () => {
+  const svg = rules.vwcChartSvg([], null);
+  assert.match(svg,/NO MOISTURE SERIES AVAILABLE FOR THIS REPORT/);
+  assert.doesNotMatch(svg,/FIELD-MATCHED VWC DATA UNAVAILABLE/);
+});
