@@ -66,22 +66,20 @@ jobs:
             supabase/migrations/20261211131258_preserve_exif_capture_local_time_without_timezone_assumption.sql; do
             mv "$file" /tmp/sde-external-schema-migrations/
           done
-          restore_sde_migrations() {
-            for file in /tmp/sde-external-schema-migrations/*.sql; do
-              [ -f "$file" ] && mv "$file" supabase/migrations/
-            done
-          }
-          echo "SDE_MIGRATION_RESTORE=1" >> "$GITHUB_ENV"
-          trap restore_sde_migrations EXIT
       - name: Start the actual Supabase local stack
         run: supabase start -x studio,imgproxy,logflare,mailpit,vector
       - name: Restore SDE migrations after local stack startup
         if: always()
         run: |
           set -euo pipefail
-          for file in /tmp/sde-external-schema-migrations/*.sql; do
-            [ -f "$file" ] && mv "$file" supabase/migrations/
+          shopt -s nullglob
+          files=(/tmp/sde-external-schema-migrations/*.sql)
+          for file in "${files[@]}"; do
+            mv "$file" supabase/migrations/
           done
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No SDE migration files remained to restore."
+          fi
 
       - name: Inspect reserved local-stack ports
         run: |
