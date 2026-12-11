@@ -922,6 +922,32 @@ function initializeAuditWorkflow() {
   const iso=(d)=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
   end.value=iso(today);
   const from=new Date(today);from.setDate(from.getDate()-180);start.value=iso(from);
+
+  // The historical moisture window is the default satellite window. A deliberate
+  // edit to either satellite date detaches the pair until the user reapplies it.
+  const moistureStart=$("sde-moisture-start"),moistureEnd=$("sde-moisture-end");
+  const copyMoistureRange=$("audit-copy-moisture-range");
+  let satelliteRangeOverridden=false;
+  const syncSatelliteRange=()=>{
+    if(satelliteRangeOverridden||!moistureStart?.value||!moistureEnd?.value)return;
+    start.value=moistureStart.value;
+    end.value=moistureEnd.value;
+  };
+  moistureStart?.addEventListener("change",syncSatelliteRange);
+  moistureEnd?.addEventListener("change",syncSatelliteRange);
+  start.addEventListener("change",()=>{satelliteRangeOverridden=true;});
+  end.addEventListener("change",()=>{satelliteRangeOverridden=true;});
+  copyMoistureRange?.addEventListener("click",()=>{
+    if(!moistureStart?.value||!moistureEnd?.value||moistureStart.value>moistureEnd.value){
+      showMessage("audit-run-message","Enter a valid historical moisture start and end date first.",true);
+      return;
+    }
+    satelliteRangeOverridden=false;
+    start.value=moistureStart.value;
+    end.value=moistureEnd.value;
+    showMessage("audit-run-message","Satellite monitoring dates now match the historical moisture date range. Sentinel-1 and Sentinel-2 will use this same period.");
+  });
+  syncSatelliteRange();
   $("audit-field-select").addEventListener("change",()=>loadAuditFieldEvidence($("audit-field-select").value));
   $("audit-run-button").disabled=false;
   $("audit-run-form").addEventListener("submit",async(event)=>{
@@ -955,7 +981,6 @@ function initializeAuditWorkflow() {
     }catch(error){showMessage("audit-run-message",error.message,true);await loadAuditFieldEvidence(fieldId);}
     finally{button.disabled=false;button.textContent="Run satellite evidence extraction";}
   });
-  loadAuditFieldOptions();
 }
 
 
