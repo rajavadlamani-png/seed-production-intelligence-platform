@@ -154,6 +154,58 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129072345_field_boundary_kml_upload.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129072750_harden_kml_boundary_source_integrity.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129100000_create_drainage_audit_runs.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211131105_add_sde_event_photograph_evidence.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211131113_add_sde_historical_moisture_context.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211131258_preserve_exif_capture_local_time_without_timezone_assumption.sql
+
+
+      - name: Create minimal SDE audit schema compatibility shim
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA audit_private;
+          CREATE OR REPLACE FUNCTION audit_private.is_authorized_admin()
+          RETURNS boolean LANGUAGE sql STABLE AS $
+            SELECT auth.uid() = '3ea28d32-2c4c-4a95-8918-d80c71b0234a'::uuid;
+          $;
+          CREATE TABLE public.audit_fields (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
+          CREATE TABLE public.audit_boundaries (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            field_id uuid NOT NULL REFERENCES public.audit_fields(id),
+            version_no integer NOT NULL,
+            geometry_geojson jsonb NOT NULL,
+            source_sha256 text
+          );
+          CREATE TABLE public.audit_runs (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
+          CREATE TABLE public.audit_event_log (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            event_type text NOT NULL,
+            entity_type text NOT NULL,
+            entity_id uuid,
+            actor_id uuid,
+            details jsonb NOT NULL DEFAULT '{}'::jsonb
+          );
+          INSERT INTO storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
+          VALUES ('audit-evidence','audit-evidence',false,26214400,ARRAY['application/pdf']::text[]);
+          SQL
+
+      - name: Apply SDE event and historical context migrations
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211131105_add_sde_event_photograph_evidence.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211131113_add_sde_historical_moisture_context.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211131258_preserve_exif_capture_local_time_without_timezone_assumption.sql
+
+      - name: Verify SDE event evidence RLS and EXIF timestamp semantics
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          BEGIN
+            IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid='public.audit_sde_events'::regclass) THEN RAISE EXCEPTION 'SDE events RLS is not enabled'; END IF;
+            IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid='public.audit_sde_photographs'::regclass) THEN RAISE EXCEPTION 'SDE photographs RLS is not enabled'; END IF;
+            IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid='public.audit_sde_moisture_extractions'::regclass) THEN RAISE EXCEPTION 'SDE moisture extraction RLS is not enabled'; END IF;
+            IF (SELECT data_type FROM information_schema.columns WHERE table_schema='public' AND table_name='audit_sde_photographs' AND column_name='capture_timestamp_exif') <> 'timestamp without time zone' THEN RAISE EXCEPTION 'EXIF capture timestamp must not assume a timezone'; END IF;
+            IF NOT EXISTS (SELECT 1 FROM storage.buckets WHERE id='audit-evidence' AND public=false AND 'image/jpeg'=ANY(allowed_mime_types) AND 'image/png'=ANY(allowed_mime_types) AND 'image/webp'=ANY(allowed_mime_types)) THEN RAISE EXCEPTION 'Private audit evidence bucket image MIME types were not added'; END IF;
+          END $;
+          SQL
 
       - name: Verify fresh drainage audit evidence tenant and write controls
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/drainage_audit_runs_smoke.sql
