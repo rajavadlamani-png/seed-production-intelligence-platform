@@ -1099,7 +1099,8 @@ function initializeSdeEvidence() {
     const centre=new Date(row.reported_sde_date+"T12:00:00");
     const from=new Date(centre);from.setDate(from.getDate()-30);
     const to=new Date(centre);to.setDate(to.getDate()+30);
-    $("sde-moisture-start").value=iso(from);$("sde-moisture-end").value=iso(to);
+    const today=new Date();today.setHours(23,59,59,999);const cappedTo=to>today?today:to;
+    $("sde-moisture-start").value=iso(from);$("sde-moisture-end").value=iso(cappedTo);
     $("sde-moisture-button").disabled=false;
   });
   $("sde-moisture-button").addEventListener("click",async()=>{
