@@ -1,1 +1,1 @@
-alter table public.audit_sde_photographs alter column capture_timestamp_exif type timestamp without time zone using capture_timestamp_exif at time zone 'UTC';
+alter table public.audit_sde_photographs alter column capture_timestamp_exif type timestamp without time zone using capture_timestamp_exif;
