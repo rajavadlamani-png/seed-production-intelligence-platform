@@ -97,7 +97,7 @@ Deno.serve(async (req: Request) => {
       daily_units: data.daily_units || {},
       rainfall_variable: "precipitation_sum", rainfall_units: data.daily_units?.precipitation_sum || "mm",
       boundary: { id: boundary.id, version_no: boundary.version_no, sha256: boundary.source_sha256 },
-      spatial_support: "ERA5-Land gridded reference at polygon centroid rounded to 0.01 degree; not polygon-average and not field-measured",
+      spatial_support: "ERA5-Land gridded reference at centroid of the first polygon exterior ring rounded to 0.01 degree; not full MultiPolygon area-weighted, not polygon-average and not field-measured",
       temporal_support: "daily historical archive; Asia/Kolkata timezone",
       calibration_note: "This ERA5-Land series is a model-derived reference. It is not independent ground-truth validation for any Sentinel-1 model calibrated against the same series."
     };
