@@ -279,6 +279,23 @@
     return "<svg xmlns='http://www.w3.org/2000/svg' width='"+W+"' height='"+H+"' viewBox='0 0 "+W+" "+H+"'>"+svg+"</svg>";
   }
 
+  function uniqueMoistureSeries(extractions) {
+    const seen=new Set(),result=[];
+    for(const extraction of (extractions||[])){
+      const observations=(extraction.observations||[]).filter(o=>o.value_m3_m3!==null&&o.value_m3_m3!==undefined&&o.value_m3_m3!==""&&Number.isFinite(Number(o.value_m3_m3)));
+      if(!observations.length)continue;
+      const signature=[
+        extraction.variable||"",extraction.depth_interval||"",extraction.units||"",
+        Number(extraction.latitude).toFixed(2),Number(extraction.longitude).toFixed(2),
+        observations.map(o=>dateOnly(o.date)+"="+Number(o.value_m3_m3).toFixed(6)).join("|")
+      ].join("::");
+      if(seen.has(signature))continue;
+      seen.add(signature);
+      result.push({...extraction,observations});
+    }
+    return result;
+  }
+
   async function generate({run,field,boundary,observations,sdeEvents=[],sdePhotos=[],rainfall=[],moistureExtractions=[],vwcObservations=[]}) {
     if(!window.pdfMake)throw new Error("PDF library did not load. Refresh the page and try again.");
     const generatedAt=new Date().toISOString(),summary=run.summary||{};
@@ -339,39 +356,38 @@
       ["Original KML",boundary?.original_filename||"Not recorded"],["Boundary source SHA-256",boundary?.source_sha256||"Not recorded"],
       ["Location verification",field.location_verified_status||"UNABLE_TO_VERIFY"]
     ],7);
-    section("3. Satellite observation graphs");
+    section("3. Satellite observation evidence");
     para("Sentinel-1 · VV, VH and VV−VH backscatter","subhead");
     const s1Svg=lineChartSvg(s1Rows,["vvDb","vhDb","vvMinusVhDb"],["VV (dB)","VH (dB)","VV − VH (dB)"],"Sentinel-1 field backscatter · "+field.field_code,events);
     if(s1Svg)body.push({svg:s1Svg,fit:[760,455],alignment:"center",margin:[0,2,0,5]});else para("No Sentinel-1 acquisitions were saved in this run.");
     para("VV, VH and VV−VH are plotted at actual acquisition dates. Red shading marks each candidate detection interval between the preceding water-related acquisition and the next acquisition outside both water-related bands. Gaps are not interpolated; line segments are broken when the gap exceeds 18 days.");
     para("Sentinel-1 remains a radar screening stream. Its candidate interval is bounded by actual acquisition dates and is not a measured drainage timestamp.");
     section("3A. Model-derived VWC evidence · separate time series");
-    const primaryHistoricalExtraction=(moistureExtractions||[]).find(e=>(e.observations||[]).some(o=>o.value_m3_m3!==null&&o.value_m3_m3!==undefined&&o.value_m3_m3!==""&&Number.isFinite(Number(o.value_m3_m3))));
+    const historicalExtractions=uniqueMoistureSeries(moistureExtractions);
+    const primaryHistoricalExtraction=historicalExtractions.slice().sort((a,b)=>(b.observations||[]).length-(a.observations||[]).length)[0]||null;
     const vwcSvg=vwcChartSvg(vwcObservations,primaryHistoricalExtraction);
     body.push({svg:vwcSvg,fit:[760,300],alignment:"center",margin:[0,2,0,5]});
+    para("The chart uses field-registered model-derived VWC only when an exact field mapping and eligible quality flags are present. Otherwise, it displays the linked ERA5-Land historical reference series. The two sources are not interchangeable; the reference series is not field-measured VWC, a polygon average or independent corroboration of Sentinel-1 model alignment.");
     para("Agreed screening bands: <0.15 m³/m³ dry / near-dry; 0.15–0.25 intermediate; >0.25–0.40 very wet / potentially flooded; >0.40 heavily saturated / potentially waterlogged. These are project screening bands, not universal or locally validated calibration thresholds.");
-    section("3B. Historical ERA5-Land soil-moisture reference · representative coordinate");
-    const historicalExtractions=(moistureExtractions||[]).filter(e=>(e.observations||[]).some(o=>o.value_m3_m3!==null&&o.value_m3_m3!==undefined&&o.value_m3_m3!==""&&Number.isFinite(Number(o.value_m3_m3))));
-    if(historicalExtractions.length){
-      historicalExtractions.forEach(extraction=>{
-        const linkedEvent=(sdeEvents||[]).find(e=>e.id===extraction.sde_event_id);
-        para("Source: "+extraction.provider+" · "+extraction.product+" · "+extraction.variable+" · depth "+extraction.depth_interval+" · "+extraction.units+" · event "+(linkedEvent?.event_ref||"reference unavailable"));
-        const chart=historicalSoilMoistureChartSvg(extraction);
-        body.push({svg:chart,fit:[760,300],alignment:"center",margin:[0,2,0,5]});
-        para("Representative coordinate: "+extraction.latitude+", "+extraction.longitude+" · spatial support: "+extraction.spatial_support+". The chart plots only the actual observations returned in this saved extraction; gaps are not interpolated.");
-      });
-      para("Interpretation: this is an ERA5-Land gridded model-derived soil-moisture reference (7–28 cm mean where identified by the source variable), not field-measured VWC and not a polygon-average estimate. The agreed bands are screening references, not locally calibrated thresholds.");
+    section("3B. Moisture data source and spatial qualification");
+    if(primaryHistoricalExtraction){
+      const linkedEvent=(sdeEvents||[]).find(e=>e.id===primaryHistoricalExtraction.sde_event_id);
+      para("Historical reference source: "+primaryHistoricalExtraction.provider+" · "+primaryHistoricalExtraction.product+" · "+primaryHistoricalExtraction.variable+" · depth "+primaryHistoricalExtraction.depth_interval+" · "+primaryHistoricalExtraction.units+" · event "+(linkedEvent?.event_ref||"reference unavailable"));
+      para("Representative coordinate: "+primaryHistoricalExtraction.latitude+", "+primaryHistoricalExtraction.longitude+" · spatial support: "+primaryHistoricalExtraction.spatial_support+". The plotted series contains actual extracted observations only; gaps are not interpolated.");
+      if(vwcObservations.length){
+        body.push({svg:historicalSoilMoistureChartSvg(primaryHistoricalExtraction),fit:[760,270],alignment:"center",margin:[0,2,0,5]});
+      }
+      para("ERA5-Land is a gridded model-derived reference (7–28 cm mean where identified by the source variable). It is not field-measured VWC and is not a polygon-average estimate. Its use here is contextual, not an event-confirmation stream.");
     } else {
-      para("No historical ERA5-Land observations are linked to this audit run. This is distinct from the separate field-registered VWC workspace status.");
+      para("No valid historical ERA5-Land observations are linked to this audit run. This is distinct from the separate field-registered VWC workspace status.");
     }
     if(vwcObservations.length){
       addTable(["Date","Model-derived VWC (m³/m³)","Band","Source / quality"],vwcObservations.map(o=>[dateOnly(o.observed_on||o.date),fmt(o.value_m3_m3),vwcBand(Number(o.value_m3_m3)),[o.source_label||o.source||"Not recorded",o.quality_flag||"Not recorded"].join(" · ")]),6);
     } else {
-      para("No field-matched VWC observations are available for field "+field.field_code+". The separate VWC workspace did not contain an exact field-code match; unrelated WH-SYN-* series are excluded. The graph therefore shows only the agreed bands and an explicit unavailable status.");
+      para("No field-matched VWC observations are available for field "+field.field_code+". Unrelated WH-SYN-* synthetic series are excluded. The ERA5-Land reference shown above must not be described as field-registered VWC.");
     }
-    para("VWC transition screening, when field-matched observations become available, requires an actual earlier observation above 0.25 followed by an actual later observation below 0.15 within 18 days. Only model-derived observations with recorded model-estimate quality flags are eligible. No interpolation or field-measured status is implied.");
-    section("3B. Sentinel-2 complementary optical evidence");
-    section("3A. Sentinel-2 complementary optical evidence");
+    para("VWC transition screening, when eligible field-matched observations become available, requires an actual earlier observation above 0.25 followed by an actual later observation below 0.15 within 18 days. No interpolation or field-measured status is implied.");
+    section("3C. Sentinel-2 complementary optical evidence");
     const s2Svg=s2ChartSvg(s2);
     if(s2Svg)body.push({svg:s2Svg,fit:[760,400],alignment:"center",margin:[0,2,0,5]});else para("No Sentinel-2 composites were saved in this run.");
     para("Sentinel-2 values are five-day aggregation composites (P5D). Interval start and end dates are not individual scene acquisition timestamps. Provider sampleCount, noDataCount and geometryPixelCount are retained as separate fields and are not assumed to reconcile arithmetically.");
@@ -448,19 +464,23 @@
     para("Original photograph bytes are retained in private evidence storage. EXIF capture time and visible timestamp text are distinct metadata items; neither is treated as tamper-proof or independently verified. Upload time is not capture time.");
     section("7B. Historical soil-moisture reference context");
     if((moistureExtractions||[]).length){
-      for(const extraction of moistureExtractions){
+      const validExtractions=(moistureExtractions||[]).filter(e=>(e.observations||[]).some(o=>o.value_m3_m3!==null&&o.value_m3_m3!==undefined&&o.value_m3_m3!==""&&Number.isFinite(Number(o.value_m3_m3))));
+      const series=uniqueMoistureSeries(validExtractions);
+      const provenanceRows=validExtractions.map(extraction=>{
         const linkedEvent=(sdeEvents||[]).find(e=>e.id===extraction.sde_event_id);
-        para("Event: "+(linkedEvent?.event_ref||"Event reference unavailable")+" · "+extraction.provider+" · "+extraction.product+" · "+extraction.variable+" · depth "+extraction.depth_interval+" · "+extraction.units);
-        para("Requested period: "+extraction.requested_start+" to "+extraction.requested_end+". Spatial support: "+extraction.spatial_support);
+        return [linkedEvent?.event_ref||"Event reference unavailable",extraction.provider,extraction.product,extraction.variable,extraction.depth_interval,extraction.requested_start+" to "+extraction.requested_end,extraction.latitude+", "+extraction.longitude,(extraction.observations||[]).length,extraction.response_sha256||"Not recorded"];
+      });
+      if(provenanceRows.length)addTable(["Event","Provider","Product","Variable","Depth","Requested period","Coordinate","Rows","Response SHA-256"],provenanceRows,5.2);
+      para("The extraction register preserves each saved retrieval record. Identical observation series are not re-plotted or re-tabulated; the canonical observation table below is shown once per distinct series.");
+      for(const extraction of series){
         const rows=(extraction.observations||[]).map(o=>[o.date,o.value_m3_m3===null||o.value_m3_m3===undefined?"No data":Number(o.value_m3_m3).toFixed(4)]);
         addTable(["Date","ERA5-Land soil moisture (m³/m³)"],rows,6);
-        para("Normalized response JSON SHA-256: "+extraction.response_sha256+" · Retrieved: "+extraction.retrieved_at+" · Representative coordinate: "+extraction.latitude+", "+extraction.longitude);
       }
     } else para("No historical soil-moisture archive extraction is linked to this audit run. The archive retrieval is available from the SDE event panel.");
     para("Scientific qualification: ERA5-Land soil moisture is a gridded model-derived reference at a representative coordinate rounded to 0.01° (approximately 0.1° native resolution). It is not in-field measured VWC or a polygon average. Rainfall is retrieved separately from ERA5 at its returned grid coordinate (approximately 0.25° native resolution). Neither dataset is field-measured or proof of ponding or drainage. The existing Sentinel-1 model-alignment workflow uses ERA5-Land soil moisture as a reference target; it is not independent corroborating measurement.");
     para("The field-registered VWC graph is a separate model-derived evidence stream. It remains unavailable until an exact field-code and season/boundary mapping is established in the VWC workspace. This does not mean historical soil-moisture data are absent: the ERA5-Land reference series is plotted separately above. No unrelated synthetic field series is transferred, and no substitute or synthetic VWC values are generated.");
     section("7C. Remote rainfall context");
-    const archiveRainfall=(moistureExtractions||[]).flatMap(extraction=>(extraction.observations||[]).map(o=>({
+    const archiveRainfall=uniqueMoistureSeries(moistureExtractions).flatMap(extraction=>(extraction.observations||[]).map(o=>({
       event:(sdeEvents||[]).find(e=>e.id===extraction.sde_event_id)?.event_ref||"Event reference unavailable",
       date:o.date,value:o.rainfall_mm,provider:extraction.source_metadata?.rainfall?.provider||"Open-Meteo",product:extraction.source_metadata?.rainfall?.product||"Rainfall source not recorded",
       temporal:"Daily archive · Asia/Kolkata",spatial:extraction.source_metadata?.rainfall?.spatial_support||"Rainfall spatial support not recorded"
