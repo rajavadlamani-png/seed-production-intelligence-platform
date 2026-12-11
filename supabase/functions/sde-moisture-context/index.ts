@@ -72,37 +72,67 @@ Deno.serve(async (req: Request) => {
   if (!boundary) return json({ error: "No registered field boundary is available for this event." }, 422);
   try {
     const point = polygonPoint(boundary.geometry_geojson);
-    const params = new URLSearchParams({
+    const soilParams = new URLSearchParams({
       latitude: String(point.latitude), longitude: String(point.longitude),
-      start_date: from, end_date: to, daily: "soil_moisture_7_to_28cm_mean,precipitation_sum",
+      start_date: from, end_date: to, daily: "soil_moisture_7_to_28cm_mean",
       models: "era5_land", timezone: "Asia/Kolkata"
     });
-    const requestUrl = "https://archive-api.open-meteo.com/v1/archive?" + params.toString();
-    const response = await fetch(requestUrl, { headers: { Accept: "application/json" } });
-    const responseText = await response.text();
-    let data: any;
-    try { data = responseText ? JSON.parse(responseText) : {}; } catch { throw new Error("Historical archive returned invalid JSON."); }
-    if (!response.ok) throw new Error("Open-Meteo Archive API HTTP " + response.status + ": " + String(data.reason || data.error || "request failed").slice(0, 300));
-    const dates: string[] = data?.daily?.time || [];
-    const values: any[] = data?.daily?.soil_moisture_7_to_28cm_mean || [];
-    const rainfall: any[] = data?.daily?.precipitation_sum || [];
-    if (!dates.length || dates.length !== values.length) throw new Error("Historical archive did not return a complete daily soil-moisture series.");
-    const observations = dates.map((date, i) => ({
-      date, value_m3_m3: values[i] === null || values[i] === undefined ? null : Number(values[i]),
-      rainfall_mm: rainfall[i] === null || rainfall[i] === undefined ? null : Number(rainfall[i])
-    })).filter(row => row.value_m3_m3 === null || (Number.isFinite(row.value_m3_m3) && row.value_m3_m3 >= 0 && row.value_m3_m3 <= 1));
-    const raw = JSON.stringify(data);
+    const rainfallParams = new URLSearchParams({
+      latitude: String(point.latitude), longitude: String(point.longitude),
+      start_date: from, end_date: to, daily: "precipitation_sum",
+      models: "era5", timezone: "Asia/Kolkata"
+    });
+    const fetchArchive = async (params: URLSearchParams, label: string) => {
+      const requestUrl = "https://archive-api.open-meteo.com/v1/archive?" + params.toString();
+      const response = await fetch(requestUrl, { headers: { Accept: "application/json" } });
+      const responseText = await response.text();
+      let payload: any;
+      try { payload = responseText ? JSON.parse(responseText) : {}; } catch { throw new Error(label + " archive returned invalid JSON."); }
+      if (!response.ok) throw new Error(label + " archive API HTTP " + response.status + ": " + String(payload.reason || payload.error || "request failed").slice(0, 300));
+      return { payload, requestUrl, params: Object.fromEntries(params.entries()) };
+    };
+    // ERA5-Land supplies the requested soil-moisture variable but not precipitation.
+    // Retrieve precipitation from ERA5 separately and preserve each dataset's provenance.
+    const [soilResult, rainfallResult] = await Promise.all([
+      fetchArchive(soilParams, "ERA5-Land soil-moisture"),
+      fetchArchive(rainfallParams, "ERA5 precipitation")
+    ]);
+    const soilData = soilResult.payload;
+    const rainfallData = rainfallResult.payload;
+    const dates: string[] = soilData?.daily?.time || [];
+    const values: any[] = soilData?.daily?.soil_moisture_7_to_28cm_mean || [];
+    const rainfallDates: string[] = rainfallData?.daily?.time || [];
+    const rainfallValues: any[] = rainfallData?.daily?.precipitation_sum || [];
+    if (!dates.length || dates.length !== values.length) throw new Error("ERA5-Land archive did not return a complete daily soil-moisture series.");
+    if (!rainfallDates.length || rainfallDates.length !== rainfallValues.length) throw new Error("ERA5 archive did not return a complete daily precipitation series.");
+    const rainfallByDate = new Map(rainfallDates.map((date, i) => [date, rainfallValues[i]]));
+    const observations = dates.map((date, i) => {
+      const soilValue = values[i];
+      const rainValue = rainfallByDate.get(date);
+      return {
+        date, value_m3_m3: soilValue === null || soilValue === undefined ? null : Number(soilValue),
+        rainfall_mm: rainValue === null || rainValue === undefined ? null : Number(rainValue)
+      };
+    }).filter(row => row.value_m3_m3 === null || (Number.isFinite(row.value_m3_m3) && row.value_m3_m3 >= 0 && row.value_m3_m3 <= 1));
+    const raw = JSON.stringify({ era5_land_soil_moisture: soilData, era5_precipitation: rainfallData });
     const hash = await sha256(raw);
     const metadata = {
-      request: { provider: "Open-Meteo", endpoint: "archive-api.open-meteo.com/v1/archive", params: Object.fromEntries(params.entries()) },
-      returned_grid: { latitude: data.latitude, longitude: data.longitude, elevation: data.elevation, timezone: data.timezone },
-      daily_units: data.daily_units || {},
-      response_hash_basis: "SHA-256 of JSON.stringify(parsed Open-Meteo response)",
-      rainfall_variable: "precipitation_sum", rainfall_units: data.daily_units?.precipitation_sum || "mm",
+      request: { provider: "Open-Meteo", endpoint: "archive-api.open-meteo.com/v1/archive", params: { soil_moisture: soilResult.params, precipitation: rainfallResult.params } },
+      returned_grid: {
+        soil_moisture: { latitude: soilData.latitude, longitude: soilData.longitude, elevation: soilData.elevation, timezone: soilData.timezone },
+        precipitation: { latitude: rainfallData.latitude, longitude: rainfallData.longitude, elevation: rainfallData.elevation, timezone: rainfallData.timezone }
+      },
+      daily_units: { soil_moisture: soilData.daily_units || {}, precipitation: rainfallData.daily_units || {} },
+      response_hash_basis: "SHA-256 of JSON.stringify({era5_land_soil_moisture: parsed ERA5-Land response, era5_precipitation: parsed ERA5 response})",
+      rainfall: {
+        provider: "Open-Meteo", product: "ERA5 Historical Archive", model: "era5",
+        variable: "precipitation_sum", units: rainfallData.daily_units?.precipitation_sum || "mm",
+        spatial_support: "ERA5 gridded reference at the returned ERA5 grid coordinate; approximately 0.25 degree resolution, not field-gauge measured or polygon-average"
+      },
       boundary: { id: boundary.id, version_no: boundary.version_no, sha256: boundary.source_sha256 },
-      spatial_support: "ERA5-Land gridded reference at centroid of the first polygon exterior ring rounded to 0.01 degree; not full MultiPolygon area-weighted, not polygon-average and not field-measured",
-      temporal_support: "daily historical archive; Asia/Kolkata timezone",
-      calibration_note: "This ERA5-Land series is a model-derived reference. It is not independent ground-truth validation for any Sentinel-1 model calibrated against the same series."
+      spatial_support: "Soil moisture: ERA5-Land gridded reference at centroid of the first polygon exterior ring rounded to 0.01 degree; approximately 0.1 degree resolution, not full MultiPolygon area-weighted, not polygon-average and not field-measured. Precipitation: separately retrieved ERA5 gridded reference at its returned grid coordinate; approximately 0.25 degree resolution.",
+      temporal_support: "Daily historical archive; Asia/Kolkata timezone",
+      calibration_note: "ERA5-Land soil moisture and ERA5 precipitation are separate model-derived gridded references at different native spatial resolutions. Neither is field-measured. ERA5-Land is not independent ground-truth validation for any Sentinel-1 model calibrated against the same series."
     };
     const { data: saved, error: saveError } = await admin.from("audit_sde_moisture_extractions").insert({
       sde_event_id: event.id, run_id: runId, field_id: event.field_id, boundary_id: boundary.id,
@@ -126,7 +156,7 @@ Deno.serve(async (req: Request) => {
       spatialSupport: metadata.spatial_support, observations,
       retrievedAt: saved.retrieved_at, responseSha256: hash, metadata,
       scientificStatus: "CONTEXT_ONLY",
-      note: "Model-derived gridded reference only. Not in-field measured VWC, not polygon-average, and not proof of ponding or drainage."
+      note: "Soil moisture is an ERA5-Land model-derived reference (approximately 0.1° grid); precipitation is separately retrieved from ERA5 (approximately 0.25° grid). Neither is field-measured, polygon-average, or proof of ponding or drainage."
     });
   } catch (error) {
     return json({ error: String((error as Error)?.message || error).slice(0, 700) }, 502);
