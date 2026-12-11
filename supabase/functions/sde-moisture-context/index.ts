@@ -106,6 +106,7 @@ Deno.serve(async (req: Request) => {
     };
     const { data: saved, error: saveError } = await admin.from("audit_sde_moisture_extractions").insert({
       sde_event_id: event.id, run_id: runId, field_id: event.field_id, boundary_id: boundary.id,
+      requested_by: authData.user.id,
       requested_start: from, requested_end: to, provider: "Open-Meteo", product: "ERA5-Land Historical Archive",
       variable: "soil_moisture_7_to_28cm_mean", depth_interval: "7–28 cm", units: data.daily_units?.soil_moisture_7_to_28cm_mean || "m³/m³",
       latitude: point.latitude, longitude: point.longitude, spatial_support: metadata.spatial_support,
