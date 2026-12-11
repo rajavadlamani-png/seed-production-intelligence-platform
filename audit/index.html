@@ -238,7 +238,8 @@
             <label>Sentinel-1 relative orbit<select id="audit-orbit"><option value="">Most frequent available</option></select></label>
             <label>Orbit direction<select id="audit-direction"><option value="">Automatic</option><option value="ASCENDING">Ascending</option><option value="DESCENDING">Descending</option></select></label>
           </div>
-          <p class="muted small">Maximum period: 365 days. Only actual satellite acquisition dates are retained; no daily interpolation. Sentinel-2 will be linked to the same field and period.</p>
+          <p class="muted small">Maximum period: 365 days. The dates initially follow the historical moisture range above. Edit either satellite date to override; use the button below to restore the shared range. Sentinel-1 and Sentinel-2 use the same selected period. Only actual satellite acquisition dates are retained; no daily interpolation.</p>
+          <div class="form-action"><button class="button secondary" id="audit-copy-moisture-range" type="button">Use historical moisture date range</button></div>
           <button class="button primary" id="audit-run-button" type="submit" disabled>Run satellite evidence extraction</button>
         </form>
         <p id="audit-run-message" class="message" role="status">Run a field-level evidence extraction. Interpretations remain disabled until independent validation.</p>
@@ -480,6 +481,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.23/build/pdfmake.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.23/build/vfs_fonts.js"></script>
   <script defer src="./sde-pdf.js?v=sde-integrated-evidence-20261211-v1"></script>
-  <script type="module" src="./app.js?v=sde-integrated-evidence-20261211-v1"></script>
+  <script type="module" src="./app.js?v=sde-integrated-evidence-20261211-v2"></script>
 </body>
 </html>
