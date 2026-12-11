@@ -262,6 +262,28 @@
       classified.map(x=>[x.row.date,fmt(x.row.vvDb),fmt(x.row.vhDb),fmt(x.row.vvMinusVhDb),x.classification?.label||"No direct paired reference-band match"]),6);
     section("7. Field activity annotations");
     para("No SDE field-activity annotation source is currently connected to this report. Planting, drainage and harvest actions are therefore unavailable here and are not inferred from satellite data.");
+    section("7A. Field-reported Single Drainage Event and original photographs");
+    const eventRows=(sdeEvents||[]).map(e=>[e.event_ref,e.reported_sde_date,e.photograph_status,e.source_record_reference||"Not supplied",dateOnly(e.registered_at)]);
+    addTable(["Event reference","Reported SDE date","Photo status","Source reference","Registered"],eventRows,6);
+    const photoRows=(sdePhotos||[]).map(p=>[p.original_filename,p.mime_type,String(p.file_size_bytes)+" bytes",p.sha256,p.capture_timestamp_exif||"Not present",p.visible_timestamp_text||"Not transcribed",p.metadata_extraction_status]);
+    addTable(["Original filename","Type","File size","SHA-256","EXIF capture time (timezone not asserted)","Visible timestamp","Metadata status"],photoRows,5.2);
+    para("Original photograph bytes are retained in private evidence storage. EXIF capture time and visible timestamp text are distinct metadata items; neither is treated as tamper-proof or independently verified. Upload time is not capture time.");
+    section("7B. Historical soil-moisture reference context");
+    if((moistureExtractions||[]).length){
+      for(const extraction of moistureExtractions){
+        para(extraction.provider+" · "+extraction.product+" · "+extraction.variable+" · depth "+extraction.depth_interval+" · "+extraction.units);
+        para("Requested period: "+extraction.requested_start+" to "+extraction.requested_end+". Spatial support: "+extraction.spatial_support);
+        const rows=(extraction.observations||[]).map(o=>[o.date,o.value_m3_m3===null||o.value_m3_m3===undefined?"No data":Number(o.value_m3_m3).toFixed(4)]);
+        addTable(["Date","ERA5-Land soil moisture (m³/m³)"],rows,6);
+        para("Response SHA-256: "+extraction.response_sha256+" · Retrieved: "+extraction.retrieved_at);
+      }
+    } else para("No historical soil-moisture archive extraction is linked to this audit run. The archive retrieval is available from the SDE event panel.");
+    para("Scientific qualification: ERA5-Land is a gridded model-derived reference at a representative coordinate rounded to 0.01°. It is not in-field measured VWC, not a polygon average and not proof of ponding or drainage. The existing Sentinel-1 model-alignment workflow uses this archive as a reference target; these are not independent corroborating measurements.");
+    section("7C. Remote rainfall context");
+    if((rainfall||[]).length){
+      addTable(["Observed date","Rainfall (mm)","Provider / product","Temporal support","Spatial resolution"],rainfall.map(r=>[r.observed_on??(r.period_start+" to "+r.period_end),r.rainfall_mm===null?"No data":Number(r.rainfall_mm).toFixed(2),[r.provider,r.dataset_version,r.source_product_type].filter(Boolean).join(" · "),r.temporal_support||"Not recorded",r.spatial_resolution||"Not recorded"]),6);
+      para("Rainfall values are remote gridded context, not a field-gauge measurement, standing-water observation or proof of drainage. Product accumulation interval and spatial support must be reviewed before interpretation.");
+    } else para("No rainfall observations are linked to this audit run.");
     section("8. Processing and evidence provenance");
     const uniq=key=>[...new Set(observations.map(o=>o[key]).filter(Boolean))].join("; ")||"Not retained";
     addTable(["Parameter","Value"],[
