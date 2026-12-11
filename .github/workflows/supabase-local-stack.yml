@@ -96,9 +96,6 @@ jobs:
           echo "Listening processes on Supabase ports:"
           sudo ss -ltnp | grep -E ':(54321|54322|54323|54324|54325|54326|54327|54328|54329)\\b' || true
 
-      - name: Rebuild repository-managed local database migrations
-        run: supabase db reset
-
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
