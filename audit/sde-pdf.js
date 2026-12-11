@@ -159,7 +159,7 @@
     }).join("");
     return "<svg xmlns='http://www.w3.org/2000/svg' width='900' height='"+H+"' viewBox='0 0 900 "+H+"'>"+panels+"</svg>";
   }
-  async function generate({run,field,boundary,observations}) {
+  async function generate({run,field,boundary,observations,sdeEvents=[],sdePhotos=[],rainfall=[],moistureExtractions=[]}) {
     if(!window.pdfMake)throw new Error("PDF library did not load. Refresh the page and try again.");
     const generatedAt=new Date().toISOString(),summary=run.summary||{};
     const s1=observations.filter(o=>o.sensor==="S1"),s2=observations.filter(o=>o.sensor==="S2");
