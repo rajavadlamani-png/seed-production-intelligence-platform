@@ -1101,8 +1101,8 @@ function initializeSdeEvidence() {
       const host=$("sde-moisture-results");host.replaceChildren();
       const note=document.createElement("p");note.className="muted small";note.textContent=result.source+" · "+result.depth+" · "+result.units+" · "+result.spatialSupport;host.append(note);
       const table=document.createElement("table"),thead=document.createElement("thead"),hr=document.createElement("tr");
-      for(const label of ["Date","ERA5-Land soil moisture (m³/m³)"]){const th=document.createElement("th");th.textContent=label;hr.append(th);}thead.append(hr);table.append(thead);
-      const tbody=document.createElement("tbody");for(const item of result.observations){const tr=document.createElement("tr");for(const v of [item.date,item.value_m3_m3===null?"No data":Number(item.value_m3_m3).toFixed(4)]){const td=document.createElement("td");td.textContent=String(v);tr.append(td);}tbody.append(tr);}table.append(tbody);host.append(table);
+      for(const label of ["Date","ERA5-Land soil moisture (m³/m³)","ERA5-Land precipitation (mm/day)"]){const th=document.createElement("th");th.textContent=label;hr.append(th);}thead.append(hr);table.append(thead);
+      const tbody=document.createElement("tbody");for(const item of result.observations){const tr=document.createElement("tr");for(const v of [item.date,item.value_m3_m3===null?"No data":Number(item.value_m3_m3).toFixed(4),item.rainfall_mm===null||item.rainfall_mm===undefined?"No data":Number(item.rainfall_mm).toFixed(2)]){const td=document.createElement("td");td.textContent=String(v);tr.append(td);}tbody.append(tr);}table.append(tbody);host.append(table);
       showMessage("sde-moisture-message","Saved "+result.observations.length+" daily reference record(s). SHA-256: "+result.responseSha256.slice(0,16)+"…");
     }catch(error){showMessage("sde-moisture-message",error.message,true);}
     finally{button.disabled=false;button.textContent="Extract historical soil moisture";}
