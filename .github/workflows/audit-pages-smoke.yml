@@ -22,6 +22,8 @@ jobs:
         run: |
           node --check audit/app.js
           node --check audit/config.js
+          node --check audit/sde-pdf.js
+          node --test audit/sde-evidence.test.cjs
       - name: Verify static entry points
         run: |
           test -s audit/index.html
