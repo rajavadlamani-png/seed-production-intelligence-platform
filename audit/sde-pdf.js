@@ -185,7 +185,7 @@
   function vwcChartSvg(rows) {
     const W=1100,H=430,left=100,right=1060,top=58,bottom=330;
     const valid=(rows||[]).map(r=>({...r,date:dateOnly(r.observed_on||r.date),value:Number(r.value_m3_m3)}))
-      .filter(r=>r.date!=="Not supplied"&&Number.isFinite(r.value)&&
+      .filter(r=>r.date!=="Not supplied"&&r.value_m3_m3!==null&&r.value_m3_m3!==undefined&&r.value_m3_m3!==""&&Number.isFinite(r.value)&&
         ["model_estimate","provisional_model_aligned"].includes(String(r.quality_flag||"").toLowerCase()))
       .sort((a,b)=>a.date.localeCompare(b.date));
     const minT=valid.length?Date.parse(valid[0].date+"T00:00:00Z"):0;
