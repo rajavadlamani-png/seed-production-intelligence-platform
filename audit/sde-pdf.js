@@ -362,7 +362,7 @@
     if(s1Svg)body.push({svg:s1Svg,fit:[760,455],alignment:"center",margin:[0,2,0,5]});else para("No Sentinel-1 acquisitions were saved in this run.");
     para("VV, VH and VV−VH are plotted at actual acquisition dates. Red shading marks each candidate detection interval between the preceding water-related acquisition and the next acquisition outside both water-related bands. Gaps are not interpolated; line segments are broken when the gap exceeds 18 days.");
     para("Sentinel-1 remains a radar screening stream. Its candidate interval is bounded by actual acquisition dates and is not a measured drainage timestamp.");
-    section("3A. Model-derived VWC evidence · separate time series");
+    section("3A. Soil-moisture evidence · field VWC and historical reference");
     const historicalExtractions=uniqueMoistureSeries(moistureExtractions);
     const primaryHistoricalExtraction=historicalExtractions.slice().sort((a,b)=>(b.observations||[]).length-(a.observations||[]).length)[0]||null;
     const vwcSvg=vwcChartSvg(vwcObservations,primaryHistoricalExtraction);
