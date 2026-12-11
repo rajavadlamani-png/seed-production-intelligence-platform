@@ -56,30 +56,38 @@ jobs:
         with:
           version: latest
 
-      - name: Exclude externally provisioned SDE registry migrations before local stack startup
+      - name: Start Supabase and reset repository migrations without external SDE registry migrations
+        shell: bash
         run: |
           set -euo pipefail
-          mkdir -p /tmp/sde-external-schema-migrations
-          for file in \
-            supabase/migrations/20261211131105_add_sde_event_photograph_evidence.sql \
-            supabase/migrations/20261211131113_add_sde_historical_moisture_context.sql \
-            supabase/migrations/20261211131258_preserve_exif_capture_local_time_without_timezone_assumption.sql; do
-            mv "$file" /tmp/sde-external-schema-migrations/
+          migration_dir="supabase/migrations"
+          hold_dir="$(mktemp -d)"
+          sde_migrations=(
+            "20261211131105_add_sde_event_photograph_evidence.sql"
+            "20261211131113_add_sde_historical_moisture_context.sql"
+            "20261211131258_preserve_exif_capture_local_time_without_timezone_assumption.sql"
+          )
+          restore_sde_migrations() {
+            for name in "${sde_migrations[@]}"; do
+              if [[ -f "$hold_dir/$name" ]]; then
+                mv "$hold_dir/$name" "$migration_dir/$name"
+              fi
+            done
+            rmdir "$hold_dir" 2>/dev/null || true
+          }
+          trap restore_sde_migrations EXIT
+          for name in "${sde_migrations[@]}"; do
+            if [[ -f "$migration_dir/$name" ]]; then
+              mv "$migration_dir/$name" "$hold_dir/$name"
+            else
+              echo "Expected SDE migration not found: $migration_dir/$name" >&2
+              exit 1
+            fi
           done
-      - name: Start the actual Supabase local stack
-        run: supabase start -x studio,imgproxy,logflare,mailpit,vector
-      - name: Restore SDE migrations after local stack startup
-        if: always()
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          files=(/tmp/sde-external-schema-migrations/*.sql)
-          for file in "${files[@]}"; do
-            mv "$file" supabase/migrations/
-          done
-          if [ "${#files[@]}" -eq 0 ]; then
-            echo "No SDE migration files remained to restore."
-          fi
+          supabase start -x studio,imgproxy,logflare,mailpit,vector
+          supabase db reset
+          restore_sde_migrations
+          trap - EXIT
 
       - name: Inspect reserved local-stack ports
         run: |
