@@ -159,13 +159,78 @@
     }).join("");
     return "<svg xmlns='http://www.w3.org/2000/svg' width='900' height='"+H+"' viewBox='0 0 900 "+H+"'>"+panels+"</svg>";
   }
-  async function generate({run,field,boundary,observations,sdeEvents=[],sdePhotos=[],rainfall=[],moistureExtractions=[]}) {
+
+  function vwcBand(value) {
+    if(!Number.isFinite(value))return "No data";
+    if(value<0.15)return "Dry / near-dry";
+    if(value<=0.25)return "Intermediate moisture";
+    if(value<=0.40)return "Very wet / potentially flooded";
+    return "Heavily saturated / potentially waterlogged";
+  }
+  function vwcDrainageEvents(rows) {
+    const ordered=(rows||[]).map(r=>({...r,date:dateOnly(r.observed_on||r.date),value:Number(r.value_m3_m3)}))
+      .filter(r=>r.date!=="Not supplied"&&Number.isFinite(r.value)&&
+        ["model_estimate","provisional_model_aligned"].includes(String(r.quality_flag||"").toLowerCase()))
+      .sort((a,b)=>a.date.localeCompare(b.date));
+    const events=[];
+    for(let i=1;i<ordered.length;i++){
+      const before=ordered[i-1],after=ordered[i];
+      const gap=(Date.parse(after.date+"T00:00:00Z")-Date.parse(before.date+"T00:00:00Z"))/86400000;
+      if(before.value>0.25&&after.value<0.15&&gap>0&&gap<=18){
+        events.push({before,after,start:before.date,end:after.date,gapDays:gap});
+      }
+    }
+    return events;
+  }
+  function vwcChartSvg(rows) {
+    const W=1100,H=430,left=100,right=1060,top=58,bottom=330;
+    const valid=(rows||[]).map(r=>({...r,date:dateOnly(r.observed_on||r.date),value:Number(r.value_m3_m3)}))
+      .filter(r=>r.date!=="Not supplied"&&Number.isFinite(r.value)&&
+        ["model_estimate","provisional_model_aligned"].includes(String(r.quality_flag||"").toLowerCase()))
+      .sort((a,b)=>a.date.localeCompare(b.date));
+    const minT=valid.length?Date.parse(valid[0].date+"T00:00:00Z"):0;
+    const maxT=valid.length?Date.parse(valid[valid.length-1].date+"T00:00:00Z"):1;
+    const x=d=>left+(Date.parse(d+"T00:00:00Z")-minT)/(maxT-minT||1)*(right-left);
+    const y=v=>bottom-(v/0.5)*(bottom-top);
+    const bands=[
+      {a:0,b:0.15,fill:"#F1F5F9",label:"Dry / near-dry <0.15"},
+      {a:0.15,b:0.25,fill:"#E8F0E8",label:"Intermediate 0.15–0.25"},
+      {a:0.25,b:0.40,fill:"#FCECCB",label:"Very wet 0.25–0.40"},
+      {a:0.40,b:0.5,fill:"#F8D7DA",label:"Heavily saturated >0.40"}
+    ];
+    let svg="<rect width='"+W+"' height='"+H+"' fill='#fff'/><text x='"+(W/2)+"' y='28' text-anchor='middle' font-family='Arial' font-size='18' font-weight='700' fill='#172033'>Model-derived VWC · m³/m³</text>";
+    bands.forEach(b=>{
+      svg+="<rect x='"+left+"' y='"+y(b.b)+"' width='"+(right-left)+"' height='"+(y(b.a)-y(b.b))+"' fill='"+b.fill+"'/>";
+      svg+="<text x='"+(left+8)+"' y='"+(y((b.a+b.b)/2)+4)+"' font-family='Arial' font-size='12' fill='#344054'>"+esc(b.label)+"</text>";
+    });
+    [0,0.1,0.2,0.3,0.4,0.5].forEach(v=>{
+      svg+="<line x1='"+left+"' y1='"+y(v)+"' x2='"+right+"' y2='"+y(v)+"' stroke='#CBD5CE'/><text x='"+(left-12)+"' y='"+(y(v)+4)+"' text-anchor='end' font-family='Arial' font-size='11' fill='#344054'>"+v.toFixed(2)+"</text>";
+    });
+    if(valid.length){
+      let segment=[];
+      const flush=()=>{if(segment.length>1)svg+="<polyline points='"+segment.map(r=>x(r.date).toFixed(1)+","+y(r.value).toFixed(1)).join(" ")+"' fill='none' stroke='#176B57' stroke-width='3'/>";segment=[];};
+      valid.forEach(r=>{if(segment.length&&(Date.parse(r.date+"T00:00:00Z")-Date.parse(segment[segment.length-1].date+"T00:00:00Z"))/86400000>18)flush();segment.push(r);});flush();
+      valid.forEach(r=>{svg+="<circle cx='"+x(r.date).toFixed(1)+"' cy='"+y(r.value).toFixed(1)+"' r='5' fill='#176B57'><title>"+esc(r.date+" · "+r.value.toFixed(4)+" m³/m³ · "+esc(r.source_label||r.source||"Model-derived"))+"</title></circle>";});
+      const ticks=new Set([0,Math.floor((valid.length-1)/2),valid.length-1]);
+      valid.forEach((r,i)=>{if(ticks.has(i))svg+="<text x='"+x(r.date)+"' y='"+(bottom+22)+"' text-anchor='middle' font-family='Arial' font-size='11' fill='#344054'>"+esc(r.date)+"</text>";});
+      svg+="<text x='"+(W/2)+"' y='"+(H-18)+"' text-anchor='middle' font-family='Arial' font-size='12' fill='#344054'>Observed model outputs only · gaps are not interpolated</text>";
+    } else {
+      svg+="<text x='"+(W/2)+"' y='"+(top+110)+"' text-anchor='middle' font-family='Arial' font-size='18' font-weight='700' fill='#667085'>FIELD-MATCHED VWC DATA UNAVAILABLE</text>";
+      svg+="<text x='"+(W/2)+"' y='"+(top+140)+"' text-anchor='middle' font-family='Arial' font-size='13' fill='#667085'>No VWC observations are registered for this field code. No proxy or synthetic series is plotted.</text>";
+      svg+="<text x='"+(W/2)+"' y='"+(H-18)+"' text-anchor='middle' font-family='Arial' font-size='12' fill='#344054'>Agreed screening bands shown for reference only</text>";
+    }
+    return "<svg xmlns='http://www.w3.org/2000/svg' width='"+W+"' height='"+H+"' viewBox='0 0 "+W+" "+H+"'>"+svg+"</svg>";
+  }
+
+  async function generate({run,field,boundary,observations,sdeEvents=[],sdePhotos=[],rainfall=[],moistureExtractions=[],vwcObservations=[]}) {
     if(!window.pdfMake)throw new Error("PDF library did not load. Refresh the page and try again.");
     const generatedAt=new Date().toISOString(),summary=run.summary||{};
     const s1=observations.filter(o=>o.sensor==="S1"),s2=observations.filter(o=>o.sensor==="S2");
     const s1Rows=s1.map(o=>({date:dateOnly(o.acquired_at),vvDb:Number(o.vv_median_db),vhDb:Number(o.vh_median_db),vvMinusVhDb:Number(o.vv_median_db)-Number(o.vh_median_db),source:o}));
     const events=singleDrainageEvents(s1Rows);
     const classified=s1Rows.map(o=>({row:o,classification:classifyS1(o)}));
+    const vwcEvents=vwcDrainageEvents(vwcObservations);
+    const confirmedByS1=(sdeEvents||[]).map(e=>({event:e,match:events.find(candidate=>e.reported_sde_date>=candidate.start&&e.reported_sde_date<=candidate.end)||null}));
     const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(observations))).then(b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""));
     const ref="SH-dMRV-"+generatedAt.slice(0,10).replaceAll("-","")+"-"+safe(field.field_code||"FIELD")+"-"+String(run.id).slice(0,8).toUpperCase();
     const body=[];
@@ -222,6 +287,18 @@
     const s1Svg=lineChartSvg(s1Rows,["vvDb","vhDb","vvMinusVhDb"],["VV (dB)","VH (dB)","VV − VH (dB)"],"Sentinel-1 field backscatter · "+field.field_code,events);
     if(s1Svg)body.push({svg:s1Svg,fit:[760,455],alignment:"center",margin:[0,2,0,5]});else para("No Sentinel-1 acquisitions were saved in this run.");
     para("VV, VH and VV−VH are plotted at actual acquisition dates. Red shading marks each candidate detection interval between the preceding water-related acquisition and the next acquisition outside both water-related bands. Gaps are not interpolated; line segments are broken when the gap exceeds 18 days.");
+    para("Sentinel-1 remains a radar screening stream. Its candidate interval is bounded by actual acquisition dates and is not a measured drainage timestamp.");
+    section("3A. Model-derived VWC evidence · separate time series");
+    const vwcSvg=vwcChartSvg(vwcObservations);
+    body.push({svg:vwcSvg,fit:[760,300],alignment:"center",margin:[0,2,0,5]});
+    para("Agreed screening bands: <0.15 m³/m³ dry / near-dry; 0.15–0.25 intermediate; >0.25–0.40 very wet / potentially flooded; >0.40 heavily saturated / potentially waterlogged. These are project screening bands, not universal or locally validated calibration thresholds.");
+    if(vwcObservations.length){
+      addTable(["Date","Model-derived VWC (m³/m³)","Band","Source / quality"],vwcObservations.map(o=>[dateOnly(o.observed_on||o.date),fmt(o.value_m3_m3),vwcBand(Number(o.value_m3_m3)),[o.source_label||o.source||"Not recorded",o.quality_flag||"Not recorded"].join(" · ")]),6);
+    } else {
+      para("No field-matched VWC observations are available for field "+field.field_code+". The separate VWC workspace did not contain an exact field-code match; unrelated WH-SYN-* series are excluded. The graph therefore shows only the agreed bands and an explicit unavailable status.");
+    }
+    para("VWC transition screening, when field-matched observations become available, requires an actual earlier observation above 0.25 followed by an actual later observation below 0.15 within 18 days. Only model-derived observations with recorded model-estimate quality flags are eligible. No interpolation or field-measured status is implied.");
+    section("3B. Sentinel-2 complementary optical evidence");
     section("3A. Sentinel-2 complementary optical evidence");
     const s2Svg=s2ChartSvg(s2);
     if(s2Svg)body.push({svg:s2Svg,fit:[760,400],alignment:"center",margin:[0,2,0,5]});else para("No Sentinel-2 composites were saved in this run.");
@@ -231,8 +308,32 @@
       s2.map(o=>{const v=o.indices||{},pm=o.provider_metadata||{};return [dateOnly(o.aggregation_start)+" to "+dateOnly(o.aggregation_end),...idx.flatMap(k=>[fmt(v[k]?.mean),fmt(v[k]?.median)]),pm.sample_count??pm.sampleCount??"Not supplied",pm.no_data_count??pm.noDataCount??"Not supplied",pm.geometry_pixel_count??pm.geometryPixelCount??"Not supplied",(o.quality_flags||[]).join(", ")||"—"];}),5.2);
     section("3B. Sentinel-2 trend takeaways and relationship to candidate events");
     para("Sentinel-2 provides complementary optical context. Its P5D intervals are not individual acquisition dates and are not used to create, move or confirm the Sentinel-1 candidate event dates. Event-specific optical corroboration is reported only where an actual P5D interval overlaps the radar detection interval.");
-    section("4. Integrated evidence synthesis and preliminary screening conclusion");
-    para("Sentinel-1 extraction saved "+s1.length+" acquisition-level observation(s) and flagged "+events.length+" candidate transition(s) under the Beta single-event screening rule. Sentinel-2 saved "+s2.length+" P5D interval(s) as complementary evidence. These results are screening outputs only. Independent water-management logs, field registers, geotagged photographs and auditor field checks are required before any compliance conclusion.");
+    section("4. Integrated evidence synthesis · independent streams");
+    para("The event decision is evaluated as an OR across qualifying evidence streams: a qualifying match in any one stream is sufficient for the platform's confirmed-event classification, and every supporting stream is named. Agreement across all streams is not required. A missing or unavailable stream is not a negative result.");
+    const confirmedCount=confirmedByS1.filter(x=>x.match).length;
+    const vwcConfirmedCount=vwcEvents.length;
+    const photoCount=(sdePhotos||[]).length;
+    const eventEvidenceRows=(sdeEvents||[]).map(e=>{
+      const s1match=events.find(candidate=>e.reported_sde_date>=candidate.start&&e.reported_sde_date<=candidate.end);
+      const vwcMatch=vwcEvents.find(candidate=>e.reported_sde_date>=candidate.start&&e.reported_sde_date<=candidate.end);
+      const linked=(sdePhotos||[]).filter(p=>p.sde_event_id===e.id);
+      const photoStatus=linked.length?linked.length+" photo(s) retained; timestamp/GPS and image content require separate review":"No photograph attached";
+      const supports=[s1match?"Sentinel-1 screening criterion":null,vwcMatch?"Model-derived VWC criterion":null].filter(Boolean);
+      return [e.event_ref,e.reported_sde_date,supports.join("; ")||"No qualifying stream match",s1match?"Matched": "No match",vwcMatch?"Matched": "Unavailable / no match",photoStatus,"Field validation not connected"];
+    });
+    if(eventEvidenceRows.length){
+      addTable(["Registered event","Reported date","Qualifying support stream(s)","Sentinel-1","Model VWC","Photographic evidence","Field validation"],eventEvidenceRows,5.3);
+      confirmedByS1.forEach(x=>{
+        const vwcMatch=vwcEvents.find(candidate=>x.event.reported_sde_date>=candidate.start&&x.event.reported_sde_date<=candidate.end);
+        const streams=[x.match?"Sentinel-1 screening criterion":null,vwcMatch?"Model-derived VWC criterion":null].filter(Boolean);
+        if(streams.length)para("Event "+x.event.event_ref+": CONFIRMED EVENT classification under the agreed one-stream rule. Supporting stream(s): "+streams.join("; ")+". This is a platform evidence classification; Sentinel-1 and model-derived VWC remain indirect screening evidence and do not independently prove a physical drainage action.","finding");
+        else para("Event "+x.event.event_ref+": NOT CONFIRMED FROM THE AVAILABLE STREAMS. This is not a finding that no drainage occurred; the available evidence did not meet a qualifying rule in the streams currently connected.","muted");
+      });
+    } else {
+      para("No registered SDE event is linked to this field. Candidate Sentinel-1 and VWC transitions, if any, remain unassigned to a reported event; no event-level confirmation is issued.");
+    }
+    para("Sentinel-2 P5D observations are retained as complementary optical context and do not independently create or move event dates. Photographs are retained with their original metadata; capture time, visible timestamp, GPS and image content are reviewed separately. A photograph's presence alone is not a qualifying field-validation match. No structured field-validation record is currently connected.");
+    para("Current connected-stream counts: "+events.length+" Sentinel-1 candidate transition(s); "+vwcEvents.length+" model-derived VWC wet-to-dry transition(s); "+photoCount+" photograph(s) retained; structured field-validation records unavailable.");
     section("5. Interpretation and screening findings");
     para(classified.filter(x=>x.classification).length+" of "+s1Rows.length+" Sentinel-1 observation(s) matched exactly one paired reference band; "+classified.filter(x=>!x.classification).length+" did not match exactly one band. The indicative reference ranges are not locally calibrated. A candidate single drainage transition requires a preceding open-water-like or wet/saturated paired-band match followed by an acquisition outside both water-related bands; complete moisture depletion and a second dry-like acquisition are not required.");
     if(events.length){
@@ -285,7 +386,7 @@
       }
     } else para("No historical soil-moisture archive extraction is linked to this audit run. The archive retrieval is available from the SDE event panel.");
     para("Scientific qualification: ERA5-Land soil moisture is a gridded model-derived reference at a representative coordinate rounded to 0.01° (approximately 0.1° native resolution). It is not in-field measured VWC or a polygon average. Rainfall is retrieved separately from ERA5 at its returned grid coordinate (approximately 0.25° native resolution). Neither dataset is field-measured or proof of ponding or drainage. The existing Sentinel-1 model-alignment workflow uses ERA5-Land soil moisture as a reference target; it is not independent corroborating measurement.");
-    para("The provisional Sentinel-1 model-derived VWC series from the separate VWC workflow is not transferred into this SDE report at this stage. Its calibration and Sentinel-1 processing compatibility with the SDE extraction stream have not been validated here; no substitute or synthetic VWC values are generated.");
+    para("The VWC graph is a separate model-derived evidence stream. It remains unavailable for this field until an exact field-code and season/boundary mapping is established. No unrelated synthetic field series is transferred, and no substitute or synthetic VWC values are generated.");
     section("7C. Remote rainfall context");
     const archiveRainfall=(moistureExtractions||[]).flatMap(extraction=>(extraction.observations||[]).map(o=>({
       event:(sdeEvents||[]).find(e=>e.id===extraction.sde_event_id)?.event_ref||"Event reference unavailable",
@@ -320,7 +421,7 @@
       "Missing acquisitions and aggregation intervals are genuine evidence gaps; no daily interpolation is applied.",
       "Provider geometryPixelCount, sampleCount and noDataCount are separate metadata fields and must not be treated as interchangeable.",
       "Reference bands are indicative and have not been locally calibrated for this field, crop stage, soil type or incidence geometry.",
-      "No drainage event, soil dryness, farmer action, methodology compliance or carbon-credit eligibility is established by this report."
+      "An event-level platform classification is not independent physical verification. Sentinel-1 and model-derived VWC are indirect screening streams; photographs require timestamp, location and content review; structured field validation is not connected. Methodology compliance and carbon-credit eligibility are not established by this report."
     ].forEach(x=>para("• "+x));
     section("10. Data completeness and evidence quality review");
     para("This is a completeness checklist, not an accuracy score, certification or validation result.");
