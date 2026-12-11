@@ -56,6 +56,33 @@ jobs:
         with:
           version: latest
 
+      - name: Exclude externally provisioned SDE registry migrations before local stack startup
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/sde-external-schema-migrations
+          for file in \
+            supabase/migrations/20261211131105_add_sde_event_photograph_evidence.sql \
+            supabase/migrations/20261211131113_add_sde_historical_moisture_context.sql \
+            supabase/migrations/20261211131258_preserve_exif_capture_local_time_without_timezone_assumption.sql; do
+            mv "$file" /tmp/sde-external-schema-migrations/
+          done
+          restore_sde_migrations() {
+            for file in /tmp/sde-external-schema-migrations/*.sql; do
+              [ -f "$file" ] && mv "$file" supabase/migrations/
+            done
+          }
+          echo "SDE_MIGRATION_RESTORE=1" >> "$GITHUB_ENV"
+          trap restore_sde_migrations EXIT
+      - name: Start the actual Supabase local stack
+        run: supabase start -x studio,imgproxy,logflare,mailpit,vector
+      - name: Restore SDE migrations after local stack startup
+        if: always()
+        run: |
+          set -euo pipefail
+          for file in /tmp/sde-external-schema-migrations/*.sql; do
+            [ -f "$file" ] && mv "$file" supabase/migrations/
+          done
+
       - name: Inspect reserved local-stack ports
         run: |
           echo "Docker containers before Supabase start:"
@@ -63,32 +90,8 @@ jobs:
           echo "Listening processes on Supabase ports:"
           sudo ss -ltnp | grep -E ':(54321|54322|54323|54324|54325|54326|54327|54328|54329)\\b' || true
 
-      - name: Start the actual Supabase local stack
-        run: supabase start -x studio,imgproxy,logflare,mailpit,vector
-
       - name: Rebuild repository-managed local database migrations
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/sde-external-schema-migrations
-          files=(
-            supabase/migrations/20261211131105_add_sde_event_photograph_evidence.sql
-            supabase/migrations/20261211131113_add_sde_historical_moisture_context.sql
-            supabase/migrations/20261211131258_preserve_exif_capture_local_time_without_timezone_assumption.sql
-          )
-          restore_sde_migrations() {
-            for file in "${files[@]}"; do
-              if [ -f "/tmp/sde-external-schema-migrations/$(basename "$file")" ]; then
-                mv "/tmp/sde-external-schema-migrations/$(basename "$file")" "$file"
-              fi
-            done
-          }
-          trap restore_sde_migrations EXIT
-          for file in "${files[@]}"; do
-            mv "$file" /tmp/sde-external-schema-migrations/
-          done
-          supabase db reset
-          restore_sde_migrations
-          trap - EXIT
+        run: supabase db reset
 
       - name: Install PostgreSQL client
         run: |
