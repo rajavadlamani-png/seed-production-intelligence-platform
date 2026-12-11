@@ -182,14 +182,21 @@
     }
     return events;
   }
-  function vwcChartSvg(rows) {
+  function vwcChartSvg(rows, historicalExtraction=null) {
     const W=1100,H=430,left=100,right=1060,top=58,bottom=330;
-    const valid=(rows||[]).map(r=>({...r,date:dateOnly(r.observed_on||r.date),value:Number(r.value_m3_m3)}))
+    const fieldRows=(rows||[]).map(r=>({...r,date:dateOnly(r.observed_on||r.date),value:Number(r.value_m3_m3)}))
       .filter(r=>r.date!=="Not supplied"&&r.value_m3_m3!==null&&r.value_m3_m3!==undefined&&r.value_m3_m3!==""&&Number.isFinite(r.value)&&
         ["model_estimate","provisional_model_aligned"].includes(String(r.quality_flag||"").toLowerCase()))
       .sort((a,b)=>a.date.localeCompare(b.date));
-    const minT=valid.length?Date.parse(valid[0].date+"T00:00:00Z"):0;
-    const maxT=valid.length?Date.parse(valid[valid.length-1].date+"T00:00:00Z"):1;
+    const referenceRows=(historicalExtraction?.observations||[]).map(r=>({
+      date:dateOnly(r.date),
+      value:r.value_m3_m3===null||r.value_m3_m3===undefined||r.value_m3_m3===""?NaN:Number(r.value_m3_m3)
+    })).filter(r=>r.date!=="Not supplied"&&Number.isFinite(r.value))
+      .sort((a,b)=>a.date.localeCompare(b.date));
+    const useReference=fieldRows.length===0&&referenceRows.length>0;
+    const plotted=fieldRows.length?fieldRows:referenceRows;
+    const minT=plotted.length?Date.parse(plotted[0].date+"T00:00:00Z"):0;
+    const maxT=plotted.length?Date.parse(plotted[plotted.length-1].date+"T00:00:00Z"):1;
     const x=d=>left+(Date.parse(d+"T00:00:00Z")-minT)/(maxT-minT||1)*(right-left);
     const y=v=>bottom-(v/0.5)*(bottom-top);
     const bands=[
@@ -198,7 +205,7 @@
       {a:0.25,b:0.40,fill:"#FCECCB",label:"Very wet 0.25–0.40"},
       {a:0.40,b:0.5,fill:"#F8D7DA",label:"Heavily saturated >0.40"}
     ];
-    let svg="<rect width='"+W+"' height='"+H+"' fill='#fff'/><text x='"+(W/2)+"' y='28' text-anchor='middle' font-family='Arial' font-size='18' font-weight='700' fill='#172033'>Model-derived VWC · m³/m³</text>";
+    let svg="<rect width='"+W+"' height='"+H+"' fill='#fff'/><text x='"+(W/2)+"' y='28' text-anchor='middle' font-family='Arial' font-size='18' font-weight='700' fill='#172033'>Soil-moisture / VWC evidence · m³/m³</text>";
     bands.forEach(b=>{
       svg+="<rect x='"+left+"' y='"+y(b.b)+"' width='"+(right-left)+"' height='"+(y(b.a)-y(b.b))+"' fill='"+b.fill+"'/>";
       svg+="<text x='"+(left+8)+"' y='"+(y((b.a+b.b)/2)+4)+"' font-family='Arial' font-size='12' fill='#344054'>"+esc(b.label)+"</text>";
@@ -206,17 +213,23 @@
     [0,0.1,0.2,0.3,0.4,0.5].forEach(v=>{
       svg+="<line x1='"+left+"' y1='"+y(v)+"' x2='"+right+"' y2='"+y(v)+"' stroke='#CBD5CE'/><text x='"+(left-12)+"' y='"+(y(v)+4)+"' text-anchor='end' font-family='Arial' font-size='11' fill='#344054'>"+v.toFixed(2)+"</text>";
     });
-    if(valid.length){
+    if(plotted.length){
       let segment=[];
-      const flush=()=>{if(segment.length>1)svg+="<polyline points='"+segment.map(r=>x(r.date).toFixed(1)+","+y(r.value).toFixed(1)).join(" ")+"' fill='none' stroke='#176B57' stroke-width='3'/>";segment=[];};
-      valid.forEach(r=>{if(segment.length&&(Date.parse(r.date+"T00:00:00Z")-Date.parse(segment[segment.length-1].date+"T00:00:00Z"))/86400000>18)flush();segment.push(r);});flush();
-      valid.forEach(r=>{svg+="<circle cx='"+x(r.date).toFixed(1)+"' cy='"+y(r.value).toFixed(1)+"' r='5' fill='#176B57'><title>"+esc(r.date+" · "+r.value.toFixed(4)+" m³/m³ · "+esc(r.source_label||r.source||"Model-derived"))+"</title></circle>";});
-      const ticks=new Set([0,Math.floor((valid.length-1)/2),valid.length-1]);
-      valid.forEach((r,i)=>{if(ticks.has(i))svg+="<text x='"+x(r.date)+"' y='"+(bottom+22)+"' text-anchor='middle' font-family='Arial' font-size='11' fill='#344054'>"+esc(r.date)+"</text>";});
-      svg+="<text x='"+(W/2)+"' y='"+(H-18)+"' text-anchor='middle' font-family='Arial' font-size='12' fill='#344054'>Observed model outputs only · gaps are not interpolated</text>";
+      const flush=()=>{if(segment.length>1)svg+="<polyline points='"+segment.map(r=>x(r.date).toFixed(1)+","+y(r.value).toFixed(1)).join(" ")+"' fill='none' stroke='"+(useReference?"#2367A5":"#176B57")+"' stroke-width='3'/>";segment=[];};
+      plotted.forEach(r=>{if(segment.length&&(Date.parse(r.date+"T00:00:00Z")-Date.parse(segment[segment.length-1].date+"T00:00:00Z"))/86400000>18)flush();segment.push(r);});flush();
+      plotted.forEach(r=>{svg+="<circle cx='"+x(r.date).toFixed(1)+"' cy='"+y(r.value).toFixed(1)+"' r='5' fill='"+(useReference?"#2367A5":"#176B57")+"'><title>"+esc(r.date+" · "+r.value.toFixed(4)+" m³/m³ · "+(useReference?"ERA5-Land model-derived reference":"Field-registered model-derived VWC"))+"</title></circle>";});
+      const ticks=new Set([0,Math.floor((plotted.length-1)/2),plotted.length-1]);
+      plotted.forEach((r,i)=>{if(ticks.has(i))svg+="<text x='"+x(r.date)+"' y='"+(bottom+22)+"' text-anchor='middle' font-family='Arial' font-size='11' fill='#344054'>"+esc(r.date)+"</text>";});
+      if(useReference){
+        svg+="<text x='"+left+"' y='48' font-family='Arial' font-size='13' font-weight='700' fill='#2367A5'>ERA5-Land historical soil-moisture reference · representative coordinate</text>";
+        svg+="<text x='"+left+"' y='"+(H-42)+"' font-family='Arial' font-size='12' fill='#344054'>Field-registered VWC remains unavailable for this field code; the plotted line is not field-measured VWC or a polygon average.</text>";
+      } else {
+        svg+="<text x='"+left+"' y='48' font-family='Arial' font-size='13' font-weight='700' fill='#176B57'>Field-registered model-derived VWC observations</text>";
+      }
+      svg+="<text x='"+(W/2)+"' y='"+(H-18)+"' text-anchor='middle' font-family='Arial' font-size='12' fill='#344054'>Actual observations only · gaps are not interpolated · m³/m³</text>";
     } else {
-      svg+="<text x='"+(W/2)+"' y='"+(top+110)+"' text-anchor='middle' font-family='Arial' font-size='18' font-weight='700' fill='#667085'>FIELD-MATCHED VWC DATA UNAVAILABLE</text>";
-      svg+="<text x='"+(W/2)+"' y='"+(top+140)+"' text-anchor='middle' font-family='Arial' font-size='13' fill='#667085'>No VWC observations are registered for this field code. No proxy or synthetic series is plotted.</text>";
+      svg+="<text x='"+(W/2)+"' y='"+(top+110)+"' text-anchor='middle' font-family='Arial' font-size='18' font-weight='700' fill='#667085'>NO MOISTURE SERIES AVAILABLE FOR THIS REPORT</text>";
+      svg+="<text x='"+(W/2)+"' y='"+(top+140)+"' text-anchor='middle' font-family='Arial' font-size='13' fill='#667085'>Neither field-registered VWC observations nor linked historical ERA5-Land observations were found.</text>";
       svg+="<text x='"+(W/2)+"' y='"+(H-18)+"' text-anchor='middle' font-family='Arial' font-size='12' fill='#344054'>Agreed screening bands shown for reference only</text>";
     }
     return "<svg xmlns='http://www.w3.org/2000/svg' width='"+W+"' height='"+H+"' viewBox='0 0 "+W+" "+H+"'>"+svg+"</svg>";
@@ -333,7 +346,8 @@
     para("VV, VH and VV−VH are plotted at actual acquisition dates. Red shading marks each candidate detection interval between the preceding water-related acquisition and the next acquisition outside both water-related bands. Gaps are not interpolated; line segments are broken when the gap exceeds 18 days.");
     para("Sentinel-1 remains a radar screening stream. Its candidate interval is bounded by actual acquisition dates and is not a measured drainage timestamp.");
     section("3A. Model-derived VWC evidence · separate time series");
-    const vwcSvg=vwcChartSvg(vwcObservations);
+    const primaryHistoricalExtraction=(moistureExtractions||[]).find(e=>(e.observations||[]).some(o=>o.value_m3_m3!==null&&o.value_m3_m3!==undefined&&o.value_m3_m3!==\"\"&&Number.isFinite(Number(o.value_m3_m3))));
+    const vwcSvg=vwcChartSvg(vwcObservations,primaryHistoricalExtraction);
     body.push({svg:vwcSvg,fit:[760,300],alignment:"center",margin:[0,2,0,5]});
     para("Agreed screening bands: <0.15 m³/m³ dry / near-dry; 0.15–0.25 intermediate; >0.25–0.40 very wet / potentially flooded; >0.40 heavily saturated / potentially waterlogged. These are project screening bands, not universal or locally validated calibration thresholds.");
     section("3B. Historical ERA5-Land soil-moisture reference · representative coordinate");
