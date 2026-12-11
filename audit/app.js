@@ -794,7 +794,7 @@ async function generateAuditEvidenceReport(run,field,boundary){
     const [sdeEvents,rainfall,moistureExtractions]=await Promise.all([
       restRequest("audit_sde_events?field_id=eq."+encodeURIComponent(field.id)+"&select=id,event_ref,reported_sde_date,photograph_status,source_record_reference,registered_at&order=reported_sde_date.asc&limit=500"),
       restRequest("audit_rainfall?run_id=eq."+encodeURIComponent(run.id)+"&select=observed_on,period_start,period_end,rainfall_mm,provider,dataset_version,spatial_resolution,temporal_support,source_product_type&order=observed_on.asc&limit=1000"),
-      restRequest("audit_sde_moisture_extractions?run_id=eq."+encodeURIComponent(run.id)+"&select=id,sde_event_id,requested_start,requested_end,provider,product,variable,depth_interval,units,latitude,longitude,spatial_support,retrieved_at,observation_count,observations,response_sha256,source_metadata&order=retrieved_at.desc&limit=20")
+      restRequest("audit_sde_moisture_extractions?field_id=eq."+encodeURIComponent(field.id)+"&select=id,sde_event_id,requested_start,requested_end,provider,product,variable,depth_interval,units,latitude,longitude,spatial_support,retrieved_at,observation_count,observations,response_sha256,source_metadata&order=retrieved_at.desc&limit=50")
     ]);
     const eventIds=(sdeEvents||[]).map(e=>e.id);
     const sdePhotos=eventIds.length?await restRequest("audit_sde_photographs?sde_event_id=in.("+eventIds.join(",")+")&select=sde_event_id,original_filename,mime_type,file_size_bytes,sha256,uploaded_at,capture_timestamp_exif,gps_latitude,gps_longitude,metadata_extraction_status,visible_timestamp_text,storage_path&order=uploaded_at.asc&limit=1000"):[];
@@ -1107,7 +1107,7 @@ function initializeSdeEvidence() {
     if(!eventId||!from||!to||from>to){showMessage("sde-moisture-message","Select an event and a valid date range.",true);return;}
     const button=$("sde-moisture-button");button.disabled=true;button.textContent="Retrieving…";
     try{
-      const eventRows=JSON.parse($("sde-moisture-event").dataset.eventRecords||"[]");const selectedEvent=eventRows.find(e=>e.id===eventId);const runs=selectedEvent?await restRequest("audit_runs?field_id=eq."+encodeURIComponent(selectedEvent.field_id)+"&status=eq.completed&select=id,requested_at&order=requested_at.desc&limit=1"):[];const response=await apiFetch(SUPABASE_URL+"/functions/v1/sde-moisture-context",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({eventId,from,to,runId:runs?.[0]?.id||null})});
+      const eventRows=JSON.parse($("sde-moisture-event").dataset.eventRecords||"[]");const selectedEvent=eventRows.find(e=>e.id===eventId);const runs=selectedEvent?await restRequest("audit_runs?field_id=eq."+encodeURIComponent(selectedEvent.field_id)+"&status=eq.completed&monitoring_start=lte."+encodeURIComponent(selectedEvent.reported_sde_date)+"&monitoring_end=gte."+encodeURIComponent(selectedEvent.reported_sde_date)+"&select=id,requested_at&order=requested_at.desc&limit=1"):[];const response=await apiFetch(SUPABASE_URL+"/functions/v1/sde-moisture-context",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({eventId,from,to,runId:runs?.[0]?.id||null})});
       const raw=await response.text();let result;try{result=JSON.parse(raw);}catch{throw new Error("Historical soil-moisture service returned an unreadable response.");}
       if(!response.ok||!result.ok)throw new Error(result.error||"Historical soil-moisture extraction failed.");
       const host=$("sde-moisture-results");host.replaceChildren();
