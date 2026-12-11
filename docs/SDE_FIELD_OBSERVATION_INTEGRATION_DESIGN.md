@@ -218,4 +218,63 @@ The current scope does **not** include:
 
 These can be considered only if actual source data and a validated protocol become available.
 
+
+## 11. Remote rainfall context — separate environmental data layer
+
+Remote rainfall may be retrieved for the registered field polygon and displayed in the SDE evidence report. It is **not a field observation**, is not entered by a field officer, and must not be stored in the SDE event or photograph records. It is a separate, externally sourced environmental-data stream linked to the field boundary version and report run.
+
+### 11.1 Intended use
+
+For each field polygon, calculate a polygon-level rainfall time series and contextual accumulations around the reported SDE date. The report may show:
+- Daily polygon-average rainfall in millimetres.
+- Cumulative rainfall over clearly labelled windows before and after the reported SDE date (for example, preceding 1, 3, 7 and 14 days).
+- The daily series and cumulative totals on a chart, with the reported SDE date marked separately.
+- Spatial resolution, product/version, time convention, data availability/latency, retrieval timestamp and quality/availability flags.
+
+Use area-weighted zonal statistics over the grid cells intersecting the field polygon. Record the aggregation method and the number/fraction of valid cells. Do not imply that a coarse grid resolves rainfall at an individual plot or field scale. If the polygon is much smaller than a grid cell, explicitly label the result as a grid-based estimate representative of the surrounding area, not a field-gauge measurement.
+
+### 11.2 Candidate data sources and selection
+
+- **NASA GPM IMERG:** global precipitation estimates at 0.1° (roughly 10 km) and 30-minute native temporal resolution. Early/Late products support lower-latency use; Final is a later research/production product. Select the run appropriate to the report's purpose and record its version and run type. NASA documentation describes Early Run latency of about four hours and notes that Final is delayed while gauge data are incorporated. Do not mix run types in a time series without labelling them.
+- **IMD daily gridded rainfall:** India-wide daily grid at 0.25° (roughly 25–28 km), with daily accumulation ending at 08:30 IST. This is a useful India-specific reference, but the Earth Engine catalogue states non-commercial availability and says commercial reproduction requires permission from IMD. Do not use it in a commercial report or production service until the applicable permission/licence is confirmed.
+- **CHIRPS:** an additional 0.05° gridded rainfall dataset suitable for historical/seasonal context. Confirm the current version, latency, licence and exact temporal definition before production use.
+
+A practical initial approach is to evaluate IMERG for the operational time series and assess CHIRPS as a secondary historical/context source. Use IMD only after rights for the intended use are confirmed. Dataset selection and production access must be validated before implementation; this design does not assert that credentials or API access are already configured.
+
+### 11.3 Date alignment and calculations
+
+Keep the reported SDE date as the source-supplied date. Each rainfall product has its own accumulation period and time convention. Store and display the product's actual interval and timezone/UTC convention; do not silently align a rainfall day to a calendar day if the product defines a different accumulation window.
+
+For each event, calculate explicitly defined windows relative to the reported date. State whether the event date is included in each window. Do not infer rainfall at the exact event time from daily totals. If event time is unknown, use date-level comparisons only.
+
+### 11.4 Provenance and data model
+
+Use a separate conceptual data model, finalized only after the selected provider and implementation are confirmed:
+- field_id and exact boundary_version_id used for extraction.
+- Dataset/provider, product, version and processing run (e.g. IMERG Early/Late/Final).
+- Grid resolution and native temporal interval.
+- Observation interval start/end and time convention.
+- Retrieval timestamp and source asset/request identifier.
+- Polygon aggregation method, valid-cell count/coverage and returned statistic.
+- Value, unit (mm) and quality/availability flags.
+- Processing-code/version reference.
+
+Retain enough provenance to reproduce the reported values. Do not write rainfall values into field-observation, SDE event or photograph tables.
+
+### 11.5 Report presentation and interpretation
+
+Add a separate report subsection titled **Remote Rainfall Context (Gridded Product)**. Present the daily series and selected cumulative windows with source, resolution, interval definition and caveats. Keep it visually and structurally distinct from **Field-Reported SDE and Photograph Register**.
+
+Use neutral interpretation such as: “Gridded rainfall estimate for the field area during the stated period; contextual information only.” Do not state that rainfall proves drainage, proves ponding, validates the reported SDE date, or establishes field-level water conditions. Rainfall is not equivalent to standing water, soil moisture, runoff or drainage.
+
+### 11.6 Acceptance criteria
+
+- Rainfall is retrieved from an identified remote gridded dataset, not entered as a field observation.
+- Each result is tied to the exact field boundary version used.
+- Daily and cumulative values use documented accumulation intervals and units.
+- Polygon aggregation and valid spatial coverage are recorded.
+- Source/version, retrieval time, resolution and limitations appear in the report.
+- Missing data and product latency are explicit; no values are interpolated or fabricated without a separately documented method.
+- Rainfall remains a contextual data stream and is never treated as proof of an SDE.
+
 **Recommended implementation:** verify the dedicated audit database and source format, then build the minimal event-date + original-photograph intake. Do not build a broader field data collection system around evidence that does not exist.
