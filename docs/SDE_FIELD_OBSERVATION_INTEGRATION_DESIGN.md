@@ -31,6 +31,22 @@ The current browser code reads `audit_fields`, `audit_boundaries`, `audit_runs` 
 
 **Implementation constraint:** before adding SQL, inspect the live dedicated audit project's schema, policies, storage rules and migration history. Do not infer that root-level seed-production tables are available to the audit project.
 
+
+
+### Authentication constraint discovered during code review
+
+The current `audit/app.js` contains a hard-coded single-user authorization check: `getCurrentUser()` rejects any authenticated user whose ID differs from `AUTHORIZED_USER_ID` in `audit/config.js`. Therefore, the current workbench is not yet a field-officer multi-user capture application.
+
+**This is a Phase 0 blocker for direct field-team capture.** Before enabling field staff, decide and implement a controlled user model for the dedicated audit Supabase project:
+
+- authorised users and active/inactive status;
+- roles such as submitter, reviewer and administrator;
+- field/project assignment scope;
+- server-side authorization and RLS for observation rows, review rows and storage objects;
+- audit trail for role and assignment changes.
+
+Do not simply remove the `AUTHORIZED_USER_ID` check or rely on client-side role controls. The existing single-admin flow must continue to work until the replacement authorization model is tested. If the first pilot remains administrator-only, the UI can still be built and tested with synthetic observations, but it must not be represented as ready for field-team use.
+
 ## 3. Navigation and screens
 
 Add one main navigation item: **Field Observations**.
