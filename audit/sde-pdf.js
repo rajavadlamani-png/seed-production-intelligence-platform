@@ -169,7 +169,7 @@
   }
   function vwcDrainageEvents(rows) {
     const ordered=(rows||[]).map(r=>({...r,date:dateOnly(r.observed_on||r.date),value:Number(r.value_m3_m3)}))
-      .filter(r=>r.date!=="Not supplied"&&Number.isFinite(r.value)&&
+      .filter(r=>r.date!=="Not supplied"&&r.value_m3_m3!==null&&r.value_m3_m3!==undefined&&r.value_m3_m3!==""&&Number.isFinite(r.value)&&
         ["model_estimate","provisional_model_aligned"].includes(String(r.quality_flag||"").toLowerCase()))
       .sort((a,b)=>a.date.localeCompare(b.date));
     const events=[];
@@ -306,7 +306,7 @@
     const idx=["ndvi","ndmi","ndre","evi","savi"];
     addTable(["Observation interval (UTC)","NDVI mean","NDVI P50","NDMI mean","NDMI P50","NDRE mean","NDRE P50","EVI mean","EVI P50","SAVI mean","SAVI P50","Sample count","No-data count","Geometry pixels","Quality flags"],
       s2.map(o=>{const v=o.indices||{},pm=o.provider_metadata||{};return [dateOnly(o.aggregation_start)+" to "+dateOnly(o.aggregation_end),...idx.flatMap(k=>[fmt(v[k]?.mean),fmt(v[k]?.median)]),pm.sample_count??pm.sampleCount??"Not supplied",pm.no_data_count??pm.noDataCount??"Not supplied",pm.geometry_pixel_count??pm.geometryPixelCount??"Not supplied",(o.quality_flags||[]).join(", ")||"—"];}),5.2);
-    section("3B. Sentinel-2 trend takeaways and relationship to candidate events");
+    section("3C. Sentinel-2 trend takeaways and relationship to candidate events");
     para("Sentinel-2 provides complementary optical context. Its P5D intervals are not individual acquisition dates and are not used to create, move or confirm the Sentinel-1 candidate event dates. Event-specific optical corroboration is reported only where an actual P5D interval overlaps the radar detection interval.");
     section("4. Integrated evidence synthesis · independent streams");
     para("The event decision is evaluated as an OR across qualifying evidence streams: a qualifying match in any one stream is sufficient for the platform's confirmed-event classification, and every supporting stream is named. Agreement across all streams is not required. A missing or unavailable stream is not a negative result.");
