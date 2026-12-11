@@ -351,3 +351,32 @@ The report should interpret trends descriptively (for example, increase, decreas
 - No new field measurement fields or additional field data-entry burden are introduced.
 - All historical evidence and report outputs remain within the SDE platform's access controls and audit trail.
 
+
+
+## 13. Implementation record — 11 December 2026
+
+The first integrated SDE event and historical-context implementation has been added to the development branch and the active single-drainage-audit Supabase project.
+
+### 13.1 Implemented
+
+- Added `audit_sde_events`, linked to the existing registered field and boundary version. The reported SDE date is a date-only field; an event can be registered without a photograph.
+- Added `audit_sde_photographs` with original filename, MIME type, file size, original-file SHA-256, upload timestamp/uploader, optional EXIF capture time and GPS, metadata extraction status, and separately transcribed visible timestamp.
+- Original JPEG, PNG and WebP bytes are stored in the existing private `audit-evidence` bucket. The bucket remains private and existing administrator-only storage policies are retained. The application does not rewrite or resize the preserved source image.
+- Browser-side JPEG EXIF extraction records the camera-local timestamp without assuming a timezone. EXIF metadata is not tamper-proof. PNG/WebP images are preserved, but their EXIF extraction is not currently implemented.
+- Added the secured `sde-moisture-context` Edge Function. It retrieves daily Open-Meteo ERA5-Land `soil_moisture_7_to_28cm_mean` and `precipitation_sum` for an explicit date range (maximum 365 days), and persists the returned series, request parameters, grid metadata, boundary reference, retrieval time, processing version and normalized-response SHA-256.
+- Added SDE event intake and historical-context controls to the existing Satellite Evidence view. The report generator now includes event dates, photograph metadata, available original images, historical moisture/precipitation context, existing Sentinel-1 and Sentinel-2 observations, and any rainfall rows already linked to the audit run.
+
+### 13.2 Current spatial and scientific limits
+
+- ERA5-Land is sampled at the centroid of the first exterior ring of the registered geometry, rounded to 0.01 degree. For a MultiPolygon, this implementation currently uses the first polygon component only. The result is a representative grid reference, not a polygon-average, pixel-weighted zonal statistic or field measurement.
+- The archive variable is at 7–28 cm. It must not be silently merged with the separate forecast variable at 9–27 cm.
+- ERA5-Land soil moisture is a model-derived reference, not measured field VWC. The Sentinel-1 VWC alignment workflow uses ERA5-Land as its calibration reference; these are not independent corroborating measurements.
+- The separate provisional Sentinel-1 model-derived VWC series is not transferred into this report yet. Its calibration and processing compatibility with the SDE Sentinel-1 extraction stream have not been validated. No synthetic replacement values are generated.
+- The audit project's `audit_rainfall` table currently contains zero observations. The new ERA5-Land precipitation series is labelled as model-derived daily grid context; it is not represented as CHIRPS, a field rain gauge or a polygon-average rainfall measurement.
+- Original image files remain in private storage. The PDF embeds up to eight JPEG/PNG images when each file is no larger than 4 MB; all photograph records and hashes remain listed even when an image is not embedded. WebP is retained in storage but not embedded in the PDF.
+
+### 13.3 Deployment and acceptance status
+
+- Additive database objects and the Edge Function are deployed to the active `single-drainage-audit` Supabase project. Existing field, boundary, run and observation records were not rewritten.
+- Front-end files and migration/function source are versioned on branch `sde-evidence-report-v2`; the change is held in pull request #130. The production `main` branch has not been changed.
+- Static page smoke tests and JavaScript syntax checks have passed on the latest tested commits. Full live workflow testing still requires the UI branch to be deployed and a signed-in administrator to submit a real SDE date/photo and run the historical retrieval.
