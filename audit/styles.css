@@ -447,3 +447,9 @@ footer{
 .preview-map-controls button:hover{background:#edf4ee;border-color:#789681}
 .preview-map-controls button:focus-visible{outline:2px solid #b9974b;outline-offset:2px}
 .preview-map-controls button[data-map-zoom="in"],.preview-map-controls button[data-map-zoom="out"]{font-size:19px;line-height:1}
+
+#sde-evidence-intake .subnotice{margin-top:18px}
+#sde-evidence-intake .subnotice h4{margin:0 0 6px;color:var(--green2);font-family:Georgia,serif}
+#sde-evidence-intake input[type=file]{padding:9px;background:#fff}
+#sde-evidence-intake .form-action{display:flex;align-items:end;padding-bottom:2px}
+#sde-moisture-results table{min-width:360px}
