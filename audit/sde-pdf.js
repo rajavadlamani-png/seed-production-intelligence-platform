@@ -480,11 +480,19 @@
     para("Scientific qualification: ERA5-Land soil moisture is a gridded model-derived reference at a representative coordinate rounded to 0.01° (approximately 0.1° native resolution). It is not in-field measured VWC or a polygon average. Rainfall is retrieved separately from ERA5 at its returned grid coordinate (approximately 0.25° native resolution). Neither dataset is field-measured or proof of ponding or drainage. The existing Sentinel-1 model-alignment workflow uses ERA5-Land soil moisture as a reference target; it is not independent corroborating measurement.");
     para("The field-registered VWC graph is a separate model-derived evidence stream. It remains unavailable until an exact field-code and season/boundary mapping is established in the VWC workspace. This does not mean historical soil-moisture data are absent: the ERA5-Land reference series is plotted separately above. No unrelated synthetic field series is transferred, and no substitute or synthetic VWC values are generated.");
     section("7C. Remote rainfall context");
-    const archiveRainfall=uniqueMoistureSeries(moistureExtractions).flatMap(extraction=>(extraction.observations||[]).map(o=>({
-      event:(sdeEvents||[]).find(e=>e.id===extraction.sde_event_id)?.event_ref||"Event reference unavailable",
-      date:o.date,value:o.rainfall_mm,provider:extraction.source_metadata?.rainfall?.provider||"Open-Meteo",product:extraction.source_metadata?.rainfall?.product||"Rainfall source not recorded",
-      temporal:"Daily archive · Asia/Kolkata",spatial:extraction.source_metadata?.rainfall?.spatial_support||"Rainfall spatial support not recorded"
-    })));
+    const archiveRainfallMap=new Map();
+    (moistureExtractions||[]).forEach(extraction=>(extraction.observations||[]).forEach(o=>{
+      const value=o.rainfall_mm===null||o.rainfall_mm===undefined||o.rainfall_mm===""?NaN:Number(o.rainfall_mm);
+      if(!Number.isFinite(value))return;
+      const event=(sdeEvents||[]).find(e=>e.id===extraction.sde_event_id)?.event_ref||"Event reference unavailable";
+      const key=[event,o.date,value.toFixed(3)].join("|");
+      if(!archiveRainfallMap.has(key))archiveRainfallMap.set(key,{
+        event,date:o.date,value,provider:extraction.source_metadata?.rainfall?.provider||"Open-Meteo",
+        product:extraction.source_metadata?.rainfall?.product||"Rainfall source not recorded",
+        temporal:"Daily archive · Asia/Kolkata",spatial:extraction.source_metadata?.rainfall?.spatial_support||"Rainfall spatial support not recorded"
+      });
+    }));
+    const archiveRainfall=[...archiveRainfallMap.values()];
     if(archiveRainfall.length){
       addTable(["SDE event","Observed date","Rainfall (mm/day)","Provider / product","Temporal support","Spatial support"],archiveRainfall.map(r=>[r.event,r.date,r.value===null||r.value===undefined?"No data":Number(r.value).toFixed(2),[r.provider,r.product].filter(Boolean).join(" · "),r.temporal,r.spatial]),4.8);
       para("Rainfall values are separately retrieved remote gridded ERA5 context (approximately 0.25° native resolution), not ERA5-Land soil moisture. They are not field-gauge measurements, standing-water observations or proof of drainage.");
