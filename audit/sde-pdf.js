@@ -563,7 +563,7 @@
     };
     return new Promise((resolve,reject)=>{try{window.pdfMake.createPdf(def).getBlob(blob=>blob?resolve(blob):reject(new Error("PDF renderer returned an empty file.")));}catch(e){reject(e);}});
   }
-  window.sdeEvidenceRules = Object.freeze({vwcBand,vwcDrainageEvents,classifyS1,singleDrainageEvents,historicalSoilMoistureChartSvg});
+  window.sdeEvidenceRules = Object.freeze({vwcBand,vwcDrainageEvents,classifyS1,singleDrainageEvents,vwcChartSvg,historicalSoilMoistureChartSvg});
   window.sdePdfGenerate = async payload => {
     const blob=await generate(payload);
     const url=URL.createObjectURL(blob),a=document.createElement("a");
