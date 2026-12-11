@@ -284,7 +284,7 @@
         para("Normalized response JSON SHA-256: "+extraction.response_sha256+" · Retrieved: "+extraction.retrieved_at+" · Representative coordinate: "+extraction.latitude+", "+extraction.longitude);
       }
     } else para("No historical soil-moisture archive extraction is linked to this audit run. The archive retrieval is available from the SDE event panel.");
-    para("Scientific qualification: ERA5-Land is a gridded model-derived reference at a representative coordinate rounded to 0.01°. It is not in-field measured VWC, not a polygon average and not proof of ponding or drainage. The existing Sentinel-1 model-alignment workflow uses this archive as a reference target; these are not independent corroborating measurements.");
+    para("Scientific qualification: ERA5-Land soil moisture is a gridded model-derived reference at a representative coordinate rounded to 0.01° (approximately 0.1° native resolution). It is not in-field measured VWC or a polygon average. Rainfall is retrieved separately from ERA5 at its returned grid coordinate (approximately 0.25° native resolution). Neither dataset is field-measured or proof of ponding or drainage. The existing Sentinel-1 model-alignment workflow uses ERA5-Land soil moisture as a reference target; it is not independent corroborating measurement.");
     para("The provisional Sentinel-1 model-derived VWC series from the separate VWC workflow is not transferred into this SDE report at this stage. Its calibration and Sentinel-1 processing compatibility with the SDE extraction stream have not been validated here; no substitute or synthetic VWC values are generated.");
     section("7C. Remote rainfall context");
     const archiveRainfall=(moistureExtractions||[]).flatMap(extraction=>(extraction.observations||[]).map(o=>({
@@ -294,11 +294,11 @@
     })));
     if(archiveRainfall.length){
       addTable(["SDE event","Observed date","Rainfall (mm/day)","Provider / product","Temporal support","Spatial support"],archiveRainfall.map(r=>[r.event,r.date,r.value===null||r.value===undefined?"No data":Number(r.value).toFixed(2),[r.provider,r.product].filter(Boolean).join(" · "),r.temporal,r.spatial]),4.8);
-      para("Rainfall values are remote gridded ERA5-Land archive context retrieved with the soil-moisture extraction. They are not field-gauge measurements, standing-water observations or proof of drainage.");
+      para("Rainfall values are separately retrieved remote gridded ERA5 context (approximately 0.25° native resolution), not ERA5-Land soil moisture. They are not field-gauge measurements, standing-water observations or proof of drainage.");
     } else if((rainfall||[]).length){
       addTable(["Observed date","Rainfall (mm)","Provider / product","Temporal support","Spatial resolution"],rainfall.map(r=>[r.observed_on??(r.period_start+" to "+r.period_end),r.rainfall_mm===null?"No data":Number(r.rainfall_mm).toFixed(2),[r.provider,r.dataset_version,r.source_product_type].filter(Boolean).join(" · "),r.temporal_support||"Not recorded",r.spatial_resolution||"Not recorded"]),6);
       para("Rainfall values are remote gridded context, not a field-gauge measurement, standing-water observation or proof of drainage.");
-    } else para("No rainfall observations are linked to this audit run. Retrieve the historical archive from the SDE event panel to populate the daily ERA5-Land precipitation series.");
+    } else para("No rainfall observations are linked to this audit run. Retrieve the historical archive from the SDE event panel; soil moisture is sourced from ERA5-Land and precipitation separately from ERA5.");
     section("8. Processing and evidence provenance");
     const uniq=key=>[...new Set(observations.map(o=>o[key]).filter(Boolean))].join("; ")||"Not retained";
     addTable(["Parameter","Value"],[
