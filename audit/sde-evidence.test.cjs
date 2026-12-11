@@ -88,3 +88,39 @@ test("moisture chart does not invent a series when both sources are empty", () =
   assert.match(svg,/NO MOISTURE SERIES AVAILABLE FOR THIS REPORT/);
   assert.doesNotMatch(svg,/FIELD-MATCHED VWC DATA UNAVAILABLE/);
 });
+
+test("duplicate moisture extraction records collapse to one plotted series", () => {
+  const extraction = {
+    variable: "soil_moisture_7_to_28cm_mean",
+    depth_interval: "7-28 cm",
+    units: "m³/m³",
+    latitude: 14.68,
+    longitude: 75.21,
+    observations: [
+      {date:"2026-01-07",value_m3_m3:0.161},
+      {date:"2026-01-08",value_m3_m3:0.159}
+    ]
+  };
+  const duplicate = {...extraction, response_sha256:"different-retrieval-hash"};
+  const distinct = {...extraction, observations:[
+    {date:"2026-01-07",value_m3_m3:0.170},
+    {date:"2026-01-08",value_m3_m3:0.169}
+  ]};
+  const result = rules.uniqueMoistureSeries([extraction,duplicate,distinct]);
+  assert.equal(result.length,2);
+  assert.equal(result[0].observations.length,2);
+  assert.equal(result[1].observations[0].value_m3_m3,0.170);
+});
+
+test("moisture-series deduplication retains different variables and spatial coordinates", () => {
+  const base = {
+    variable:"soil_moisture_7_to_28cm_mean",depth_interval:"7-28 cm",units:"m³/m³",
+    latitude:14.68,longitude:75.21,
+    observations:[{date:"2026-01-07",value_m3_m3:0.161}]
+  };
+  assert.equal(rules.uniqueMoistureSeries([
+    base,
+    {...base,variable:"soil_moisture_0_to_7cm_mean"},
+    {...base,latitude:14.70}
+  ]).length,3);
+});
