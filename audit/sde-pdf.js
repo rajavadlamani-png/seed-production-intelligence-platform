@@ -267,6 +267,11 @@
     addTable(["Event reference","Reported SDE date","Photo status","Source reference","Registered"],eventRows,6);
     const photoRows=(sdePhotos||[]).map(p=>[p.original_filename,p.mime_type,String(p.file_size_bytes)+" bytes",p.sha256,p.capture_timestamp_exif||"Not present",p.visible_timestamp_text||"Not transcribed",p.metadata_extraction_status]);
     addTable(["Original filename","Type","File size","SHA-256","EXIF capture time (timezone not asserted)","Visible timestamp","Metadata status"],photoRows,5.2);
+    for(const photo of (sdePhotos||[]).filter(p=>p.image_data_uri)){
+      para("Original evidence photograph · "+photo.original_filename,"subhead");
+      body.push({image:photo.image_data_uri,fit:[340,230],alignment:"center",margin:[0,2,0,8]});
+    }
+    if((sdePhotos||[]).filter(p=>p.image_data_uri).length<(sdePhotos||[]).length)para("Some photographs are represented by their preserved metadata and SHA-256 only in this PDF; all original image files remain retained in the private evidence bucket.");
     para("Original photograph bytes are retained in private evidence storage. EXIF capture time and visible timestamp text are distinct metadata items; neither is treated as tamper-proof or independently verified. Upload time is not capture time.");
     section("7B. Historical soil-moisture reference context");
     if((moistureExtractions||[]).length){
