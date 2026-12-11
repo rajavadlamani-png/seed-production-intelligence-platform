@@ -95,6 +95,7 @@ Deno.serve(async (req: Request) => {
       request: { provider: "Open-Meteo", endpoint: "archive-api.open-meteo.com/v1/archive", params: Object.fromEntries(params.entries()) },
       returned_grid: { latitude: data.latitude, longitude: data.longitude, elevation: data.elevation, timezone: data.timezone },
       daily_units: data.daily_units || {},
+      response_hash_basis: "SHA-256 of JSON.stringify(parsed Open-Meteo response)",
       rainfall_variable: "precipitation_sum", rainfall_units: data.daily_units?.precipitation_sum || "mm",
       boundary: { id: boundary.id, version_no: boundary.version_no, sha256: boundary.source_sha256 },
       spatial_support: "ERA5-Land gridded reference at centroid of the first polygon exterior ring rounded to 0.01 degree; not full MultiPolygon area-weighted, not polygon-average and not field-measured",
