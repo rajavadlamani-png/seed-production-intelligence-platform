@@ -222,6 +222,50 @@
     return "<svg xmlns='http://www.w3.org/2000/svg' width='"+W+"' height='"+H+"' viewBox='0 0 "+W+" "+H+"'>"+svg+"</svg>";
   }
 
+  function historicalSoilMoistureChartSvg(extraction) {
+    const W=1100,H=430,left=100,right=1060,top=58,bottom=330;
+    const valid=(extraction?.observations||[]).map(r=>({
+      date:dateOnly(r.date),
+      value:r.value_m3_m3===null||r.value_m3_m3===undefined||r.value_m3_m3===""?NaN:Number(r.value_m3_m3)
+    })).filter(r=>r.date!=="Not supplied"&&Number.isFinite(r.value))
+      .sort((a,b)=>a.date.localeCompare(b.date));
+    const minT=valid.length?Date.parse(valid[0].date+"T00:00:00Z"):0;
+    const maxT=valid.length?Date.parse(valid[valid.length-1].date+"T00:00:00Z"):1;
+    const maxValue=Math.max(0.5,...valid.map(r=>r.value));
+    const yMax=Math.ceil(maxValue*10)/10;
+    const x=d=>left+(Date.parse(d+"T00:00:00Z")-minT)/(maxT-minT||1)*(right-left);
+    const y=v=>bottom-(v/yMax)*(bottom-top);
+    const bands=[
+      {a:0,b:0.15,fill:"#F1F5F9",label:"Dry / near-dry <0.15"},
+      {a:0.15,b:0.25,fill:"#E8F0E8",label:"Intermediate 0.15–0.25"},
+      {a:0.25,b:0.40,fill:"#FCECCB",label:"Very wet 0.25–0.40"},
+      {a:0.40,b:yMax,fill:"#F8D7DA",label:"Heavily saturated >0.40"}
+    ];
+    let svg="<rect width='"+W+"' height='"+H+"' fill='#fff'/><text x='"+(W/2)+"' y='26' text-anchor='middle' font-family='Arial' font-size='17' font-weight='700' fill='#172033'>ERA5-Land historical soil-moisture reference · representative coordinate</text>";
+    bands.forEach(b=>{
+      const upper=Math.min(b.b,yMax);
+      if(upper>b.a)svg+="<rect x='"+left+"' y='"+y(upper)+"' width='"+(right-left)+"' height='"+(y(b.a)-y(upper))+"' fill='"+b.fill+"'/>";
+      if(upper>b.a)svg+="<text x='"+(left+8)+"' y='"+(y((b.a+upper)/2)+4)+"' font-family='Arial' font-size='12' fill='#344054'>"+esc(b.label)+"</text>";
+    });
+    const tickStep=yMax<=0.5?0.1:0.2;
+    for(let v=0;v<=yMax+0.0001;v+=tickStep){
+      svg+="<line x1='"+left+"' y1='"+y(v)+"' x2='"+right+"' y2='"+y(v)+"' stroke='#CBD5CE'/><text x='"+(left-12)+"' y='"+(y(v)+4)+"' text-anchor='end' font-family='Arial' font-size='11' fill='#344054'>"+v.toFixed(2)+"</text>";
+    }
+    if(valid.length){
+      let segment=[];
+      const flush=()=>{if(segment.length>1)svg+="<polyline points='"+segment.map(r=>x(r.date).toFixed(1)+","+y(r.value).toFixed(1)).join(" ")+"' fill='none' stroke='#176B57' stroke-width='3'/>";segment=[];};
+      valid.forEach(r=>{if(segment.length&&(Date.parse(r.date+"T00:00:00Z")-Date.parse(segment[segment.length-1].date+"T00:00:00Z"))/86400000>18)flush();segment.push(r);});
+      flush();
+      valid.forEach(r=>{svg+="<circle cx='"+x(r.date).toFixed(1)+"' cy='"+y(r.value).toFixed(1)+"' r='4' fill='#176B57'><title>"+esc(r.date+" · "+r.value.toFixed(4)+" m³/m³")+"</title></circle>";});
+      const ticks=new Set([0,Math.floor((valid.length-1)/2),valid.length-1]);
+      valid.forEach((r,i)=>{if(ticks.has(i))svg+="<text x='"+x(r.date)+"' y='"+(bottom+22)+"' text-anchor='middle' font-family='Arial' font-size='11' fill='#344054'>"+esc(r.date)+"</text>";});
+      svg+="<text x='"+(W/2)+"' y='"+(H-18)+"' text-anchor='middle' font-family='Arial' font-size='12' fill='#344054'>Actual extracted daily observations only · no interpolation · m³/m³</text>";
+    } else {
+      svg+="<text x='"+(W/2)+"' y='"+(top+120)+"' text-anchor='middle' font-family='Arial' font-size='17' fill='#667085'>No valid historical soil-moisture observations in this extraction.</text>";
+    }
+    return "<svg xmlns='http://www.w3.org/2000/svg' width='"+W+"' height='"+H+"' viewBox='0 0 "+W+" "+H+"'>"+svg+"</svg>";
+  }
+
   async function generate({run,field,boundary,observations,sdeEvents=[],sdePhotos=[],rainfall=[],moistureExtractions=[],vwcObservations=[]}) {
     if(!window.pdfMake)throw new Error("PDF library did not load. Refresh the page and try again.");
     const generatedAt=new Date().toISOString(),summary=run.summary||{};
@@ -292,6 +336,20 @@
     const vwcSvg=vwcChartSvg(vwcObservations);
     body.push({svg:vwcSvg,fit:[760,300],alignment:"center",margin:[0,2,0,5]});
     para("Agreed screening bands: <0.15 m³/m³ dry / near-dry; 0.15–0.25 intermediate; >0.25–0.40 very wet / potentially flooded; >0.40 heavily saturated / potentially waterlogged. These are project screening bands, not universal or locally validated calibration thresholds.");
+    section("3B. Historical ERA5-Land soil-moisture reference · representative coordinate");
+    const historicalExtractions=(moistureExtractions||[]).filter(e=>(e.observations||[]).some(o=>o.value_m3_m3!==null&&o.value_m3_m3!==undefined&&o.value_m3_m3!==""&&Number.isFinite(Number(o.value_m3_m3))));
+    if(historicalExtractions.length){
+      historicalExtractions.forEach(extraction=>{
+        const linkedEvent=(sdeEvents||[]).find(e=>e.id===extraction.sde_event_id);
+        para("Source: "+extraction.provider+" · "+extraction.product+" · "+extraction.variable+" · depth "+extraction.depth_interval+" · "+extraction.units+" · event "+(linkedEvent?.event_ref||"reference unavailable"));
+        const chart=historicalSoilMoistureChartSvg(extraction);
+        body.push({svg:chart,fit:[760,300],alignment:"center",margin:[0,2,0,5]});
+        para("Representative coordinate: "+extraction.latitude+", "+extraction.longitude+" · spatial support: "+extraction.spatial_support+". The chart plots only the actual observations returned in this saved extraction; gaps are not interpolated.");
+      });
+      para("Interpretation: this is an ERA5-Land gridded model-derived soil-moisture reference (7–28 cm mean where identified by the source variable), not field-measured VWC and not a polygon-average estimate. The agreed bands are screening references, not locally calibrated thresholds.");
+    } else {
+      para("No historical ERA5-Land observations are linked to this audit run. This is distinct from the separate field-registered VWC workspace status.");
+    }
     if(vwcObservations.length){
       addTable(["Date","Model-derived VWC (m³/m³)","Band","Source / quality"],vwcObservations.map(o=>[dateOnly(o.observed_on||o.date),fmt(o.value_m3_m3),vwcBand(Number(o.value_m3_m3)),[o.source_label||o.source||"Not recorded",o.quality_flag||"Not recorded"].join(" · ")]),6);
     } else {
@@ -386,7 +444,7 @@
       }
     } else para("No historical soil-moisture archive extraction is linked to this audit run. The archive retrieval is available from the SDE event panel.");
     para("Scientific qualification: ERA5-Land soil moisture is a gridded model-derived reference at a representative coordinate rounded to 0.01° (approximately 0.1° native resolution). It is not in-field measured VWC or a polygon average. Rainfall is retrieved separately from ERA5 at its returned grid coordinate (approximately 0.25° native resolution). Neither dataset is field-measured or proof of ponding or drainage. The existing Sentinel-1 model-alignment workflow uses ERA5-Land soil moisture as a reference target; it is not independent corroborating measurement.");
-    para("The VWC graph is a separate model-derived evidence stream. It remains unavailable for this field until an exact field-code and season/boundary mapping is established. No unrelated synthetic field series is transferred, and no substitute or synthetic VWC values are generated.");
+    para("The field-registered VWC graph is a separate model-derived evidence stream. It remains unavailable until an exact field-code and season/boundary mapping is established in the VWC workspace. This does not mean historical soil-moisture data are absent: the ERA5-Land reference series is plotted separately above. No unrelated synthetic field series is transferred, and no substitute or synthetic VWC values are generated.");
     section("7C. Remote rainfall context");
     const archiveRainfall=(moistureExtractions||[]).flatMap(extraction=>(extraction.observations||[]).map(o=>({
       event:(sdeEvents||[]).find(e=>e.id===extraction.sde_event_id)?.event_ref||"Event reference unavailable",
@@ -491,7 +549,7 @@
     };
     return new Promise((resolve,reject)=>{try{window.pdfMake.createPdf(def).getBlob(blob=>blob?resolve(blob):reject(new Error("PDF renderer returned an empty file.")));}catch(e){reject(e);}});
   }
-  window.sdeEvidenceRules = Object.freeze({vwcBand,vwcDrainageEvents,classifyS1,singleDrainageEvents});
+  window.sdeEvidenceRules = Object.freeze({vwcBand,vwcDrainageEvents,classifyS1,singleDrainageEvents,historicalSoilMoistureChartSvg});
   window.sdePdfGenerate = async payload => {
     const blob=await generate(payload);
     const url=URL.createObjectURL(blob),a=document.createElement("a");
