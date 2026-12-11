@@ -72,7 +72,7 @@ Deno.serve(async (req: Request) => {
     const point = polygonPoint(boundary.geometry_geojson);
     const params = new URLSearchParams({
       latitude: String(point.latitude), longitude: String(point.longitude),
-      start_date: from, end_date: to, daily: "soil_moisture_7_to_28cm_mean",
+      start_date: from, end_date: to, daily: "soil_moisture_7_to_28cm_mean,precipitation_sum",
       models: "era5_land", timezone: "Asia/Kolkata"
     });
     const requestUrl = "https://archive-api.open-meteo.com/v1/archive?" + params.toString();
@@ -83,9 +83,11 @@ Deno.serve(async (req: Request) => {
     if (!response.ok) throw new Error("Open-Meteo Archive API HTTP " + response.status + ": " + String(data.reason || data.error || "request failed").slice(0, 300));
     const dates: string[] = data?.daily?.time || [];
     const values: any[] = data?.daily?.soil_moisture_7_to_28cm_mean || [];
-    if (!dates.length || dates.length !== values.length) throw new Error("Historical archive did not return a complete daily date/value series.");
+    const rainfall: any[] = data?.daily?.precipitation_sum || [];
+    if (!dates.length || dates.length !== values.length) throw new Error("Historical archive did not return a complete daily soil-moisture series.");
     const observations = dates.map((date, i) => ({
-      date, value_m3_m3: values[i] === null || values[i] === undefined ? null : Number(values[i])
+      date, value_m3_m3: values[i] === null || values[i] === undefined ? null : Number(values[i]),
+      rainfall_mm: rainfall[i] === null || rainfall[i] === undefined ? null : Number(rainfall[i])
     })).filter(row => row.value_m3_m3 === null || (Number.isFinite(row.value_m3_m3) && row.value_m3_m3 >= 0 && row.value_m3_m3 <= 1));
     const raw = JSON.stringify(data);
     const hash = await sha256(raw);
@@ -93,6 +95,7 @@ Deno.serve(async (req: Request) => {
       request: { provider: "Open-Meteo", endpoint: "archive-api.open-meteo.com/v1/archive", params: Object.fromEntries(params.entries()) },
       returned_grid: { latitude: data.latitude, longitude: data.longitude, elevation: data.elevation, timezone: data.timezone },
       daily_units: data.daily_units || {},
+      rainfall_variable: "precipitation_sum", rainfall_units: data.daily_units?.precipitation_sum || "mm",
       boundary: { id: boundary.id, version_no: boundary.version_no, sha256: boundary.source_sha256 },
       spatial_support: "ERA5-Land gridded reference at polygon centroid rounded to 0.01 degree; not polygon-average and not field-measured",
       temporal_support: "daily historical archive; Asia/Kolkata timezone",
