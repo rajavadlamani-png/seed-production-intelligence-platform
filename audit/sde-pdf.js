@@ -575,7 +575,7 @@
           ["Photo visible timestamp",item.photo?.visible_timestamp_text||"Not transcribed"],
           ["EXIF capture time",item.photo?.capture_timestamp_exif||"Not present"],
           ["Photograph GPS",item.gps?item.gps.latitude.toFixed(6)+", "+item.gps.longitude.toFixed(6):"Not available"],
-          ["Distance to boundary bounding-box centre",item.distance===null?"Not calculable":item.distance.toFixed(2)+" km · review aid only; not a boundary-distance test"],
+          ["Distance to boundary bounding-box centre",Number.isFinite(item.distance)?item.distance.toFixed(2)+" km · review aid only; not a boundary-distance test":"Not calculable"],
           ["Moisture source",item.extraction?[item.extraction.provider,item.extraction.product,item.extraction.variable,item.extraction.depth_interval,item.extraction.units].filter(Boolean).join(" · "):"No event-linked soil-moisture extraction"],
           ["Moisture spatial support",item.extraction?.spatial_support||"Not recorded"]
         ],6.2);
@@ -597,7 +597,7 @@
           const below=values.filter(v=>v<0.15).length;
           para("Interpretation: "+(onValue===null?"No exact-date moisture observation is available.":("The archive value on the context date is "+onValue.toFixed(4)+" m³/m³"+(onValue<0.15?", below the project's 0.15 m³/m³ screening threshold.":", not below the project's 0.15 m³/m³ screening threshold.")))+" "+below+" of "+values.length+" available observations in the displayed window are below 0.15 m³/m³. This describes the gridded archive series at its representative coordinate; it does not establish a field-level wet-to-dry transition, standing-water disappearance, drainage timing or farmer action.","body");
         } else para("Interpretation: No quantitative moisture comparison can be made for this context window.","muted");
-        if(item.distance!==null)para("Location qualification: The photograph GPS is "+item.distance.toFixed(2)+" km from the registered polygon bounding-box centre. This is a coarse comparison only; it does not test whether the point falls inside the polygon. Review the original coordinates and field boundary before treating the photograph as field-matched.","warning");
+        if(Number.isFinite(item.distance))para("Location qualification: The photograph GPS is "+item.distance.toFixed(2)+" km from the registered polygon bounding-box centre. This is a coarse comparison only; it does not test whether the point falls inside the polygon. Review the original coordinates and field boundary before treating the photograph as field-matched.","warning");
       });
     } else {
       para("No registered event or linked photograph is available for photograph-date-aligned context in this run.","muted");
