@@ -142,7 +142,7 @@ test("photo-date context window returns only actual observations and does not in
     {date:"2026-02-15",value_m3_m3:0.138}
   ];
   const result=rules.evidenceWindow(rows,"2026-02-06",7,7);
-  assert.deepEqual(result.map(r=>r.date),["2026-02-01","2026-02-06","2026-02-10","2026-02-14"]);
+  assert.equal(Array.from(result, r=>r.date).join(","),"2026-02-01,2026-02-06,2026-02-10,2026-02-14");
 });
 
 test("boundary reference point is a bounding-box centre and distance is a review aid", () => {
