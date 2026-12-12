@@ -575,7 +575,7 @@
           ["Photo visible timestamp",item.photo?.visible_timestamp_text||"Not transcribed"],
           ["EXIF capture time",item.photo?.capture_timestamp_exif||"Not present"],
           ["Photograph GPS",item.gps?item.gps.latitude.toFixed(6)+", "+item.gps.longitude.toFixed(6):"Not available"],
-          ["Distance to boundary bounding-box centre",item.distance===null?"Not calculable":item.distance.toFixed(2)+" km · review aid only; not a boundary-distance test"],
+          ["Distance to boundary bounding-box centre",Number.isFinite(item.distance)?item.distance.toFixed(2)+" km · review aid only; not a boundary-distance test":"Not calculable"],
           ["Moisture source",item.extraction?[item.extraction.provider,item.extraction.product,item.extraction.variable,item.extraction.depth_interval,item.extraction.units].filter(Boolean).join(" · "):"No event-linked soil-moisture extraction"],
           ["Moisture spatial support",item.extraction?.spatial_support||"Not recorded"]
         ],6.2);
