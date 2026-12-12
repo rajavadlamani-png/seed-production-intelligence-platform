@@ -283,12 +283,12 @@
   function parseEvidenceDate(value) {
     const text=String(value||"").trim();
     if(!text)return null;
-    let m=text.match(/\\b(20\\d{2})[-/](\\d{1,2})[-/](\\d{1,2})\\b/);
-    if(m){const d=new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3])));return d.toISOString().slice(0,10);}
-    m=text.match(/\\b(\\d{1,2})[\\s/-]+([A-Za-z]{3,9})[\\s,-]+(20\\d{2})\\b/);
+    let m=text.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b/);
+    if(m){const d=new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3])));return Number.isFinite(d.getTime())?d.toISOString().slice(0,10):null;}
+    m=text.match(/\b(\d{1,2})[\s/-]+([A-Za-z]{3,9})[\s,-]+(20\d{2})\b/);
     if(m){const d=new Date(m[2]+" "+m[1]+", "+m[3]);if(Number.isFinite(d.getTime()))return d.toISOString().slice(0,10);}
-    m=text.match(/\\b(\\d{1,2})[/-](\\d{1,2})[/-](20\\d{2})\\b/);
-    if(m){const d=new Date(Date.UTC(Number(m[3]),Number(m[2])-1,Number(m[1])));return d.toISOString().slice(0,10);}
+    m=text.match(/\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\b/);
+    if(m){const d=new Date(Date.UTC(Number(m[3]),Number(m[2])-1,Number(m[1])));return Number.isFinite(d.getTime())?d.toISOString().slice(0,10):null;}
     return null;
   }
   function evidenceWindow(observations, anchorDate, beforeDays=7, afterDays=7) {
@@ -302,7 +302,10 @@
   function boundaryReferencePoint(boundary) {
     const g=boundary?.geometry_geojson;if(!g)return null;
     const polys=g.type==="Polygon"?[g.coordinates]:g.type==="MultiPolygon"?g.coordinates:[];
-    const pts=polys.flatMap(poly=>(poly||[]).flatMap(ring=>(ring||[]).filter(p=>Array.isArray(p)&&Number.isFinite(Number(p[0]))&&Number.isFinite(Number(p[1])))));
+    const pts=[];
+    for(const poly of polys)for(const ring of (poly||[]))for(const p of (ring||[])){
+      if(Array.isArray(p)&&Number.isFinite(Number(p[0]))&&Number.isFinite(Number(p[1])))pts.push(p);
+    }
     if(!pts.length)return null;
     return {latitude:(Math.min(...pts.map(p=>Number(p[1])))+Math.max(...pts.map(p=>Number(p[1]))))/2,
       longitude:(Math.min(...pts.map(p=>Number(p[0])))+Math.max(...pts.map(p=>Number(p[0]))))/2};
