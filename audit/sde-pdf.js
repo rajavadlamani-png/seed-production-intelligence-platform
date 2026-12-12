@@ -279,6 +279,45 @@
     return "<svg xmlns='http://www.w3.org/2000/svg' width='"+W+"' height='"+H+"' viewBox='0 0 "+W+" "+H+"'>"+svg+"</svg>";
   }
 
+
+  function parseEvidenceDate(value) {
+    const text=String(value||"").trim();
+    if(!text)return null;
+    let m=text.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b/);
+    if(m){const d=new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3])));return Number.isFinite(d.getTime())?d.toISOString().slice(0,10):null;}
+    m=text.match(/\b(\d{1,2})[\s/-]+([A-Za-z]{3,9})[\s,-]+(20\d{2})\b/);
+    if(m){const d=new Date(m[2]+" "+m[1]+", "+m[3]);if(Number.isFinite(d.getTime()))return d.toISOString().slice(0,10);}
+    m=text.match(/\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\b/);
+    if(m){const d=new Date(Date.UTC(Number(m[3]),Number(m[2])-1,Number(m[1])));return Number.isFinite(d.getTime())?d.toISOString().slice(0,10):null;}
+    return null;
+  }
+  function evidenceWindow(observations, anchorDate, beforeDays=7, afterDays=7) {
+    const anchor=Date.parse(anchorDate+"T00:00:00Z");
+    if(!Number.isFinite(anchor))return [];
+    return (observations||[]).map(o=>({...o,date:dateOnly(o.date)}))
+      .filter(o=>o.date!=="Not supplied"&&Number.isFinite(Date.parse(o.date+"T00:00:00Z")))
+      .filter(o=>{const delta=(Date.parse(o.date+"T00:00:00Z")-anchor)/86400000;return delta>=-beforeDays&&delta<=afterDays;})
+      .sort((a,b)=>a.date.localeCompare(b.date));
+  }
+  function boundaryReferencePoint(boundary) {
+    const g=boundary?.geometry_geojson;if(!g)return null;
+    const polys=g.type==="Polygon"?[g.coordinates]:g.type==="MultiPolygon"?g.coordinates:[];
+    const pts=[];
+    for(const poly of polys)for(const ring of (poly||[]))for(const p of (ring||[])){
+      if(Array.isArray(p)&&Number.isFinite(Number(p[0]))&&Number.isFinite(Number(p[1])))pts.push(p);
+    }
+    if(!pts.length)return null;
+    return {latitude:(Math.min(...pts.map(p=>Number(p[1])))+Math.max(...pts.map(p=>Number(p[1]))))/2,
+      longitude:(Math.min(...pts.map(p=>Number(p[0])))+Math.max(...pts.map(p=>Number(p[0]))))/2};
+  }
+  function distanceKm(a,b) {
+    if(!a||!b)return null;
+    const rad=v=>v*Math.PI/180,lat1=rad(Number(a.latitude)),lat2=rad(Number(b.latitude));
+    const dlat=lat2-lat1,dlon=rad(Number(b.longitude)-Number(a.longitude));
+    const h=Math.sin(dlat/2)**2+Math.cos(lat1)*Math.cos(lat2)*Math.sin(dlon/2)**2;
+    return 6371*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h));
+  }
+
   function uniqueMoistureSeries(extractions) {
     const seen=new Set(),result=[];
     for(const extraction of (extractions||[])){
@@ -500,6 +539,71 @@
       addTable(["Observed date","Rainfall (mm)","Provider / product","Temporal support","Spatial resolution"],rainfall.map(r=>[r.observed_on??(r.period_start+" to "+r.period_end),r.rainfall_mm===null?"No data":Number(r.rainfall_mm).toFixed(2),[r.provider,r.dataset_version,r.source_product_type].filter(Boolean).join(" · "),r.temporal_support||"Not recorded",r.spatial_resolution||"Not recorded"]),6);
       para("Rainfall values are remote gridded context, not a field-gauge measurement, standing-water observation or proof of drainage.");
     } else para("No rainfall observations are linked to this audit run. Retrieve the historical archive from the SDE event panel; soil moisture is sourced from ERA5-Land and precipitation separately from ERA5.");
+    section("7D. Photograph-date-aligned environmental context · complementary evidence");
+    const contextualEvents=(sdeEvents||[]).map(event=>{
+      const linkedPhotos=(sdePhotos||[]).filter(photo=>photo.sde_event_id===event.id);
+      const extraction=historicalExtractions.find(item=>item.sde_event_id===event.id&&item.variable==="soil_moisture_7_to_28cm_mean")||
+        historicalExtractions.find(item=>item.sde_event_id===event.id&&String(item.variable||"").includes("soil_moisture"));
+      const observationsForEvent=extraction?.observations||[];
+      const rainForEvent=(observationsForEvent.length?observationsForEvent:rainfall||[]).map(o=>({
+        date:o.date||o.observed_on||o.period_start,
+        rainfall_mm:o.rainfall_mm
+      }));
+      if(!linkedPhotos.length){
+        return {event,photo:null,anchorDate:event.reported_sde_date,anchorBasis:"Reported SDE date only; no photograph linked",extraction,window:evidenceWindow(observationsForEvent,event.reported_sde_date),rainWindow:evidenceWindow(rainForEvent,event.reported_sde_date)};
+      }
+      return linkedPhotos.map(photo=>{
+        const exifDate=parseEvidenceDate(photo.capture_timestamp_exif);
+        const visibleDate=parseEvidenceDate(photo.visible_timestamp_text);
+        const anchorDate=exifDate||visibleDate||event.reported_sde_date;
+        const anchorBasis=exifDate?"EXIF capture timestamp (date component; timezone not asserted)":visibleDate?"Transcribed visible timestamp (not independently authenticated)":"Reported SDE date; photograph capture date not established";
+        const gps=Number.isFinite(Number(photo.gps_latitude))&&Number.isFinite(Number(photo.gps_longitude))?
+          {latitude:Number(photo.gps_latitude),longitude:Number(photo.gps_longitude)}:null;
+        const distance=distanceKm(gps,boundaryReferencePoint(boundary));
+        return {event,photo,anchorDate,anchorBasis,extraction,window:evidenceWindow(observationsForEvent,anchorDate),rainWindow:evidenceWindow(rainForEvent,anchorDate),gps,distance};
+      });
+    }).flat();
+    if(contextualEvents.length){
+      para("This section aligns available environmental archive observations with a photograph timestamp where a usable date is recorded. If no independently usable photograph date exists, the reported SDE date is used only as a contextual anchor and is labelled accordingly. This is a complementary temporal comparison, not an event-detection rule or field confirmation.","muted");
+      contextualEvents.forEach((item,index)=>{
+        const title=item.photo?"Photograph "+(index+1)+" · "+item.photo.original_filename:"Event "+item.event.event_ref+" · no linked photograph";
+        para(title,"subhead");
+        addTable(["Reference item","Recorded information"],[
+          ["SDE event / reported date",item.event.event_ref+" · "+dateOnly(item.event.reported_sde_date)],
+          ["Context anchor date",item.anchorDate||"Unavailable"],
+          ["Date basis",item.anchorBasis],
+          ["Photo visible timestamp",item.photo?.visible_timestamp_text||"Not transcribed"],
+          ["EXIF capture time",item.photo?.capture_timestamp_exif||"Not present"],
+          ["Photograph GPS",item.gps?item.gps.latitude.toFixed(6)+", "+item.gps.longitude.toFixed(6):"Not available"],
+          ["Distance to boundary bounding-box centre",item.distance===null?"Not calculable":item.distance.toFixed(2)+" km · review aid only; not a boundary-distance test"],
+          ["Moisture source",item.extraction?[item.extraction.provider,item.extraction.product,item.extraction.variable,item.extraction.depth_interval,item.extraction.units].filter(Boolean).join(" · "):"No event-linked soil-moisture extraction"],
+          ["Moisture spatial support",item.extraction?.spatial_support||"Not recorded"]
+        ],6.2);
+        if(item.window.length){
+          const rows=item.window.map(o=>{
+            const v=o.value_m3_m3===null||o.value_m3_m3===undefined||o.value_m3_m3===""?NaN:Number(o.value_m3_m3);
+            return [o.date,Number.isFinite(v)?v.toFixed(4):"No observation",Number.isFinite(v)?(v<0.15?"Below 0.15 · dry/near-dry screening band":v<=0.25?"0.15–0.25 · intermediate screening band":v<=0.40?"Above 0.25–0.40 · very-wet screening band":"Above 0.40 · heavily saturated screening band"):"Not classifiable",
+              o.rainfall_mm===null||o.rainfall_mm===undefined||o.rainfall_mm===""||!Number.isFinite(Number(o.rainfall_mm))?"—":Number(o.rainfall_mm).toFixed(2)];
+          });
+          addTable(["Date","ERA5-Land soil moisture (m³/m³)","Project screening band","ERA5 rainfall (mm/day), if present"],rows,5.8);
+        } else para("No valid soil-moisture observations were available within the ±7-day contextual window around "+(item.anchorDate||"the event date")+". No values have been interpolated or substituted.","muted");
+        if(item.rainWindow.length&&!item.window.length){
+          addTable(["Date","Rainfall (mm/day)"],item.rainWindow.map(o=>[o.date,o.rainfall_mm===null||o.rainfall_mm===undefined||o.rainfall_mm===""||!Number.isFinite(Number(o.rainfall_mm))?"—":Number(o.rainfall_mm).toFixed(2)]),6);
+        }
+        const values=item.window.map(o=>Number(o.value_m3_m3)).filter(Number.isFinite);
+        if(values.length){
+          const onDate=item.window.find(o=>o.date===item.anchorDate);
+          const onValue=onDate&&Number.isFinite(Number(onDate.value_m3_m3))?Number(onDate.value_m3_m3):null;
+          const below=values.filter(v=>v<0.15).length;
+          para("Interpretation: "+(onValue===null?"No exact-date moisture observation is available.":("The archive value on the context date is "+onValue.toFixed(4)+" m³/m³"+(onValue<0.15?", below the project's 0.15 m³/m³ screening threshold.":", not below the project's 0.15 m³/m³ screening threshold.")))+" "+below+" of "+values.length+" available observations in the displayed window are below 0.15 m³/m³. This describes the gridded archive series at its representative coordinate; it does not establish a field-level wet-to-dry transition, standing-water disappearance, drainage timing or farmer action.","body");
+        } else para("Interpretation: No quantitative moisture comparison can be made for this context window.","muted");
+        if(item.distance!==null)para("Location qualification: The photograph GPS is "+item.distance.toFixed(2)+" km from the registered polygon bounding-box centre. This is a coarse comparison only; it does not test whether the point falls inside the polygon. Review the original coordinates and field boundary before treating the photograph as field-matched.","warning");
+      });
+    } else {
+      para("No registered event or linked photograph is available for photograph-date-aligned context in this run.","muted");
+    }
+    para("Evidence status: COMPLEMENTARY ENVIRONMENTAL CONTEXT ONLY. ERA5-Land soil moisture is a gridded model-derived reference (approximately 0.1° native resolution where applicable), not field-measured VWC or a polygon average. ERA5 rainfall is a separate gridded reference (approximately 0.25° native resolution). The series is not independent corroboration of the Sentinel-1 model-alignment workflow. A value below 0.15 m³/m³ is a project screening-band observation, not a validated drainage criterion. No interpolation, event reclassification or credit-eligibility inference is performed.","warning");
+
     section("8. Processing and evidence provenance");
     const uniq=key=>[...new Set(observations.map(o=>o[key]).filter(Boolean))].join("; ")||"Not retained";
     addTable(["Parameter","Value"],[
@@ -591,7 +695,7 @@
     };
     return new Promise((resolve,reject)=>{try{window.pdfMake.createPdf(def).getBlob(blob=>blob?resolve(blob):reject(new Error("PDF renderer returned an empty file.")));}catch(e){reject(e);}});
   }
-  window.sdeEvidenceRules = Object.freeze({vwcBand,vwcDrainageEvents,classifyS1,singleDrainageEvents,vwcChartSvg,historicalSoilMoistureChartSvg,uniqueMoistureSeries});
+  window.sdeEvidenceRules = Object.freeze({vwcBand,vwcDrainageEvents,classifyS1,singleDrainageEvents,vwcChartSvg,historicalSoilMoistureChartSvg,uniqueMoistureSeries,parseEvidenceDate,evidenceWindow,boundaryReferencePoint,distanceKm});
   window.sdePdfGenerate = async payload => {
     const blob=await generate(payload);
     const url=URL.createObjectURL(blob),a=document.createElement("a");

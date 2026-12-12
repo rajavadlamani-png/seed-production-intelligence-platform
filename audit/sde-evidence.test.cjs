@@ -124,3 +124,30 @@ test("moisture-series deduplication retains different variables and spatial coor
     {...base,latitude:14.70}
   ]).length,3);
 });
+
+test("photograph evidence dates are parsed conservatively from supported formats", () => {
+  assert.equal(rules.parseEvidenceDate("2026-02-06 10:09 AM"), "2026-02-06");
+  assert.equal(rules.parseEvidenceDate("6 Feb 2026 10:09"), "2026-02-06");
+  assert.equal(rules.parseEvidenceDate("06/02/2026 10:09"), "2026-02-06");
+  assert.equal(rules.parseEvidenceDate("timestamp unavailable"), null);
+});
+
+test("photo-date context window returns only actual observations and does not interpolate", () => {
+  const rows = [
+    {date:"2026-01-29",value_m3_m3:0.16},
+    {date:"2026-02-01",value_m3_m3:0.144},
+    {date:"2026-02-06",value_m3_m3:0.142},
+    {date:"2026-02-10",value_m3_m3:0.140},
+    {date:"2026-02-14",value_m3_m3:0.139},
+    {date:"2026-02-15",value_m3_m3:0.138}
+  ];
+  const result=rules.evidenceWindow(rows,"2026-02-06",7,7);
+  assert.equal(Array.from(result, r=>r.date).join(","),"2026-02-01,2026-02-06,2026-02-10");
+});
+
+test("boundary reference point is a bounding-box centre and distance is a review aid", () => {
+  const point=rules.boundaryReferencePoint({geometry_geojson:{type:"Polygon",coordinates:[[[75,14],[75.02,14],[75.02,14.02],[75,14.02],[75,14]]]}});
+  assert.equal(point.latitude,14.01);
+  assert.ok(Math.abs(point.longitude-75.01)<1e-9);
+  assert.equal(rules.distanceKm(point,point),0);
+});
