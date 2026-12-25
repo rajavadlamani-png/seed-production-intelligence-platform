@@ -298,7 +298,7 @@ function s1BackscatterPanelMarkup() {
   return '<section class="panel s1-backscatter-panel" id="s1BackscatterPanel"><div class="panel-head"><div><p class="eyebrow">RADAR EVIDENCE · INDEPENDENT OF VWC</p><h2>Sentinel-1 Backscatter Trend Analysis</h2><p class="muted">Choose your own acquisition date range and extract Sentinel-1 VV, VH and VV−VH at actual satellite acquisition dates. Raw satellite observations are displayed independently of signature detection. A dryness or drainage interpretation is an additional screening layer—not a condition for displaying the data.</p><p><a class="outline" href="multisensor-drainage-pilot.html" target="_blank" rel="noopener">Open multi-sensor drainage pilot →</a></p></div></div>' +
     (fields.length ? '<div class="s1-controls-grid"><div class="s1-field-picker"><b>Select one field at a time</b><div class="s1-field-list">' + s1BackscatterFieldMarkup(fields) + '</div><small id="s1SelectedCount">' + s1BackscatterState.selectedIds.length + ' of 1 selected</small></div><div class="s1-control-column"><div class="s1-date-range-control"><label>Acquisition start date<input id="s1From" type="date" value="' + s1BackscatterEscape(s1BackscatterState.from) + '"></label><label>Acquisition end date<input id="s1To" type="date" value="' + s1BackscatterEscape(s1BackscatterState.to) + '"></label><small>Custom date range · maximum 365 days · results contain actual satellite acquisition dates only; no daily values are interpolated.</small></div><label>Full field polygon from KML or GPS walk · no centre-point buffer<input id="s1Buffer" type="hidden" value="0"></label><label>Relative orbit number · blank = most frequent<input id="s1Orbit" type="number" min="1" max="175" placeholder="Automatic" value="' + s1BackscatterEscape(s1BackscatterState.relativeOrbit) + '"></label><label>Pass direction<select id="s1Direction"><option value="AUTO" ' + (s1BackscatterState.orbitDirection==="AUTO"?"selected":"") + '>Automatic · most frequent</option><option value="ASCENDING" ' + (s1BackscatterState.orbitDirection==="ASCENDING"?"selected":"") + '>Ascending</option><option value="DESCENDING" ' + (s1BackscatterState.orbitDirection==="DESCENDING"?"selected":"") + '>Descending</option></select></label><button type="button" class="primary" id="s1Run" ' + (s1BackscatterState.loading||!selected.length?"disabled":"") + '>' + (s1BackscatterState.loading?"Extracting satellite data…":"Extract Sentinel-1 data →") + '</button></div></div>' : '<p class="s1-empty">No Paddy fields with a valid KML or GPS coordinate-walk boundary are available in this workspace.</p>') +
     (s1BackscatterState.error ? '<p class="s1-error" role="alert">' + s1BackscatterEscape(s1BackscatterState.error) + '</p>' : '') +
-    (result ? '<div class="s1-result-summary"><b>' + total + ' Sentinel-1 acquisition observations available</b><span>Requested range: ' + s1BackscatterEscape(result.from) + ' to ' + s1BackscatterEscape(result.to) + ' · Full imported KML polygon</span><span>Processing: ' + s1BackscatterEscape(result.processingVersion) + '</span><span>Raw data display is independent of signature detection.</span></div>' : (selected.length ? '<div class="s1-data-guidance"><b>Define your acquisition period</b><p>Choose a start date and end date, then extract the selected field’s Sentinel-1 acquisitions. Sentinel-2 observations are retrieved in the same run.</p></div>' : '<div class="s1-data-guidance"><b>No valid field boundary</b><p>Satellite extraction requires either an uploaded KML polygon or a GPS coordinate walk with at least three valid perimeter points. Capture the GPS walk in the field app or upload a KML, then return here.</p></div>')) +
+    (result ? '<div class="s1-result-summary"><b>' + total + ' Sentinel-1 acquisition observations available</b><span>Requested range: ' + s1BackscatterEscape(result.from) + ' to ' + s1BackscatterEscape(result.to) + ' · Full field polygon from KML or GPS walk</span><span>Processing: ' + s1BackscatterEscape(result.processingVersion) + '</span><span>Raw data display is independent of signature detection.</span></div>' : (selected.length ? '<div class="s1-data-guidance"><b>Define your acquisition period</b><p>Choose a start date and end date, then extract the selected field’s Sentinel-1 acquisitions. Sentinel-2 observations are retrieved in the same run.</p></div>' : '<div class="s1-data-guidance"><b>No valid field boundary</b><p>Satellite extraction requires either an uploaded KML polygon or a GPS coordinate walk with at least three valid perimeter points. Capture the GPS walk in the field app or upload a KML, then return here.</p></div>')) +
     '<div class="s1-metric-toggles"><label><input type="checkbox" data-s1-metric="showVV" ' + (s1BackscatterState.showVV?"checked":"") + '> VV (dB)</label><label><input type="checkbox" data-s1-metric="showVH" ' + (s1BackscatterState.showVH?"checked":"") + '> VH (dB)</label><label><input type="checkbox" data-s1-metric="showDifference" ' + (s1BackscatterState.showDifference?"checked":"") + '> VV − VH (dB)</label></div>' +
     '<div class="s1-value-label-toggle"><label><input type="checkbox" data-s1-value-labels="true" ' + (s1BackscatterState.showValueLabels ? "checked" : "") + '> Show numerical values on graph</label><small>Values are displayed in dB at each actual acquisition point.</small></div>' +
     s1BackscatterChartMarkup() + s1BackscatterInterpretationMarkup() + s1BackscatterTableMarkup() + errors +
@@ -406,6 +406,7 @@ async function s1BackscatterLoadSaved(force = false) {
         boundaryGeoJSON: sourceMeta.boundary_geojson || null,
         boundary: {
           boundaryVersionId: sourceMeta.boundary_version_id,
+          boundarySource: sourceMeta.boundary_source || (sourceMeta.source_reference === 'Captured GPS perimeter' ? 'GPS coordinate walk' : 'Uploaded KML'),
           fieldCode: sourceMeta.field_code,
           sourceReference: sourceMeta.source_reference,
           geometryType: sourceMeta.geometry_type,
@@ -607,27 +608,27 @@ async function s1AuditorBuildGeospatialMap(record,field) {
   const rings=polygons.flatMap(poly=>Array.isArray(poly)?poly:[]);
   const kmlPoints=rings.flatMap(ring=>(Array.isArray(ring)?ring:[]).map(p=>({lon:Number(p?.[0]),lat:Number(p?.[1])})))
     .filter(p=>Number.isFinite(p.lat)&&Math.abs(p.lat)<=90&&Number.isFinite(p.lon)&&Math.abs(p.lon)<=180);
-  const hasKml=polygons.length>0&&kmlPoints.length>=3;
-  const points=hasKml?kmlPoints:geo.points;
+  const hasBoundary=polygons.length>0&&kmlPoints.length>=3;
+  const points=hasBoundary?kmlPoints:geo.points;
   const storedLat=Number(record?.latitude??record?.gpsLat??record?.lat),storedLon=Number(record?.longitude??record?.gpsLon??record?.lon);
   const hasStored=Number.isFinite(storedLat)&&Math.abs(storedLat)<=90&&Number.isFinite(storedLon)&&Math.abs(storedLon)<=180;
   const observation=field?.center&&Number.isFinite(Number(field.center.latitude))&&Number.isFinite(Number(field.center.longitude))
     ?{lat:Number(field.center.latitude),lon:Number(field.center.longitude)}:null;
   const gpsPoint=hasStored?{lat:storedLat,lon:storedLon}:null;
-  const centre=observation||gpsPoint||geo.centroid||(hasKml?{lat:kmlPoints.reduce((a,p)=>a+p.lat,0)/kmlPoints.length,lon:kmlPoints.reduce((a,p)=>a+p.lon,0)/kmlPoints.length}:null);
-  const centreSource=observation?"KML polygon point-on-surface · reference only":gpsPoint?"stored field GPS reference point":"polygon-derived map reference only";
-  const boundaryVersionId=field?.boundary?.boundaryVersionId||meta.boundary_version_id||"Not available";
-  const boundarySource=field?.boundary?.sourceReference||meta.source_reference||"Not available";
+  const centre=observation||gpsPoint||geo.centroid||(hasBoundary?{lat:kmlPoints.reduce((a,p)=>a+p.lat,0)/kmlPoints.length,lon:kmlPoints.reduce((a,p)=>a+p.lon,0)/kmlPoints.length}:null);
+  const centreSource=observation?"Field polygon reference point · reference only":gpsPoint?"stored field GPS reference point":"polygon-derived map reference only";
+  const boundaryVersionId=field?.boundary?.boundaryVersionId||meta.boundary_version_id||(boundarySource==="GPS coordinate walk"?"Not applicable · GPS walk":"Not available");
+  const boundarySource=field?.boundary?.boundarySource||meta.boundary_source||(meta.source_reference==="Captured GPS perimeter"?"GPS coordinate walk":boundaryGeoJSON?"Uploaded KML":"Not available");
   const boundaryArea=Number(field?.boundary?.areaM2??meta.geometry_area_m2);
   const boundaryVertices=Number(field?.boundary?.vertexCount??meta.geometry_vertex_count);
   if(!centre||points.length<3){
     return {image:null,geometry:geo,summary:[
-      ["Imported KML boundary",hasKml?"Available":"Not available in saved observation provenance"],
-      ["KML source",boundarySource],["Boundary version",boundaryVersionId],
+      ["Field boundary geometry",hasBoundary?"Available":"Not available in saved observation provenance"],
+      ["Boundary source",boundarySource],["Boundary version",boundaryVersionId],
       ["Geometry type / SRID",boundaryType?boundaryType+" / "+(field?.boundary?.geometrySrid||meta.geometry_srid||"Not available"):"Not available"],
       ["Boundary area",Number.isFinite(boundaryArea)?boundaryArea.toFixed(1)+" m²":"Not available"],
       ["Boundary vertices",Number.isFinite(boundaryVertices)?String(boundaryVertices):"Not available"],
-      ["Extraction footprint","Full imported KML polygon required; no circle or centroid fallback"],
+      ["Extraction footprint","Complete field polygon required; no circle or centroid fallback"],
       ["Map status","Cannot render: no authoritative polygon coordinates or map reference are available"]
     ]};
   }
@@ -662,7 +663,7 @@ async function s1AuditorBuildGeospatialMap(record,field) {
     for(let y=top;y<H-bottom;y+=70){ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(W-right,y);ctx.stroke();}
     ctx.fillStyle="#344054";ctx.font="bold 22px Arial";ctx.fillText("Satellite basemap unavailable · coordinate map shown",left+20,top+42);
   }
-  if(hasKml){
+  if(hasBoundary){
     polygons.forEach(poly=>{
       ctx.beginPath();
       (Array.isArray(poly)?poly:[]).forEach(ring=>{
@@ -687,24 +688,24 @@ async function s1AuditorBuildGeospatialMap(record,field) {
   const scaleM=Math.max(10,Math.pow(10,Math.floor(Math.log10(Math.max(1,usableW*metresPerPixel*.22)))));const scalePx=scaleM/metresPerPixel;
   ctx.fillStyle="#fff";ctx.fillRect(left+20,H-bottom+12,scalePx+24,48);ctx.strokeStyle="#1f2937";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(left+32,H-bottom+35);ctx.lineTo(left+32+scalePx,H-bottom+35);ctx.stroke();ctx.font="bold 18px Arial";ctx.fillStyle="#1f2937";ctx.fillText(scaleM+" m",left+32,H-bottom+61);
   ctx.fillStyle="#fff";ctx.fillRect(W-700,H-bottom+5,660,72);ctx.fillStyle="#1f2937";ctx.font="bold 18px Arial";ctx.fillText("Legend",W-680,H-bottom+28);
-  ctx.fillStyle="#f2c14e";ctx.fillRect(W-680,H-bottom+40,25,14);ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText(hasKml?"Imported KML extraction polygon":"GPS boundary reference only",W-645,H-bottom+53);
+  ctx.fillStyle="#f2c14e";ctx.fillRect(W-680,H-bottom+40,25,14);ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText(hasBoundary?"Field boundary extraction polygon":"GPS walk boundary polygon",W-645,H-bottom+53);
   ctx.fillStyle="#e5484d";ctx.beginPath();ctx.arc(W-390,H-bottom+47,6,0,Math.PI*2);ctx.fill();ctx.fillStyle="#1f2937";ctx.fillText("Point-on-surface · reference only",W-375,H-bottom+53);
   ctx.fillStyle="#1f2937";ctx.font="16px Arial";ctx.fillText("Basemap: Esri World Imagery · Coordinate reference: WGS84 (EPSG:4326)",left,H-17);
   const png=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));if(!png)throw new Error("Could not encode geospatial map image.");
   const bytes=await png.arrayBuffer();
   const summary=[
-    ["Imported KML boundary",hasKml?"Available · complete "+boundaryType:"Not available"],
-    ["KML source",boundarySource],["Boundary version",boundaryVersionId],
-    ["Geometry type / SRID",hasKml?boundaryType+" / "+(field?.boundary?.geometrySrid||meta.geometry_srid||"4326"):"Not available"],
+    ["Field boundary geometry",hasBoundary?"Available · complete "+boundaryType:"Not available"],
+    ["Boundary source",boundarySource],["Boundary version",boundaryVersionId],
+    ["Geometry type / SRID",hasBoundary?boundaryType+" / "+(field?.boundary?.geometrySrid||meta.geometry_srid||"4326"):"Not available"],
     ["Boundary area",Number.isFinite(boundaryArea)?boundaryArea.toFixed(1)+" m²":"Not available"],
     ["Boundary vertices",Number.isFinite(boundaryVertices)?String(boundaryVertices):String(kmlPoints.length)],
-    ["Extraction footprint",hasKml?"Complete imported KML polygon · all polygon parts and interior rings passed to Sentinel-1":"KML polygon provenance missing; extraction footprint cannot be independently rendered"],
+    ["Extraction footprint",hasBoundary?"Complete field polygon · all polygon parts and interior rings passed to Sentinel-1":"Field polygon provenance missing; extraction footprint cannot be independently rendered"],
     ["Reference point",centre.lat.toFixed(7)+", "+centre.lon.toFixed(7)+" · "+centreSource],
     ["Circular buffer","Not used"],
     ["Basemap status",imageryLoaded?"Esri World Imagery tiles loaded":"Satellite tiles unavailable; coordinate grid used instead"]
   ];
-  const mapGeometry=hasKml?{valid:true,usable:true,validCount:kmlPoints.length,rawCount:kmlPoints.length,areaAcres:Number.isFinite(boundaryArea)?boundaryArea/4046.8564224:null,accuracyValues:[]}:geo;
-  return {image:bytes,geometry:mapGeometry,summary,imageryLoaded,observationAvailable:!!observation,centreSource,hasKml};
+  const mapGeometry=hasBoundary?{valid:true,usable:true,validCount:kmlPoints.length,rawCount:kmlPoints.length,areaAcres:Number.isFinite(boundaryArea)?boundaryArea/4046.8564224:null,accuracyValues:[]}:geo;
+  return {image:bytes,geometry:mapGeometry,summary,imageryLoaded,observationAvailable:!!observation,centreSource,hasBoundary};
 }
 
 async function s1AuditorLoadLogoPng() {
@@ -761,7 +762,7 @@ function s1AuditorEvidenceQuality(field,geoMap) {
     ["Median observed acquisition interval",medianGap===null?"Not calculable":medianGap.toFixed(1)+" days","Descriptive baseline from this selected series; not a guaranteed satellite revisit schedule"],
     ["UTC acquisition-time spread",timeSpread===null?"Not available":Math.floor(timeSpread/3600)+" h "+Math.floor((timeSpread%3600)/60)+" min "+(timeSpread%60)+" sec",acquisitionSeconds.length>1?"Observed time-of-day variation; no tolerance-based anomaly threshold applied":"Insufficient timestamps to compare"],
     ["Valid-pixel count per saved row",pixels.length?"Min "+Math.min(...pixels)+" · median "+median+" · max "+Math.max(...pixels):"Not available",pixels.length?"Pixel-count metadata available":"No valid pixel-count metadata"],
-    ["Imported KML boundary",field.boundaryGeoJSON?"Polygon/MultiPolygon geometry retained with observation provenance":"Not retained in this fresh extraction",field.boundaryGeoJSON?"KML boundary version "+(field.boundary?.boundaryVersionId||"available"):"No authoritative KML geometry available"],
+    ["Imported KML boundary",field.boundaryGeoJSON?"Polygon/MultiPolygon geometry retained with observation provenance":"Not retained in this fresh extraction",field.boundaryGeoJSON?"KML boundary version "+(field.boundary?.boundaryVersionId||"available"):"No authoritative field-boundary geometry available"],
     ["Polygon reference point",field.center?.latitude!=null&&field.center?.longitude!=null?String(field.center.latitude)+", "+String(field.center.longitude):"Not available",field.boundaryGeoJSON?"Field boundary reference point · not used for extraction":"No field-boundary reference point"]
   ];
   return rowsOut;
@@ -817,7 +818,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   const summaryConfidence=summaryEvents.some(e=>String(e.signalBasis||"").includes("Open-water"))?"Moderate screening signal":summaryEvents.length?"Low screening signal":"No candidate event flagged";
   const summaryFlags=[];
   if(!(field.observations||[]).length)summaryFlags.push("No acquisition observations returned in this session");
-  if(!field.boundaryGeoJSON)summaryFlags.push("No imported KML polygon returned by the extraction endpoint");
+  if(!field.boundaryGeoJSON)summaryFlags.push("No field boundary polygon returned by the extraction endpoint");
   if((field.observations||[]).some((r,i,a)=>i>0&&(Date.parse(r.date+"T00:00:00Z")-Date.parse(a[i-1].date+"T00:00:00Z"))/86400000>18))summaryFlags.push("Acquisition gap exceeds 18 days");
   push("Finding: "+(summaryEvents.length?summaryEvents.length+" candidate single drainage transition(s) identified":"No candidate single drainage transition identified"),{bold:true,size:21,color:"B45309"});
   push("Screening confidence: "+summaryConfidence);
@@ -828,8 +829,8 @@ async function s1AuditorBuildDocx(field,record,context) {
   const metadata=[
     ["Beta field record reference",field.fieldNo],["Registered KML field code",field.boundary?.fieldCode||"Not available"],
     ["KML source file",field.boundary?.sourceReference||"Not available"],["Crop (Beta record)",record?.crop||"Not available"],
-    ["KML point-on-surface latitude",coords.latitude??"Not available"],["KML point-on-surface longitude",coords.longitude??"Not available"],
-    ["Reference-point method",coords.method||"Not available"],["Extraction footprint","Complete imported KML polygon"],
+    ["field polygon reference point latitude",coords.latitude??"Not available"],["field polygon reference point longitude",coords.longitude??"Not available"],
+    ["Reference-point method",coords.method||"Not available"],["Extraction footprint","Complete field boundary polygon"],
     ["Selected extraction period",context.from+" to "+context.to],
     ["Relative orbit filter",context.relativeOrbit||"All saved orbits"],["Pass-direction filter",context.orbitDirection==="AUTO"?"All saved pass directions":context.orbitDirection]
   ];
@@ -838,10 +839,10 @@ async function s1AuditorBuildDocx(field,record,context) {
   const geoMap=await s1AuditorBuildGeospatialMap(record,field);
   if(geoMap.image){
     children.push(new d.Paragraph({alignment:d.AlignmentType.CENTER,spacing:{after:120},children:[new d.ImageRun({data:geoMap.image,transformation:{width:900,height:564}})]}));
-    push("Map overlay: the complete imported KML polygon is shaded in gold, including all polygon parts and interior rings. The red point marks the polygon point-on-surface for map reference only; no circular extraction buffer is used.");
+    push("Map overlay: the complete field-boundary polygon is shaded in gold, including all polygon parts and interior rings. The red point marks the polygon point-on-surface for map reference only; no circular extraction buffer is used.");
   } else push("No geospatial map could be rendered because neither a usable field boundary nor a valid stored GPS / observation coordinate was available.");
   children.push(s1AuditorTable(["Geospatial evidence","Recorded value"],geoMap.summary));
-  push("Geometry and area notes: the extraction geometry is the imported KML Polygon or MultiPolygon stored with the observation provenance. Its recorded area and vertex count refer to that imported boundary, not a cadastral survey. The reference point is not used to define the extraction footprint.");
+  push("Geometry and area notes: the extraction geometry is the KML or GPS-walk Polygon/MultiPolygon stored with the observation provenance. Its recorded area and vertex count refer to that imported boundary, not a cadastral survey. The reference point is not used to define the extraction footprint.");
   children.push(s1AuditorHeading("3. Satellite observation graphs"));
   const svg=s1AuditorBuildChartSvg(field);
   if(svg){
@@ -852,7 +853,7 @@ async function s1AuditorBuildDocx(field,record,context) {
   children.push(s1AuditorHeading("3A. Sentinel-2 complementary optical evidence"));
   const s2=context.sentinel2;
   if(s2?.observations?.length){
-    push("Sentinel-2 optical statistics retrieved using the same Seed Intelligence EO Worker request contract as Field Application View. The full imported KML Polygon/MultiPolygon is supplied together with its bounding box; provider statistics are reported for the supplied field geometry.");
+    push("Sentinel-2 optical statistics retrieved using the same Seed Intelligence EO Worker request contract as Field Application View. The full field-boundary Polygon/MultiPolygon is supplied together with its bounding box; provider statistics are reported for the supplied field geometry.");
     if(window.s2DrainageAuditBuildChartSvg){
       const s2Svg=window.s2DrainageAuditBuildChartSvg(s2);
       const s2Png=await s1AuditorSvgToPng(s2Svg);
@@ -913,10 +914,10 @@ async function s1AuditorBuildDocx(field,record,context) {
     ["Sentinel-1 provider measurement timestamp (UTC)",field.sentinel1MeasuredAt||"Not supplied"],["Sentinel-1 Worker response timestamp (UTC)",field.sentinel1ProviderTimestamp||"Not supplied"],
     ["Satellite source","Copernicus Sentinel-1 GRD, IW, dual-polarisation VV/VH"],
     ["Configured processing chain","GAMMA0 terrain-corrected; orthorectified using Copernicus DEM 30 m"],
-    ["Field statistic","Median of valid pixels within the complete imported KML polygon"],
+    ["Field statistic","Median of valid pixels within the complete field-boundary polygon"],
     ["Configured processing version","S1-GRD-GAMMA0-TERRAIN-MEDIAN-KML-POLYGON-1.0"],["Observation-data SHA-256",context.observationHash||"Not available"],
     ["Database source","Fresh authenticated Sentinel-1 and Sentinel-2 provider requests; raw provider evidence is retained in public.drainage_audit_runs"],
-    ["Extraction footprint","Complete imported KML polygon"],
+    ["Extraction footprint","Complete field boundary polygon"],
     ["Acquisition date range",context.from+" to "+context.to],
     ["Export generation timestamp",s1AuditorDate(context.generatedAt)]
   ];
@@ -924,14 +925,14 @@ async function s1AuditorBuildDocx(field,record,context) {
   children.push(s1AuditorHeading("9. Limitations and auditor notes"));
   [
     "This report contains extracted field-level summary observations. It does not embed or replace the original Sentinel-1 GRD source scenes or per-pixel raster measurements.",
-    "The observation footprint is the complete imported KML polygon. The stored point-on-surface coordinate is only a map reference and is not used for extraction.",
+    "The observation footprint is the complete field-boundary polygon. The stored point-on-surface coordinate is only a map reference and is not used for extraction.",
     "Reference bands are indicative screening ranges and have not been locally calibrated for this field, crop stage, soil type or incidence geometry.",
     "Backscatter changes can be influenced by crop phenology, surface roughness, incidence geometry, mixed pixels and water conditions. A radar signature is not direct proof of a farmer's drainage operation.",
     "No daily values are interpolated. Acquisition gaps are genuine gaps between satellite observations. Drainage events shorter than the actual gap between acquisitions may be missed or only partially bounded.",
      "The preceding and following actual acquisitions bracket the candidate radar transition; the detection interval is not a confirmed date or proof of field drainage activity.",
     "A missing signature is not proof of wetness or dryness. Raw observations are reported independently of signature detection.",
     "User-entered activity annotations are shown separately from algorithmic satellite screening findings.",
-    "Sentinel-2 request supplies the complete imported KML Polygon/MultiPolygon together with a derived bounding box; the bounding box does not replace the polygon geometry. Provider geometryPixelCount, sampleCount and noDataCount are separate provider-reported metadata fields and are not assumed to be arithmetically interchangeable. Optical observations can be affected by cloud, cloud shadow, haze, mixed pixels and crop phenology."
+    "Sentinel-2 request supplies the complete field-boundary Polygon/MultiPolygon together with a derived bounding box; the bounding box does not replace the polygon geometry. Provider geometryPixelCount, sampleCount and noDataCount are separate provider-reported metadata fields and are not assumed to be arithmetically interchangeable. Optical observations can be affected by cloud, cloud shadow, haze, mixed pixels and crop phenology."
   ].forEach(t=>push("• "+t));
   children.push(s1AuditorHeading("10. Data completeness and evidence quality review"));
   push("This is a transparent completeness checklist, not an accuracy score or certification. Indicators describe the records available to this report and should be reviewed in context.");
@@ -987,7 +988,7 @@ async function s1BackscatterGenerateSingleAuditorReport() {
   const direction=document.getElementById("s1Direction")?.value||s1BackscatterState.orbitDirection||"AUTO";
   if(!from||!to||from>to){setStatus("Choose a valid acquisition start and end date before generating the report.");return;}
   if((Date.parse(to+"T00:00:00Z")-Date.parse(from+"T00:00:00Z"))/86400000>365){setStatus("The report date range cannot exceed 365 days.");return;}
-  if(bufferM!==0){setStatus("This report uses the complete imported KML polygon.");return;}
+  if(bufferM!==0){setStatus("This report uses the complete field-boundary polygon.");return;}
   if(button)button.disabled=true;
   setStatus("Retrieving saved Sentinel-1 observations for "+record.fieldNo+"…");
   try{
@@ -1043,7 +1044,7 @@ async function s1BackscatterGenerateAuditorReports() {
   const direction=document.getElementById("s1Direction")?.value||s1BackscatterState.orbitDirection||"AUTO";
   if(!from||!to||from>to){setStatus("Choose a valid acquisition start and end date before generating reports.");return;}
   if((Date.parse(to+"T00:00:00Z")-Date.parse(from+"T00:00:00Z"))/86400000>365){setStatus("The report date range cannot exceed 365 days.");return;}
-  if(bufferM!==0){setStatus("This report uses the complete imported KML polygon.");return;}
+  if(bufferM!==0){setStatus("This report uses the complete field-boundary polygon.");return;}
   if(button)button.disabled=true;
   setStatus("Retrieving saved observations for "+fields.length+" eligible fields…");
   try{
