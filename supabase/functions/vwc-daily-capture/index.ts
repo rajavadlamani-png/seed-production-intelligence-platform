@@ -27,31 +27,32 @@ function daysAgo(date: string, count: number) {
   return d.toISOString().slice(0, 10);
 }
 function fieldBoundary(record: Record<string, unknown>) {
-  const raw = Array.isArray(record.boundaryPoints) ? record.boundaryPoints : [];
-  const ring: [number, number][] = [];
-  for (const item of raw) {
-    if (!item || typeof item !== "object") continue;
-    const p = item as Record<string, unknown>;
-    const lat = Number(p.lat), lon = Number(p.lon ?? p.lng ?? p.longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
-    const prev = ring[ring.length - 1];
-    if (!prev || prev[0] !== lon || prev[1] !== lat) ring.push([lon, lat]);
+  let geometry: any = record.kmlBoundary ?? record.boundaryGeoJSON ?? null;
+  if (geometry?.type === "Feature") geometry = geometry.geometry;
+  if (geometry?.type === "FeatureCollection") {
+    if (!Array.isArray(geometry.features) || geometry.features.length !== 1) return null;
+    geometry = geometry.features[0]?.geometry;
   }
-  if (ring.length < 3) return null;
-  if (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1]) ring.push(ring[0]);
-  const lons = ring.map(p => p[0]), lats = ring.map(p => p[1]);
+  if (!geometry || !["Polygon", "MultiPolygon"].includes(String(geometry.type))) return null;
+  const pairs: [number, number][] = [];
+  const visit = (value: any) => {
+    if (!Array.isArray(value)) return;
+    if (value.length >= 2 && Number.isFinite(Number(value[0])) && Number.isFinite(Number(value[1]))) {
+      const lon = Number(value[0]), lat = Number(value[1]);
+      if (Math.abs(lon) <= 180 && Math.abs(lat) <= 90) pairs.push([lon, lat]);
+      return;
+    }
+    value.forEach(visit);
+  };
+  visit(geometry.coordinates);
+  if (pairs.length < 4) return null;
+  const lons = pairs.map(p => p[0]), lats = pairs.map(p => p[1]);
   const bbox: [number, number, number, number] = [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
-  let area = 0, cx = 0, cy = 0;
-  for (let i = 0; i < ring.length - 1; i++) {
-    const a = ring[i], b = ring[i + 1], cross = a[0] * b[1] - b[0] * a[1];
-    area += cross; cx += (a[0] + b[0]) * cross; cy += (a[1] + b[1]) * cross;
-  }
-  const lat = Math.abs(area) > 1e-12 ? cy / (3 * area) : lats.reduce((s, v) => s + v, 0) / lats.length;
-  const lon = Math.abs(area) > 1e-12 ? cx / (3 * area) : lons.reduce((s, v) => s + v, 0) / lons.length;
+  if (bbox[0] >= bbox[2] || bbox[1] >= bbox[3]) return null;
+  const lat = (bbox[1] + bbox[3]) / 2, lon = (bbox[0] + bbox[2]) / 2;
   return {
-    geometry: { type: "Polygon", coordinates: [ring] },
-    bbox, lat, lon,
-    bounds: { bbox, geometry: { type: "Polygon", coordinates: [ring] }, properties: { crs: "http://www.opengis.net/def/crs/OGC/1.3/CRS84" } }
+    geometry, bbox, lat, lon,
+    bounds: { bbox, geometry, properties: { crs: "http://www.opengis.net/def/crs/OGC/1.3/CRS84" } }
   };
 }
 async function fetchJson(url: string, init: RequestInit = {}, timeoutMs = 30000) {
@@ -70,11 +71,8 @@ async function fetchJson(url: string, init: RequestInit = {}, timeoutMs = 30000)
   } finally { clearTimeout(timer); }
 }
 function coordinateFor(record: Record<string, unknown>) {
-  const b = fieldBoundary(record);
-  if (b) return { lat: b.lat, lon: b.lon };
-  const lat = Number(record.latitude ?? record.gpsLat ?? record.lat);
-  const lon = Number(record.longitude ?? record.gpsLon ?? record.lon);
-  return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+  const boundary = fieldBoundary(record);
+  return boundary ? { lat: boundary.lat, lon: boundary.lon } : null;
 }
 function gridKey(point: { lat: number; lon: number }) {
   return Number(point.lat).toFixed(2) + "," + Number(point.lon).toFixed(2);
@@ -125,7 +123,7 @@ async function openMeteoArchive(point: { lat: number; lon: number }, from: strin
 }
 async function sentinel1Rows(record: Record<string, unknown>, from: string, to: string) {
   const boundary = fieldBoundary(record);
-  if (!boundary) throw new Error("No usable GPS field boundary.");
+  if (!boundary) throw new Error("No KML uploaded or the registered KML polygon is invalid.");
   const resx = 10 / (111320 * Math.cos(boundary.lat * Math.PI / 180));
   const resy = 10 / 110574;
   const evalscript = [
@@ -250,10 +248,30 @@ Deno.serve(async (req: Request) => {
     .limit(2000);
   if (recordError) return json({ error: "Could not load mapped field records.", detail: recordError.message }, 500);
 
-  const mapped = (records || []).map((row: any) => ({
+  const baseFields = (records || []).map((row: any) => ({
     id: row.id, companyId: row.company_id, seasonKey: row.season_key, fieldNo: row.field_no,
     record: { ...(row.record_data || {}), id: row.id, fieldNo: row.field_no }
-  })).filter((x: any) => Array.isArray(x.record.boundaryPoints) && x.record.boundaryPoints.length >= 3 && fieldBoundary(x.record));
+  }));
+  const mapped = await eachLimit(baseFields, 5, async (field: any) => {
+    const { data, error } = await admin.rpc("resolve_s1_kml_boundary_for_beta_field", {
+      p_field_record_id: field.id
+    });
+    if (error) {
+      return { ...field, kmlBoundary: null, kmlError: "Could not resolve the registered KML boundary: " + error.message };
+    }
+    if (!data?.geometry_geojson) {
+      return { ...field, kmlBoundary: null, skippedNoKml: true };
+    }
+    const record = { ...field.record, kmlBoundary: data.geometry_geojson };
+    if (!fieldBoundary(record)) {
+      return { ...field, record, kmlBoundary: null, kmlError: "The uploaded KML boundary is invalid; extraction was skipped." };
+    }
+    return {
+      ...field, record, kmlBoundary: data.geometry_geojson,
+      boundaryVersionId: data.boundary_version_id || null,
+      kmlSourceReference: data.source_reference || null
+    };
+  });
 
   const companies = [...new Set(mapped.map((x: any) => x.companyId))];
   const summaries: any[] = [];
@@ -265,12 +283,14 @@ Deno.serve(async (req: Request) => {
     }).select("id").single();
     if (runError) continue;
 
-    let primarySaved = 0, sentinelSaved = 0, failed = 0;
+    let primarySaved = 0, sentinelSaved = 0, failed = 0, fieldsSkippedNoKml = 0;
     const errors: any[] = [];
     const forecastCache = new Map<string, Promise<any>>();
     const prepared = await eachLimit(companyFields, 5, async (field: any) => {
+      if (field.skippedNoKml) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), skippedNoKml: true };
+      if (field.kmlError) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), kmlError: field.kmlError };
       const point = coordinateFor(field.record);
-      if (!point) return { field, forecast: null, satellite: [], reference: new Map(), error: "No usable field coordinate." };
+      if (!point) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), kmlError: "The uploaded KML boundary has no usable polygon coordinates." };
       const key = gridKey(point);
       if (!forecastCache.has(key)) forecastCache.set(key, openMeteoForecast(point, today));
       const [forecast, satelliteResult, archiveResult] = await Promise.allSettled([
@@ -303,6 +323,14 @@ Deno.serve(async (req: Request) => {
     const upserts: any[] = [];
     for (const item of prepared) {
       const field = item.field;
+      if (item.skippedNoKml) {
+        fieldsSkippedNoKml++;
+        continue;
+      }
+      if (item.kmlError) {
+        errors.push({ fieldNo: field.fieldNo, source: "KML boundary", error: item.kmlError });
+        continue;
+      }
       if (item.forecast) {
         upserts.push({
           company_id: companyId, field_record_id: field.id, field_no: field.fieldNo, season_key: field.seasonKey,
@@ -351,24 +379,28 @@ Deno.serve(async (req: Request) => {
     }
     const failedFields = new Set(errors.map(x => x.fieldNo).filter(Boolean));
     failed = Math.max(failed, failedFields.size);
-    const status = failed === 0 ? "completed" : (primarySaved + sentinelSaved > 0 ? "partial" : "failed");
+    const status = failed === 0 ? (fieldsSkippedNoKml > 0 ? "partial" : "completed") : (primarySaved + sentinelSaved > 0 ? "partial" : "failed");
     await admin.from("field_vwc_capture_runs").update({
       completed_at: new Date().toISOString(), status, open_meteo_saved: primarySaved,
       sentinel1_saved: sentinelSaved, fields_failed: failed,
       details: {
         scheduled_timezone: "Asia/Kolkata", scheduled_local_date: today,
+        fields_skipped_no_kml: fieldsSkippedNoKml,
         satellite_training_pairs: trainingPairs.length, satellite_training_fields: model?.trainingFields || 0,
         satellite_model_version: model ? "S1-OPENMETEO-ALIGN-0.2" : null,
         satellite_model_unavailable_reason: model ? null : "At least 8 matched pairs across at least 2 fields are required.",
         errors: errors.slice(0, 100)
       }
     }).eq("id", run.id);
-    summaries.push({ companyId, runId: run.id, fieldsScanned: companyFields.length, openMeteoSaved: primarySaved, sentinel1Saved: sentinelSaved, fieldsFailed: failed, status });
+    summaries.push({ companyId, runId: run.id, fieldsScanned: companyFields.length, fieldsWithKml: companyFields.length - fieldsSkippedNoKml, fieldsSkippedNoKml, openMeteoSaved: primarySaved, sentinel1Saved: sentinelSaved, fieldsFailed: failed, status });
   }
 
   return json({
     ok: true, scheduledLocalDate: today, timezone: "Asia/Kolkata",
-    scheduleTarget: "12:00 PM IST", mappedFields: mapped.length, companies: summaries,
-    note: "Open-Meteo values are model estimates from the Soil-moisture tab's 9–27 cm forecast. Sentinel-1 VWC is a provisional model-aligned estimate and is only available when enough matched multi-field training observations exist. Sentinel-1 acquisitions are not daily."
+    scheduleTarget: "12:00 PM IST", mappedFields: mapped.length,
+    fieldsWithKml: mapped.filter((field: any) => !!field.kmlBoundary).length,
+    fieldsSkippedNoKml: mapped.filter((field: any) => field.skippedNoKml).length,
+    companies: summaries,
+    note: "VWC and Sentinel-1 requests are made only for fields with a registered imported KML polygon. Fields without KML are skipped and reported separately. Open-Meteo values are model estimates from the Soil-moisture tab's 9–27 cm forecast. Sentinel-1 VWC is a provisional model-aligned estimate and is only available when enough matched multi-field training observations exist. Sentinel-1 acquisitions are not daily."
   });
 });
