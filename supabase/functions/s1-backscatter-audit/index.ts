@@ -482,7 +482,7 @@ async function processField(admin: any, field: any, from: string, to: string,
       sourceReference: boundary.source_reference,
       geometryType: boundary.geometry_type,
       geometrySrid: boundary.geometry_srid,
-      areaM2: Number(boundary.geometry_area_m2),
+      areaM2: boundary.geometry_area_m2 === null || boundary.geometry_area_m2 === undefined ? null : Number(boundary.geometry_area_m2),
       vertexCount: Number(boundary.geometry_vertex_count)
     },
     boundaryGeoJSON: boundary.geometry_geojson,
