@@ -287,10 +287,10 @@ Deno.serve(async (req: Request) => {
     const errors: any[] = [];
     const forecastCache = new Map<string, Promise<any>>();
     const prepared = await eachLimit(companyFields, 5, async (field: any) => {
-      if (field.skippedNoKml) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), skippedNoKml: true };
-      if (field.kmlError) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), kmlError: field.kmlError };
+      if (field.skippedNoKml) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), grid: null, skippedNoKml: true, kmlError: "", forecastError: "", satelliteError: "", archiveError: "" };
+      if (field.kmlError) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), grid: null, skippedNoKml: false, kmlError: field.kmlError, forecastError: "", satelliteError: "", archiveError: "" };
       const point = coordinateFor(field.record);
-      if (!point) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), kmlError: "The uploaded KML boundary has no usable polygon coordinates." };
+      if (!point) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), grid: null, skippedNoKml: false, kmlError: "The uploaded KML boundary has no usable polygon coordinates.", forecastError: "", satelliteError: "", archiveError: "" };
       const key = gridKey(point);
       if (!forecastCache.has(key)) forecastCache.set(key, openMeteoForecast(point, today));
       const [forecast, satelliteResult, archiveResult] = await Promise.allSettled([
@@ -304,6 +304,7 @@ Deno.serve(async (req: Request) => {
         satellite: satelliteResult.status === "fulfilled" ? satelliteResult.value : [],
         reference: archiveResult.status === "fulfilled" ? archiveResult.value.reference : new Map<string, number>(),
         grid: archiveResult.status === "fulfilled" ? archiveResult.value.grid : null,
+        skippedNoKml: false, kmlError: "",
         forecastError: forecast.status === "rejected" ? String(forecast.reason?.message || forecast.reason) : "",
         satelliteError: satelliteResult.status === "rejected" ? String(satelliteResult.reason?.message || satelliteResult.reason) : "",
         archiveError: archiveResult.status === "rejected" ? String(archiveResult.reason?.message || archiveResult.reason) : ""
