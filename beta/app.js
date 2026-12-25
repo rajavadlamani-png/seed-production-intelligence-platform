@@ -130,12 +130,17 @@ function renderLiveFieldRegistry(){
   const managerCanUpload=canManageLiveBoundaries();
   const rows=liveFieldRecords.map(field=>{
     const boundary=field.latestBoundary;
+    const betaRecord=(records||[]).find(record=>String(record.fieldNo||'').trim()===String(field.field_code||'').trim());
+    const gpsPoints=(betaRecord?.boundaryPoints||[]).filter(point=>Number.isFinite(Number(point?.lat))&&Math.abs(Number(point.lat))<=90&&Number.isFinite(Number(point?.lon))&&Math.abs(Number(point.lon))<=180);
+    const hasGpsWalk=gpsPoints.length>=3&&new Set(gpsPoints.map(point=>Number(point.lon).toFixed(8)+','+Number(point.lat).toFixed(8))).size>=3;
     const area=boundary?.measured_area!=null
       ? Number(boundary.measured_area).toFixed(3)+' '+(boundary.area_unit||'hectare')
       : (field.declared_area!=null?Number(field.declared_area).toFixed(3)+' '+(field.declared_area_unit||''):'Not recorded');
     const boundaryLabel=boundary
-      ? '<span class="live-kml-state saved">Saved · v'+escape(String(boundary.version_no))+'</span><small class="live-kml-filename">'+escape(boundary.source_reference||'Imported boundary')+'</small>'
-      : '<span class="live-kml-state missing">KML not registered</span>';
+      ? '<span class="live-kml-state saved">KML saved · v'+escape(String(boundary.version_no))+'</span><small class="live-kml-filename">'+escape(boundary.source_reference||'Imported boundary')+'</small>'
+      : hasGpsWalk
+        ? '<span class="live-kml-state saved">GPS coordinate walk saved</span><small class="live-kml-filename">'+gpsPoints.length+' perimeter points</small>'
+        : '<span class="live-kml-state missing">No KML or GPS walk</span>';
     return '<tr>'+
       '<td><strong>'+escape(field.field_code)+'</strong><small>'+escape(field.status||'')+'</small></td>'+
       '<td>'+escape(field.growerName)+'</td>'+
@@ -152,10 +157,10 @@ function renderLiveFieldRegistry(){
   const content=liveFieldLoadError
     ? '<p class="live-kml-error">Live records could not be loaded: '+escape(liveFieldLoadError)+'</p>'
     : liveFieldRecords.length
-      ? '<div class="live-field-table-wrap"><table class="live-field-table"><thead><tr><th>Field ID</th><th>Grower</th><th>Area</th><th>Boundary status</th><th>KML file</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+      ? '<div class="live-field-table-wrap"><table class="live-field-table"><thead><tr><th>Field ID</th><th>Grower</th><th>Area</th><th>Field boundary</th><th>Optional KML upload</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
       : '<p class="muted">No live field records are registered for this company yet. Add the grower and field records before uploading a boundary.</p>';
-  return '<section class="panel live-field-panel"><div class="panel-head"><div><p class="eyebrow">CONNECTED DATABASE · COMPANY MASTER</p><h2>Live grower & field records</h2><p class="muted">KML files are saved privately and registered as a new boundary version against the selected field.</p></div><span class="status-chip planned">LIVE · SUPABASE</span></div>'+content+
-    '<p class="live-kml-footnote">KML uploads are limited to 10 MB. Existing boundary versions are preserved; a new upload creates the next version.</p></section>';
+  return '<section class="panel live-field-panel"><div class="panel-head"><div><p class="eyebrow">CONNECTED DATABASE · COMPANY MASTER</p><h2>Live grower & field records</h2><p class="muted">Use either a GPS perimeter walk captured in the field app or an uploaded KML polygon. KML uploads are retained as versioned source files.</p></div><span class="status-chip planned">LIVE · SUPABASE</span></div>'+content+
+    '<p class="live-kml-footnote">KML uploads are optional and limited to 10 MB. Existing KML boundary versions are preserved; GPS-walk boundaries remain available from the field app.</p></section>';
 }
 function parseKmlRing(coordinatesNode){
   if(!coordinatesNode)throw new Error('A KML polygon ring is missing its coordinates.');
