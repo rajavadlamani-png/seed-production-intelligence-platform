@@ -53,7 +53,7 @@ async function loadLiveFieldRegistry(){
   if(fieldIds.length){
     const {data,error}=await supabaseClient
       .from('field_boundary_versions')
-      .select('id,field_id,version_no,measured_area,area_unit,source_reference,source_file_path,source_file_sha256,created_at')
+      .select('id,field_id,version_no,boundary,measurement_method,measured_area,area_unit,source_reference,source_file_path,source_file_sha256,created_at')
       .eq('company_id',companyId)
       .in('field_id',fieldIds)
       .order('version_no',{ascending:false});
@@ -62,16 +62,52 @@ async function loadLiveFieldRegistry(){
       console.error('Live field boundary load failed.',error);
     }else boundaryRows=data||[];
   }
-  const latestByField=new Map();
+  const latestByField=new Map(),latestKmlByField=new Map();
   for(const boundary of boundaryRows){
     if(!latestByField.has(boundary.field_id))latestByField.set(boundary.field_id,boundary);
+    if(boundary.measurement_method==='imported'&&boundary.source_file_path&&boundary.source_file_sha256&&boundary.boundary&&!latestKmlByField.has(boundary.field_id)){
+      latestKmlByField.set(boundary.field_id,boundary);
+    }
   }
   liveFieldRecords=(fieldsData||[]).map(field=>({
     ...field,
     growerName:field.growers?.display_name||field.growers?.grower_code||'Grower not linked',
-    latestBoundary:latestByField.get(field.id)||null
+    latestBoundary:latestByField.get(field.id)||null,
+    latestKmlBoundary:latestKmlByField.get(field.id)||null
   }));
   liveFieldLoadedCompany=companyId;
+}
+function liveKmlBoundaryForRecord(record){
+  const fieldNo=String(record?.fieldNo||'').trim();
+  if(!fieldNo||!activeCompanyId)return null;
+  const field=(liveFieldRecords||[]).find(item=>item.company_id===activeCompanyId&&String(item.field_code||'').trim()===fieldNo);
+  const boundary=field?.latestKmlBoundary;
+  if(!boundary?.id||!boundary.boundary)return null;
+  let geometry=boundary.boundary;
+  if(typeof geometry==='string'){try{geometry=JSON.parse(geometry)}catch(_){return null}}
+  if(geometry?.type==='Feature')geometry=geometry.geometry;
+  if(!['Polygon','MultiPolygon'].includes(geometry?.type)||!Array.isArray(geometry.coordinates))return null;
+  return {...boundary,geometry};
+}
+function moistureCoordinateForRecord(record){
+  const boundary=liveKmlBoundaryForRecord(record);
+  if(!boundary)return null;
+  const positions=[];
+  const visit=value=>{
+    if(!Array.isArray(value))return;
+    if(value.length>=2&&Number.isFinite(Number(value[0]))&&Number.isFinite(Number(value[1]))){
+      const lon=Number(value[0]),lat=Number(value[1]);
+      if(Math.abs(lon)<=180&&Math.abs(lat)<=90)positions.push([lon,lat]);
+      return;
+    }
+    value.forEach(visit);
+  };
+  visit(boundary.geometry.coordinates);
+  if(positions.length<3)return null;
+  const west=Math.min(...positions.map(p=>p[0])),east=Math.max(...positions.map(p=>p[0]));
+  const south=Math.min(...positions.map(p=>p[1])),north=Math.max(...positions.map(p=>p[1]));
+  if(west>=east||south>=north)return null;
+  return {lat:(south+north)/2,lon:(west+east)/2,method:'Uploaded KML footprint centre'};
 }
 function renderLiveFieldRegistry(){
   if(!activeCompanyMembership)return '';
@@ -655,13 +691,13 @@ function reportModel(list,state=reportBuilderState){
 function moistureHeatmapMarkup(list,scopeLabel='fields'){
  const fields=(list||[]).filter(Boolean),points=[],counts={critical:0,low:0,ideal:0,wet:0,saturation:0,unavailable:0,noGps:0,retrieved:0};
  const classified=fields.map(record=>{
-  const entry=soilMoistureByRecord.get(record.id),coordinate=soilCoordinateForRecord(record),stats=entry?.data?soilMoistureStats(entry):null;
+  const entry=soilMoistureByRecord.get(record.id),coordinate=moistureCoordinateForRecord(record),stats=entry?.data?soilMoistureStats(entry):null;
   const value=stats?.current;let status=!coordinate?'noGps':!Number.isFinite(value)?'unavailable':value<0.12?'critical':value<0.25?'low':value<=0.35?'ideal':value<0.40?'wet':'saturation';
   if(!coordinate)counts.noGps++;
   else if(['critical','low','ideal','wet','saturation'].includes(status))counts[status]++;
   else counts.unavailable++;
   if(entry?.data)counts.retrieved++;
-  const interpretation=({critical:'Critical · wilt risk',low:'Low moisture · stress',ideal:'Ideal root-zone moisture',wet:'Wet · above ideal',saturation:'Saturation benchmark',unavailable:entry?.error?'Unavailable':'Not retrieved',noGps:'No GPS location'})[status];
+  const interpretation=({critical:'Critical · wilt risk',low:'Low moisture · stress',ideal:'Ideal root-zone moisture',wet:'Wet · above ideal',saturation:'Saturation benchmark',unavailable:entry?.error?'Unavailable':'Not retrieved',noGps:'No KML uploaded'})[status];
   return {record,entry,coordinate,stats,value,status,interpretation,trend:stats?.trend||entry?.error||'Not retrieved'};
  });
  const latestRetrieved=classified.map(item=>Number(item.entry?.retrievedAt)||0).filter(Boolean).sort((a,b)=>b-a)[0];
@@ -670,11 +706,11 @@ function moistureHeatmapMarkup(list,scopeLabel='fields'){
  const minLat=mapFields.length?Math.min(...mapFields.map(p=>p.coordinate.lat)):0,maxLat=mapFields.length?Math.max(...mapFields.map(p=>p.coordinate.lat)):1,minLon=mapFields.length?Math.min(...mapFields.map(p=>p.coordinate.lon)):0,maxLon=mapFields.length?Math.max(...mapFields.map(p=>p.coordinate.lon)):1;
  const latSpan=maxLat-minLat||0.01,lonSpan=maxLon-minLon||0.01;
  const spots=mapFields.map(p=>({...p,x:32+(p.coordinate.lon-minLon)/lonSpan*436,y:226-(p.coordinate.lat-minLat)/latSpan*190})).map(p=>`<g class="moisture-heat-point ${p.status}" role="img" aria-label="${escape((p.record.name||'Farmer')+' · '+(p.record.fieldNo||'Field')+' · '+(Number.isFinite(p.value)?p.value.toFixed(3)+' m³/m³ · ':'')+p.interpretation)}"><title>${escape((p.record.name||'Farmer')+' · '+(p.record.fieldNo||'Field')+' · '+(Number.isFinite(p.value)?p.value.toFixed(3)+' m³/m³ · ':'')+p.interpretation)}</title><circle class="moisture-heat-glow" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="17"></circle><circle class="moisture-heat-dot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="6"></circle></g>`).join('');
- const loading=fields.some(r=>soilMoistureLoading.has(r.id)),hasGps=fields.some(r=>soilCoordinateForRecord(r));
+ const loading=fields.some(r=>soilMoistureLoading.has(r.id)),hasKml=fields.some(r=>moistureCoordinateForRecord(r));
  const details=filtered.slice(0,12).map(item=>{const {record:r,value,entry,status,interpretation}=item;return `<li><span class="moisture-heat-key ${status}"></span><b>${escape(r.name||'Farmer')}</b><small>${escape(r.fieldNo||'Field')} · ${Number.isFinite(value)?value.toFixed(3)+' m³/m³':entry?.error?'Unavailable':'Not retrieved'}</small><em>${escape(interpretation)}</em></li>`}).join('');
- const filters=`<label class="moisture-filter-label">Show <select data-moisture-heatmap-filter><option value="all" ${moistureHeatmapFilter==='all'?'selected':''}>All fields</option><option value="critical" ${moistureHeatmapFilter==='critical'?'selected':''}>Critical · wilt risk</option><option value="low" ${moistureHeatmapFilter==='low'?'selected':''}>Low moisture</option><option value="ideal" ${moistureHeatmapFilter==='ideal'?'selected':''}>Ideal range</option><option value="wet" ${moistureHeatmapFilter==='wet'?'selected':''}>Above ideal</option><option value="saturation" ${moistureHeatmapFilter==='saturation'?'selected':''}>Saturation benchmark</option><option value="unavailable" ${moistureHeatmapFilter==='unavailable'?'selected':''}>Unavailable</option><option value="noGps" ${moistureHeatmapFilter==='noGps'?'selected':''}>No GPS location</option></select></label>`;
+ const filters=`<label class="moisture-filter-label">Show <select data-moisture-heatmap-filter><option value="all" ${moistureHeatmapFilter==='all'?'selected':''}>All fields</option><option value="critical" ${moistureHeatmapFilter==='critical'?'selected':''}>Critical · wilt risk</option><option value="low" ${moistureHeatmapFilter==='low'?'selected':''}>Low moisture</option><option value="ideal" ${moistureHeatmapFilter==='ideal'?'selected':''}>Ideal range</option><option value="wet" ${moistureHeatmapFilter==='wet'?'selected':''}>Above ideal</option><option value="saturation" ${moistureHeatmapFilter==='saturation'?'selected':''}>Saturation benchmark</option><option value="unavailable" ${moistureHeatmapFilter==='unavailable'?'selected':''}>Unavailable</option><option value="noGps" ${moistureHeatmapFilter==='noGps'?'selected':''}>No KML uploaded</option></select></label>`;
  const metric=(value,label,cls='')=>`<article class="${cls}"><b>${value}</b><small>${label}</small></article>`;
- return `<section class="panel moisture-heatmap-panel"><div class="panel-head"><div><p class="eyebrow">FIELD MOISTURE · INDICATIVE</p><h2>Root-zone moisture heatmap</h2><p class="muted">Current VWC estimate for ${fields.length} ${escape(scopeLabel)} in your current scope · root-zone layer 9–27 cm</p></div><div>${filters}<button type="button" class="outline" id="${scopeLabel==='assigned fields'?'loadOfficerMoistureHeatmap':'loadReportMoistureHeatmap'}" ${loading||!hasGps?'disabled':''}>${loading?'Retrieving…':'Retrieve / refresh outlook'}</button></div></div><div class="moisture-heatmap-metrics">${metric(fields.length,'Fields in scope')}${metric(counts.critical,'Critical · wilt risk','critical')}${metric(counts.low,'Low moisture','low')}${metric(counts.ideal,'Ideal range','ideal')}${metric(counts.wet,'Above ideal','wet')}${metric(counts.saturation,'Saturation benchmark','saturation')}${metric(counts.unavailable+counts.noGps,'Unavailable / no GPS','unknown')}</div><p class="muted moisture-heatmap-updated">${latestRetrieved?'Latest retrieval: '+new Date(latestRetrieved).toLocaleString('en-IN'):'No forecast has been retrieved for this scope yet.'}</p><div class="moisture-heatmap-visual"><svg viewBox="0 0 500 260" role="img" aria-label="Field locations colored by root-zone volumetric soil moisture bands"><path d="M32 36H468M32 99H468M32 162H468M32 226H468M32 36V226M141 36V226M250 36V226M359 36V226M468 36V226" class="moisture-heat-grid"></path>${spots||'<text x="250" y="130" text-anchor="middle">No GPS points match this filter</text>'}</svg><div class="moisture-heatmap-legend"><span><i class="critical"></i><span><b>Critical · wilt risk</b><small>&lt;0.12 m³/m³</small></span></span><span><i class="low"></i><span><b>Low moisture</b><small>0.12 to &lt;0.25 m³/m³</small></span></span><span><i class="ideal"></i><span><b>Ideal</b><small>0.25–0.35 m³/m³</small></span></span><span><i class="wet"></i><span><b>Above ideal</b><small>&gt;0.35 to &lt;0.40 m³/m³</small></span></span><span><i class="saturation"></i><span><b>Saturation benchmark</b><small>≥0.40 m³/m³</small></span></span><span><i class="unavailable"></i><span><b>Unavailable</b><small>No forecast value</small></span></span><span><i class="noGps"></i><span><b>No GPS</b><small>Location unavailable</small></span></span></div></div><ul class="moisture-heatmap-list">${details||'<li>No fields match this filter.</li>'}</ul>${filtered.length>12?'<p class="muted">Showing the first 12 field summaries; the heatmap includes every GPS-mapped field matching this filter.</p>':''}<p class="field-moisture-caution">Indicative weather-grid estimates only, not in-field sensor readings. The 0.40 m³/m³ saturation value is a configured reference benchmark; actual saturation varies by soil texture and local conditions. Treat values below 0.12 m³/m³ as a wilt-risk flag for field verification, not as an automatic irrigation instruction. Check crop stage, recent irrigation, and field conditions. Coordinates are rounded to about 1 km for Open-Meteo.</p><small class="moisture-heatmap-attribution">Forecast source: Open-Meteo · CC BY 4.0</small></section>`;
+ return `<section class="panel moisture-heatmap-panel"><div class="panel-head"><div><p class="eyebrow">FIELD MOISTURE · INDICATIVE</p><h2>Root-zone moisture heatmap</h2><p class="muted">Current VWC estimate for ${fields.length} ${escape(scopeLabel)} in your current scope · root-zone layer 9–27 cm · KML required</p></div><div>${filters}<button type="button" class="outline" id="${scopeLabel==='assigned fields'?'loadOfficerMoistureHeatmap':'loadReportMoistureHeatmap'}" ${loading||!hasKml?'disabled':''}>${loading?'Retrieving…':'Retrieve / refresh outlook'}</button></div></div><div class="moisture-heatmap-metrics">${metric(fields.length,'Fields in scope')}${metric(counts.critical,'Critical · wilt risk','critical')}${metric(counts.low,'Low moisture','low')}${metric(counts.ideal,'Ideal range','ideal')}${metric(counts.wet,'Above ideal','wet')}${metric(counts.saturation,'Saturation benchmark','saturation')}${metric(counts.unavailable+counts.noGps,'Unavailable / no KML','unknown')}</div><p class="muted moisture-heatmap-updated">${latestRetrieved?'Latest retrieval: '+new Date(latestRetrieved).toLocaleString('en-IN'):'No forecast has been retrieved for this scope yet.'}</p><div class="moisture-heatmap-visual"><svg viewBox="0 0 500 260" role="img" aria-label="Field locations colored by root-zone volumetric soil moisture bands"><path d="M32 36H468M32 99H468M32 162H468M32 226H468M32 36V226M141 36V226M250 36V226M359 36V226M468 36V226" class="moisture-heat-grid"></path>${spots||'<text x="250" y="130" text-anchor="middle">No KML-mapped fields match this filter</text>'}</svg><div class="moisture-heatmap-legend"><span><i class="critical"></i><span><b>Critical · wilt risk</b><small>&lt;0.12 m³/m³</small></span></span><span><i class="low"></i><span><b>Low moisture</b><small>0.12 to &lt;0.25 m³/m³</small></span></span><span><i class="ideal"></i><span><b>Ideal</b><small>0.25–0.35 m³/m³</small></span></span><span><i class="wet"></i><span><b>Above ideal</b><small>&gt;0.35 to &lt;0.40 m³/m³</small></span></span><span><i class="saturation"></i><span><b>Saturation benchmark</b><small>≥0.40 m³/m³</small></span></span><span><i class="unavailable"></i><span><b>Unavailable</b><small>No forecast value</small></span></span><span><i class="noGps"></i><span><b>No KML</b><small>Upload required</small></span></span></div></div><ul class="moisture-heatmap-list">${details||'<li>No fields match this filter.</li>'}</ul>${filtered.length>12?'<p class="muted">Showing the first 12 field summaries; the heatmap includes every KML-mapped field matching this filter.</p>':''}<p class="field-moisture-caution">Indicative weather-grid estimates only, not in-field sensor readings. The 0.40 m³/m³ saturation value is a configured reference benchmark; actual saturation varies by soil texture and local conditions. Treat values below 0.12 m³/m³ as a wilt-risk flag for field verification, not as an automatic irrigation instruction. Check crop stage, recent irrigation, and field conditions. Coordinates are rounded to about 1 km for Open-Meteo.</p><small class="moisture-heatmap-attribution">Forecast source: Open-Meteo · CC BY 4.0</small></section>`;
 }
 function reports(list){
  const source=REPORT_SOURCE_OPTIONS.some(item=>item[0]===reportBuilderState.source)?reportBuilderState.source:'fields';
@@ -719,37 +755,42 @@ async function loadSatelliteEvidenceLiveBoundaries(fields){
  if(!fieldIds.length)return;
  const {data,error}=await supabaseClient
   .from('field_boundary_versions')
-  .select('field_id,version_no,boundary,measured_area,area_unit,source_reference')
+  .select('field_id,version_no,boundary,measurement_method,source_file_path,source_file_sha256,measured_area,area_unit,source_reference')
   .eq('company_id',activeCompanyId)
   .in('field_id',fieldIds)
   .order('version_no',{ascending:false});
  if(error)throw new Error('Could not load the latest Live Grower Master KML boundaries: '+(error.message||'Database query failed.'));
  for(const row of data||[]){
   const fieldNo=fieldCodeById.get(row.field_id);
-  if(!fieldNo||satelliteEvidenceLiveBoundaries.has(fieldNo)||!row.boundary)continue;
+  if(!fieldNo||satelliteEvidenceLiveBoundaries.has(fieldNo)||!row.boundary||
+     row.measurement_method!=='imported'||!row.source_file_path||!row.source_file_sha256)continue;
   let geometry=row.boundary;
   if(typeof geometry==='string'){try{geometry=JSON.parse(geometry)}catch{continue}}
-  if(!geometry||typeof geometry!=='object')continue;
-  satelliteEvidenceLiveBoundaries.set(fieldNo,{geometry,versionNo:row.version_no,sourceReference:row.source_reference||'',source:'Live Grower Master KML'});
+  if(!geometry||!['Polygon','MultiPolygon'].includes(geometry.type)||!Array.isArray(geometry.coordinates))continue;
+  satelliteEvidenceLiveBoundaries.set(fieldNo,{geometry,versionNo:row.version_no,sourceReference:row.source_reference||'',source:'Uploaded KML'});
  }
 }
 function satelliteEvidenceBoundary(record){
  const liveBoundary=satelliteEvidenceLiveBoundaries.get(String(record.fieldNo||''));
  const geometry=liveBoundary?.geometry;
- if(geometry&&['Polygon','MultiPolygon'].includes(geometry.type)&&Array.isArray(geometry.coordinates)){
-  const positions=[];
-  const addRing=ring=>{if(Array.isArray(ring))for(const point of ring)if(Array.isArray(point)&&Number.isFinite(Number(point[0]))&&Number.isFinite(Number(point[1])))positions.push([Number(point[0]),Number(point[1])])};
-  if(geometry.type==='Polygon')for(const ring of geometry.coordinates)addRing(ring);
-  else for(const polygon of geometry.coordinates)if(Array.isArray(polygon))for(const ring of polygon)addRing(ring);
-  const unique=new Set(positions.map(point=>point[0].toFixed(8)+','+point[1].toFixed(8)));
-  if(positions.length>=4&&unique.size>=3){
-   const west=Math.min(...positions.map(point=>point[0])),east=Math.max(...positions.map(point=>point[0])),south=Math.min(...positions.map(point=>point[1])),north=Math.max(...positions.map(point=>point[1]));
-   if(west<east&&south<north)return {bbox:[west,south,east,north],geometry,centerLat:(south+north)/2,source:liveBoundary.source,versionNo:liveBoundary.versionNo,sourceReference:liveBoundary.sourceReference};
+ if(!geometry||!['Polygon','MultiPolygon'].includes(geometry.type)||!Array.isArray(geometry.coordinates))return null;
+ const positions=[];
+ const visit=value=>{
+  if(!Array.isArray(value))return;
+  if(value.length>=2&&Number.isFinite(Number(value[0]))&&Number.isFinite(Number(value[1])){
+   const lon=Number(value[0]),lat=Number(value[1]);
+   if(Math.abs(lon)<=180&&Math.abs(lat)<=90)positions.push([lon,lat]);
+   return;
   }
- }
- const points=(record.boundaryPoints||[]).filter(point=>Number.isFinite(Number(point.lat))&&Number.isFinite(Number(point.lon))).map(point=>({lat:Number(point.lat),lon:Number(point.lon)})),unique=new Set(points.map(point=>point.lon.toFixed(8)+','+point.lat.toFixed(8)));
- if(points.length<3||unique.size<3)return null;const west=Math.min(...points.map(point=>point.lon)),east=Math.max(...points.map(point=>point.lon)),south=Math.min(...points.map(point=>point.lat)),north=Math.max(...points.map(point=>point.lat));if(west>=east||south>=north)return null;
- const ring=points.map(point=>[point.lon,point.lat]);ring.push([...ring[0]]);return {bbox:[west,south,east,north],geometry:{type:'Polygon',coordinates:[ring]},centerLat:(south+north)/2,source:'Beta workflow boundary points'};
+  value.forEach(visit);
+ };
+ visit(geometry.coordinates);
+ const unique=new Set(positions.map(point=>point[0].toFixed(8)+','+point[1].toFixed(8)));
+ if(positions.length<4||unique.size<3)return null;
+ const west=Math.min(...positions.map(point=>point[0])),east=Math.max(...positions.map(point=>point[0]));
+ const south=Math.min(...positions.map(point=>point[1])),north=Math.max(...positions.map(point=>point[1]));
+ if(west>=east||south>=north)return null;
+ return {bbox:[west,south,east,north],geometry,centerLat:(south+north)/2,source:liveBoundary.source,versionNo:liveBoundary.versionNo,sourceReference:liveBoundary.sourceReference};
 }
 async function satelliteEvidenceFetch(endpoint,payload){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
@@ -759,8 +800,8 @@ async function satelliteEvidenceFetch(endpoint,payload){
 function satelliteEvidenceStat(stats){const raw=stats?.mean??stats?.stats?.mean;if(raw===null||raw===undefined||raw===''||!Number.isFinite(Number(raw)))return null;return Number(raw)}
 function satelliteEvidenceLatestIndex(intervals,key){const values=(Array.isArray(intervals)?intervals:[]).map(item=>{const stats=item?.outputs?.[key]?.bands?.B0?.stats||item?.outputs?.[key]?.bands?.B0||{};return {value:satelliteEvidenceStat(stats),date:item?.interval?.to||item?.interval?.from||''}}).filter(item=>item.value!==null).sort((a,b)=>String(b.date).localeCompare(String(a.date)));return values[0]||{value:null,date:''}}
 async function satelliteEvidenceForField(record,fromDate,toDate,requestedAt){
- const boundary=satelliteEvidenceBoundary(record),inspection=latestInspection(record),inspectionDate=inspection.inspectionDate||inspection.savedAt||'',base={fieldNo:record.fieldNo||'',farmer:record.name||'',territoryManager:record.territoryManager||'',officer:record.officer||'',village:record.village||'',district:record.district||'',hybrid:record.hybrid||'',areaSource:record.areaSource||'Not recorded',inspectionDate:inspectionDate?String(inspectionDate).slice(0,10):'',boundaryStatus:boundary?'Ready':'Missing / incomplete',boundarySource:boundary?.source||'Not available',sentinel2Status:boundary?'Pending':'Not queried',sentinel1Status:boundary?'Pending':'Not queried',opticalDate:'',radarDate:'',ndvi:null,ndmi:null,ndre:null,evi:null,savi:null,vv:null,vh:null,opticalIntervals:0,radarIntervals:0,inspectionGapDays:null,satellite2Error:'',satellite1Error:'',requestedAt};
- if(!boundary)return base;
+ const boundary=satelliteEvidenceBoundary(record),inspection=latestInspection(record),inspectionDate=inspection.inspectionDate||inspection.savedAt||'',base={fieldNo:record.fieldNo||'',farmer:record.name||'',territoryManager:record.territoryManager||'',officer:record.officer||'',village:record.village||'',district:record.district||'',hybrid:record.hybrid||'',areaSource:record.areaSource||'Not recorded',inspectionDate:inspectionDate?String(inspectionDate).slice(0,10):'',boundaryStatus:boundary?'Ready':'No KML uploaded',boundarySource:boundary?.source||'Not available',sentinel2Status:boundary?'Pending':'No KML uploaded',sentinel1Status:boundary?'Pending':'No KML uploaded',opticalDate:'',radarDate:'',ndvi:null,ndmi:null,ndre:null,evi:null,savi:null,vv:null,vh:null,opticalIntervals:0,radarIntervals:0,inspectionGapDays:null,satellite2Error:'',satellite1Error:'',requestedAt};
+ if(!boundary){base.satellite2Error='No KML uploaded; Sentinel-2 extraction skipped.';base.satellite1Error='No KML uploaded; Sentinel-1 extraction skipped.';return base;}
  const bbox=boundary.bbox,from=new Date(fromDate+'T00:00:00.000Z').toISOString(),to=new Date(toDate+'T23:59:59.999Z').toISOString(),resx=10/(111320*Math.cos(boundary.centerLat*Math.PI/180)),resy=10/110574,bounds={bbox,geometry:boundary.geometry,properties:{crs:'http://www.opengis.net/def/crs/OGC/1.3/CRS84'}};
  const s2Payload={input:{bounds,data:[{type:'sentinel-2-l2a',dataFilter:{maxCloudCoverage:20,mosaickingOrder:'leastCC'}}]},aggregation:{timeRange:{from,to},aggregationInterval:{of:'P5D'},resx,resy},calculations:{default:{statistics:{default:{percentiles:{k:[10,50,90]}}}}},acquisition:{plotId:String(record.fieldNo||record.id||'FIELD'),acquisitionId:null,acquisitionDateTime:null,requestedBbox:bbox},requestedAt,clientVersion:'SEED-PRODUCTION-MONITOR-MIS-1.0'};
  const evalscript=['//VERSION=3','function setup(){return {input:[{bands:["VV","VH","dataMask"]}],output:[{id:"backscatter",bands:2,sampleType:"FLOAT32"},{id:"dataMask",bands:1}]};}','function evaluatePixel(samples){return {backscatter:[samples.VV,samples.VH],dataMask:[samples.dataMask]};}'].join('\n');
@@ -821,7 +862,7 @@ async function runSatelliteEvidenceReport(list,fromDate){
  if(satelliteEvidenceRunning)return;const today=satelliteEvidenceLocalDate();if(!fromDate||fromDate>today){notify('Choose a valid start date on or before today.');return}
  const fields=role==='manager'?records.slice():list.slice(),generatedAt=new Date().toISOString();
  try{await loadSatelliteEvidenceLiveBoundaries(fields)}catch(error){notify(error?.message||'Could not load Live Grower Master boundaries. The drainage report was not started.');return}
- satelliteEvidenceSnapshot={generatedAt,fromDate,toDate:today,completed:0,fields:fields.map(record=>{const report=latestInspection(record),date=report.inspectionDate||report.savedAt||'',boundary=satelliteEvidenceBoundary(record);return {fieldNo:record.fieldNo||'',farmer:record.name||'',territoryManager:record.territoryManager||'',officer:record.officer||'',village:record.village||'',district:record.district||'',hybrid:record.hybrid||'',areaSource:record.areaSource||'Not recorded',inspectionDate:date?String(date).slice(0,10):'',boundaryStatus:boundary?'Ready':'Missing / incomplete',boundarySource:boundary?.source||'Not available',sentinel2Status:boundary?'Pending':'Not queried',sentinel1Status:boundary?'Pending':'Not queried',opticalDate:'',radarDate:'',ndvi:null,ndmi:null,ndre:null,evi:null,savi:null,vv:null,vh:null,opticalIntervals:0,radarIntervals:0,inspectionGapDays:null,satellite2Error:'',satellite1Error:''}})};
+ satelliteEvidenceSnapshot={generatedAt,fromDate,toDate:today,completed:0,fields:fields.map(record=>{const report=latestInspection(record),date=report.inspectionDate||report.savedAt||'',boundary=satelliteEvidenceBoundary(record);return {fieldNo:record.fieldNo||'',farmer:record.name||'',territoryManager:record.territoryManager||'',officer:record.officer||'',village:record.village||'',district:record.district||'',hybrid:record.hybrid||'',areaSource:record.areaSource||'Not recorded',inspectionDate:date?String(date).slice(0,10):'',boundaryStatus:boundary?'Ready':'No KML uploaded',boundarySource:boundary?.source||'Not available',sentinel2Status:boundary?'Pending':'No KML uploaded',sentinel1Status:boundary?'Pending':'No KML uploaded',opticalDate:'',radarDate:'',ndvi:null,ndmi:null,ndre:null,evi:null,savi:null,vv:null,vh:null,opticalIntervals:0,radarIntervals:0,inspectionGapDays:null,satellite2Error:'',satellite1Error:''}})};
  satelliteEvidenceRunning=true;const updateProgress=()=>{const node=document.getElementById('satelliteEvidenceProgress');if(node)node.innerHTML=`<progress max='${Math.max(1,fields.length)}' value='${satelliteEvidenceSnapshot.completed}'></progress><span>${satelliteEvidenceSnapshot.completed} of ${fields.length} fields checked · cutoff ${escape(today)}</span>`};updateProgress();const button=document.querySelector('[data-satellite-evidence-run]');if(button){button.disabled=true;button.textContent='Querying satellite services…'}
  const queue=fields.map((record,index)=>({record,index}));let cursor=0;
  const worker=async()=>{while(cursor<queue.length){const item=queue[cursor++];let result;try{result=await satelliteEvidenceForField(item.record,fromDate,today,generatedAt)}catch(error){result={...satelliteEvidenceSnapshot.fields[item.index],sentinel2Status:'Query failed',sentinel1Status:'Query failed',satellite2Error:error?.message||'Request failed',satellite1Error:error?.message||'Request failed'}}satelliteEvidenceSnapshot.fields[item.index]=result;satelliteEvidenceSnapshot.completed++;updateProgress();if(satelliteEvidenceSnapshot.completed===fields.length||satelliteEvidenceSnapshot.completed%3===0){const output=document.getElementById('satelliteEvidenceOutput');if(output)output.innerHTML=renderSatelliteEvidenceResult(satelliteEvidenceSnapshot)}}};
@@ -967,53 +1008,33 @@ async function fetchSoilMoistureForecast(point,force=false){
 }
 async function refreshFieldSoilMoisture(fieldRecords,force,rerender){
  const targets=(fieldRecords||[]).filter(Boolean),unique=new Map();
- targets.forEach(r=>{soilMoistureLoading.add(r.id);const point=soilCoordinateForRecord(r);if(point){const query=soilMoistureForecastUrl(point);if(!unique.has(query.key))unique.set(query.key,{point,ids:[]});unique.get(query.key).ids.push(r.id)}else soilMoistureByRecord.set(r.id,{error:'No saved GPS boundary or coordinate is available.'})});
+ targets.forEach(r=>{const point=moistureCoordinateForRecord(r);if(point){soilMoistureLoading.add(r.id);const query=soilMoistureForecastUrl(point);if(!unique.has(query.key))unique.set(query.key,{point,ids:[]});unique.get(query.key).ids.push(r.id)}else{soilMoistureLoading.delete(r.id);soilMoistureByRecord.set(r.id,{error:'No KML uploaded — VWC retrieval unavailable.'})}});
  rerender?.();const jobs=[...unique.values()];for(let i=0;i<jobs.length;i+=4){await Promise.all(jobs.slice(i,i+4).map(async job=>{try{const entry=await fetchSoilMoistureForecast(job.point,force);job.ids.forEach(id=>soilMoistureByRecord.set(id,entry))}catch(error){job.ids.forEach(id=>soilMoistureByRecord.set(id,{error:error.message||'Could not retrieve the moisture forecast.'}))}}))}
  targets.forEach(r=>soilMoistureLoading.delete(r.id));rerender?.();
 }
 function moistureValue(value){return Number.isFinite(value)?value.toFixed(3)+' m³/m³':'—'}
 function moistureDate(value){return value?new Date(value+'T12:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'}):'—'}
 function fieldMoistureCard(r){
- const entry=soilMoistureByRecord.get(r.id),point=soilCoordinateForRecord(r),loading=soilMoistureLoading.has(r.id);
- let summary='Retrieve an indicative seven-day soil-moisture forecast for the selected field.';
- if(entry?.error)summary=escape(entry.error);
+ const entry=soilMoistureByRecord.get(r.id),point=moistureCoordinateForRecord(r),loading=soilMoistureLoading.has(r.id);
+ let summary=point?'Retrieve an indicative seven-day soil-moisture forecast for the selected field.':'No KML uploaded — VWC retrieval unavailable.';
+ if(!point)summary=escape(summary);
+ else if(entry?.error)summary=escape(entry.error);
  else if(entry?.data){const stats=soilMoistureStats(entry);summary='<b>Root-zone estimate · 9–27 cm</b><strong>'+moistureValue(stats.current)+'</strong><span>'+escape(stats.trend)+' · forecast rainfall next 48 h: '+(Number.isFinite(stats.rain)?stats.rain.toFixed(1)+' mm':'—')+'</span><small>Next 7 days: '+stats.daily.map(d=>moistureDate(d.date)+' '+moistureValue(d.root)).join(' · ')+'</small><small>Updated '+new Date(entry.retrievedAt).toLocaleString('en-IN')+'</small>'}
- return '<section class="field-moisture-card"><div class="field-moisture-head"><div><p class="eyebrow">FIELD MOISTURE · INDICATIVE</p><h2>Moisture outlook</h2></div><span class="status-chip planned">MODEL ESTIMATE</span></div><div class="field-moisture-reading">'+summary+'</div><button type="button" class="outline" data-load-field-moisture '+(!point||loading?'disabled':'')+'>'+(loading?'Retrieving…':entry?.data?'Refresh this field':'Retrieve this field forecast')+'</button><p class="field-moisture-caution">Weather-grid estimate, not a field sensor. Confirm standing water/soil condition and crop stage before advising irrigation. Forecast coordinates are rounded to about 1 km before being sent to Open-Meteo.</p></section>';
+ return '<section class="field-moisture-card"><div class="field-moisture-head"><div><p class="eyebrow">FIELD MOISTURE · INDICATIVE</p><h2>Moisture outlook</h2></div><span class="status-chip planned">MODEL ESTIMATE</span></div><div class="field-moisture-reading">'+summary+'</div><button type="button" class="outline" data-load-field-moisture '+(!point||loading?'disabled':'')+'>'+(loading?'Retrieving…':entry?.data?'Refresh this field':'Retrieve this field forecast')+'</button><p class="field-moisture-caution">Weather-grid estimate, not a field sensor. Retrieval requires an uploaded KML boundary; the KML footprint centre is rounded to about 1 km before being sent to Open-Meteo.</p></section>';
 }
 function managerSoilMoisturePage(list){
- const recordsHtml=list.map(r=>{const entry=soilMoistureByRecord.get(r.id),point=soilCoordinateForRecord(r);if(entry?.error)return '<tr><td><b>'+escape(r.name)+'</b><small>'+escape(r.village||'')+' · '+escape(r.fieldNo||'')+'</small></td><td colspan="3">'+escape(entry.error)+'</td></tr>';if(!entry?.data)return '<tr><td><b>'+escape(r.name)+'</b><small>'+escape(r.village||'')+' · '+escape(r.fieldNo||'')+'</small></td><td colspan="3">'+(point?'Not retrieved yet':'No saved GPS location')+'</td></tr>';const s=soilMoistureStats(entry);return '<tr><td><b>'+escape(r.name)+'</b><small>'+escape(r.village||'')+' · '+escape(r.fieldNo||'')+'</small></td><td>'+moistureValue(s.current)+'</td><td><span class="moisture-trend">'+escape(s.trend)+'</span><small>48-hour forecast rain: '+(Number.isFinite(s.rain)?s.rain.toFixed(1)+' mm':'—')+'</small></td><td>'+new Date(entry.retrievedAt).toLocaleString('en-IN')+'</td></tr>'}).join('');
- const loaded=list.filter(r=>soilMoistureByRecord.get(r.id)?.data).length,drying=list.filter(r=>soilMoistureByRecord.get(r.id)?.data&&soilMoistureStats(soilMoistureByRecord.get(r.id)).trend.startsWith('Drying')).length;
- return '<div class="page-heading"><div><p class="eyebrow">FIELD MONITORING · DEVELOPMENT PILOT</p><h1>Soil-moisture outlook</h1><p class="muted">Model-based moisture and rainfall outlook for fields in your current scope.</p></div><button type="button" class="primary" id="refreshManagerMoisture" '+(soilMoistureLoading.size||!list.some(r=>soilCoordinateForRecord(r))?'disabled':'')+'>'+(soilMoistureLoading.size?'Retrieving…':loaded?'Refresh all fields':'Retrieve estimates for all fields')+'</button></div><section class="moisture-metric-row"><div><b>'+list.length+'</b><small>Fields in scope</small></div><div><b>'+loaded+'</b><small>Estimates retrieved</small></div><div><b>'+drying+'</b><small>Modeled drying trend</small></div></section><section class="panel moisture-dashboard-panel"><div class="panel-head"><div><h2>Field moisture estimates</h2><p class="muted">Root-zone layer · 9–27 cm · grid forecast</p></div></div><div class="table-wrap"><table class="moisture-table"><thead><tr><th>Farmer / field</th><th>Current estimate</th><th>Trend and rain outlook</th><th>Retrieved</th></tr></thead><tbody>'+(recordsHtml||'<tr><td colspan="4">No fields are in this view.</td></tr>')+'</tbody></table></div><p class="field-moisture-caution">These are indicative weather-model values, not in-field measurements or validated wet/dry irrigation thresholds. A drying trend is a prompt to inspect the field; it is not an instruction to irrigate. Check crop stage, irrigation method, recent watering, water depth, and local conditions with the field officer. Field coordinates are rounded to about 1 km and sent to Open-Meteo. Attribution: Open-Meteo · CC BY 4.0.</p></section>';
-}
-function bindOfficerAllocations(){
- const parent=territoryAllocations.find(item=>item.id===selectedTerritoryManager);
- if(!parent)return;
- parent.officers=Array.isArray(parent.officers)?parent.officers:blankOfficerAllocations(parent.id);
- document.querySelectorAll('[data-officer-allocation-acres],[data-officer-allocation-volume]').forEach(input=>input.addEventListener('change',()=>{
-  const id=input.dataset.officerAllocationAcres||input.dataset.officerAllocationVolume;
-  const allocation=parent.officers.find(item=>item.id===id);
-  if(!allocation||allocation.released||!parent.released)return;
-  if(input.dataset.officerAllocationAcres)allocation.acres=input.value;else allocation.volume=input.value;
-  render();
- }));
- document.getElementById('saveOfficerAllocations')?.addEventListener('click',async()=>{
-  const button=document.getElementById('saveOfficerAllocations');button.disabled=true;
-  try{await persistProductionPlan(productionPlan.status||'Saved');render();notify('Production Officer allocation draft saved.')}
-  catch(err){planLoadError=err.message||'Could not save Production Officer allocations.';render();notify('Officer allocations not saved: '+planLoadError)}
- });
- document.getElementById('releaseOfficerAllocations')?.addEventListener('click',async()=>{
-  const n=value=>Number.isFinite(Number(value))&&String(value??'').trim()!==''?Number(value):0;
-  if(!parent.released){notify('Release the Territory Manager target first.');return}
-  if(parent.officers.some(item=>n(item.acres)<0||n(item.volume)<0)){notify('Officer allocations cannot be negative.');return}
-  const acres=parent.officers.reduce((sum,item)=>sum+n(item.acres),0),volume=parent.officers.reduce((sum,item)=>sum+n(item.volume),0);
-  if(acres>n(parent.acres)+0.0001||volume>n(parent.volume)+0.0001){notify('Release blocked: Production Officer allocations exceed the released territory target.');return}
-  if(!parent.officers.some(item=>n(item.acres)>0||n(item.volume)>0)){notify('Enter at least one officer allocation first.');return}
-  const previous=structuredClone(parent.officers);
-  parent.officers.forEach(item=>{if(n(item.acres)>0||n(item.volume)>0)item.released=true});
-  const button=document.getElementById('releaseOfficerAllocations');button.disabled=true;
-  try{await persistProductionPlan(productionPlan.status||'Saved');render();notify('Targets released to Production Officers.')}
-  catch(err){parent.officers=previous;planLoadError=err.message||'Could not release Production Officer targets.';render();notify('Targets not released: '+planLoadError)}
- });
+ const recordsHtml=list.map(r=>{
+  const entry=soilMoistureByRecord.get(r.id),point=moistureCoordinateForRecord(r);
+  if(!point)return '<tr><td><b>'+escape(r.name)+'</b><small>'+escape(r.village||'')+' · '+escape(r.fieldNo||'')+'</small></td><td colspan="3">No KML uploaded — VWC retrieval unavailable.</td></tr>';
+  if(entry?.error)return '<tr><td><b>'+escape(r.name)+'</b><small>'+escape(r.village||'')+' · '+escape(r.fieldNo||'')+'</small></td><td colspan="3">'+escape(entry.error)+'</td></tr>';
+  if(!entry?.data)return '<tr><td><b>'+escape(r.name)+'</b><small>'+escape(r.village||'')+' · '+escape(r.fieldNo||'')+'</small></td><td colspan="3">Not retrieved yet</td></tr>';
+  const stats=soilMoistureStats(entry);
+  return '<tr><td><b>'+escape(r.name)+'</b><small>'+escape(r.village||'')+' · '+escape(r.fieldNo||'')+'</small></td><td>'+moistureValue(stats.current)+'</td><td><span class="moisture-trend">'+escape(stats.trend)+'</span><small>48-hour forecast rain: '+(Number.isFinite(stats.rain)?stats.rain.toFixed(1)+' mm':'—')+'</small></td><td>'+new Date(entry.retrievedAt).toLocaleString('en-IN')+'</td></tr>';
+ }).join('');
+ const loaded=list.filter(r=>moistureCoordinateForRecord(r)&&soilMoistureByRecord.get(r.id)?.data).length;
+ const drying=list.filter(r=>moistureCoordinateForRecord(r)&&soilMoistureByRecord.get(r.id)?.data&&soilMoistureStats(soilMoistureByRecord.get(r.id)).trend.startsWith('Drying')).length;
+ const eligible=list.some(r=>moistureCoordinateForRecord(r));
+ return '<div class="page-heading"><div><p class="eyebrow">FIELD MONITORING · DEVELOPMENT PILOT</p><h1>Soil-moisture outlook</h1><p class="muted">Model-based moisture and rainfall outlook for fields with an uploaded KML boundary.</p></div><button type="button" class="primary" id="refreshManagerMoisture" '+(soilMoistureLoading.size||!eligible?'disabled':'')+'>'+(soilMoistureLoading.size?'Retrieving…':loaded?'Refresh all fields':'Retrieve estimates for all fields')+'</button></div><section class="moisture-metric-row"><div><b>'+list.length+'</b><small>Fields in scope</small></div><div><b>'+loaded+'</b><small>Estimates retrieved</small></div><div><b>'+drying+'</b><small>Modeled drying trend</small></div></section><section class="panel moisture-dashboard-panel"><div class="panel-head"><div><h2>Field moisture estimates</h2><p class="muted">Root-zone layer · 9–27 cm · KML boundary required</p></div></div><div class="table-wrap"><table class="moisture-table"><thead><tr><th>Farmer / field</th><th>Current estimate</th><th>Trend and rain outlook</th><th>Retrieved</th></tr></thead><tbody>'+(recordsHtml||'<tr><td colspan="4">No fields are in this view.</td></tr>')+'</tbody></table></div><p class="field-moisture-caution">These are indicative weather-model values, not in-field measurements or validated wet/dry irrigation thresholds. A drying trend is a prompt to inspect the field; it is not an instruction to irrigate. Check crop stage, irrigation method, recent watering, water depth, and local conditions with the field officer. The uploaded KML footprint centre is rounded to about 1 km and sent to Open-Meteo. Attribution: Open-Meteo · CC BY 4.0.</p></section>';
 }
 function renderManager(){document.body.classList.remove('field-mode');shell();const list=scoped();dashboard.classList.toggle('hidden',page!=='overview');registry.classList.toggle('hidden',page==='overview');if(page==='overview')dashboard.innerHTML=overview(list);else if(page==='planning')registry.innerHTML=planningPage();else if(page==='fields')registry.innerHTML=roster(list);else if(page==='soil')registry.innerHTML=managerSoilPage(records.find(r=>r.id===managerSoilRecordId));else if(page==='moisture')registry.innerHTML=managerSoilMoisturePage(list);else if(page==='inspections')registry.innerHTML=inspections(list);else if(page==='production')registry.innerHTML=production(list);else if(page==='satellite-intelligence')registry.innerHTML=satelliteOnlyPage();else if(page==='gps-boundary-intelligence')registry.innerHTML=gpsBoundaryIntelligencePage(list);else if(page==='carbon-audit')registry.innerHTML=vm0051AuditPage(list);else registry.innerHTML=reports(list);nav.forEach(n=>n.classList.toggle('selected',n.dataset.view===(page==='soil'?'fields':page)));document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{page=b.dataset.go;render()});document.querySelectorAll('[data-open-territory]').forEach(b=>b.onclick=()=>{selectedTerritoryManager=b.dataset.openTerritory;role='territory';page='overview';render()});document.querySelectorAll('[data-inspect]').forEach(b=>b.onclick=()=>editInspection(b.dataset.inspect));document.querySelectorAll('[data-edit-master]').forEach(b=>b.onclick=()=>editMasterRecord(b.dataset.editMaster));document.querySelectorAll('[data-open-manager-soil]').forEach(b=>b.onclick=()=>{managerSoilRecordId=b.dataset.openManagerSoil;page='soil';render()});document.querySelectorAll('[data-manager-soil-back]').forEach(b=>b.onclick=()=>{page='fields';render()});document.querySelectorAll('[data-moisture-heatmap-filter]').forEach(select=>select.addEventListener('change',event=>{moistureHeatmapFilter=event.target.value;renderManager()}));document.getElementById('refreshManagerMoisture')?.addEventListener('click',()=>refreshFieldSoilMoisture(scoped(),true,renderManager));document.getElementById('loadReportMoistureHeatmap')?.addEventListener('click',()=>refreshFieldSoilMoisture(scoped(),true,renderManager));document.getElementById('loadManagerSoilEstimate')?.addEventListener('click',async()=>{const record=records.find(r=>r.id===managerSoilRecordId),point=soilCoordinateForRecord(record),button=document.getElementById('loadManagerSoilEstimate'),status=document.getElementById('managerSoilEstimateStatus');if(!record||!point){if(status)status.textContent='Capture a GPS boundary before querying soil context.';return}button.disabled=true;if(status)status.textContent='Querying the free soil map for this field location…';try{const{data,error}=await supabaseClient.functions.invoke('soilgrids-estimate',{body:{lat:point.lat,lon:point.lon,state:record.state}});if(error)throw error;if(!data||!data.properties)throw new Error(data?.error||'The soil source returned no estimate.');const previous=record.soilEstimate;record.soilEstimate=data;try{await saveBetaRecord(record)}catch(saveError){record.soilEstimate=previous;throw new Error('Estimate retrieved but could not be saved to this company record: '+saveError.message)}renderManager();notify('Indicative soil estimate saved to the field record.')}catch(error){if(status)status.textContent=await soilRequestError(error);button.disabled=false}});if(page==='planning')bindPlanningPage();if(page==='overview'&&role==='territory')bindOfficerAllocations();if(page==='reports')bindReports(list);if(page==='satellite-intelligence'){bindSatelliteOnlyPage();if(typeof bindS1BackscatterPanel==='function')bindS1BackscatterPanel();}if(page==='gps-boundary-intelligence')bindGpsBoundaryIntelligencePage(list);if(page==='carbon-audit')bindVm0051AuditRegister(list);bindMasterUpload();bindLiveKmlControls();document.getElementById('reloadSamples')?.remove()}
 function fieldSummaryScreen(r){
