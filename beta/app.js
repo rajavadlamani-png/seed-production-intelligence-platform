@@ -777,7 +777,7 @@ function satelliteEvidenceBoundary(record){
  const positions=[];
  const visit=value=>{
   if(!Array.isArray(value))return;
-  if(value.length>=2&&Number.isFinite(Number(value[0]))&&Number.isFinite(Number(value[1])){
+  if(value.length>=2&&Number.isFinite(Number(value[0]))&&Number.isFinite(Number(value[1]))){
    const lon=Number(value[0]),lat=Number(value[1]);
    if(Math.abs(lon)<=180&&Math.abs(lat)<=90)positions.push([lon,lat]);
    return;
