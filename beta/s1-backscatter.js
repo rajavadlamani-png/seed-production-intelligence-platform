@@ -619,7 +619,8 @@ async function s1AuditorBuildGeospatialMap(record,field) {
   const centreSource=observation?"Field polygon reference point · reference only":gpsPoint?"stored field GPS reference point":"polygon-derived map reference only";
   const boundarySource=field?.boundary?.boundarySource||meta.boundary_source||(meta.source_reference==="Captured GPS perimeter"?"GPS coordinate walk":boundaryGeoJSON?"Uploaded KML":"Not available");
   const boundaryVersionId=field?.boundary?.boundaryVersionId||meta.boundary_version_id||(boundarySource==="GPS coordinate walk"?"Not applicable · GPS walk":"Not available");
-  const boundaryArea=Number(field?.boundary?.areaM2??meta.geometry_area_m2);
+  const boundaryAreaRaw=field?.boundary?.areaM2??meta.geometry_area_m2;
+  const boundaryArea=boundaryAreaRaw===null||boundaryAreaRaw===undefined||boundaryAreaRaw===''?NaN:Number(boundaryAreaRaw);
   const boundaryVertices=Number(field?.boundary?.vertexCount??meta.geometry_vertex_count);
   if(!centre||points.length<3){
     return {image:null,geometry:geo,summary:[
