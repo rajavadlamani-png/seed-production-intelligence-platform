@@ -282,7 +282,7 @@ Deno.serve(async (req: Request) => {
       boundaryVersionId: null, kmlSourceReference: "Captured GPS perimeter"
     };
     if (error) return { ...field, kmlBoundary: null, kmlError: "Could not resolve KML and no valid GPS coordinate walk is saved: " + error.message };
-    return { ...field, kmlBoundary: null, skippedNoKml: true };
+    return { ...field, kmlBoundary: null, skippedNoBoundary: true };
   });
 
   const companies = [...new Set(mapped.map((x: any) => x.companyId))];
@@ -295,14 +295,14 @@ Deno.serve(async (req: Request) => {
     }).select("id").single();
     if (runError) continue;
 
-    let primarySaved = 0, sentinelSaved = 0, failed = 0, fieldsSkippedNoKml = 0;
+    let primarySaved = 0, sentinelSaved = 0, failed = 0, fieldsSkippedNoBoundary = 0;
     const errors: any[] = [];
     const forecastCache = new Map<string, Promise<any>>();
     const prepared = await eachLimit(companyFields, 5, async (field: any) => {
-      if (field.skippedNoKml) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), grid: null, skippedNoKml: true, kmlError: "", forecastError: "", satelliteError: "", archiveError: "" };
-      if (field.kmlError) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), grid: null, skippedNoKml: false, kmlError: field.kmlError, forecastError: "", satelliteError: "", archiveError: "" };
+      if (field.skippedNoBoundary) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), grid: null, skippedNoBoundary: true, kmlError: "", forecastError: "", satelliteError: "", archiveError: "" };
+      if (field.kmlError) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), grid: null, skippedNoBoundary: false, kmlError: field.kmlError, forecastError: "", satelliteError: "", archiveError: "" };
       const point = coordinateFor(field.record);
-      if (!point) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), grid: null, skippedNoKml: false, kmlError: "The uploaded KML boundary has no usable polygon coordinates.", forecastError: "", satelliteError: "", archiveError: "" };
+      if (!point) return { field, forecast: null, satellite: [], reference: new Map<string, number>(), grid: null, skippedNoBoundary: false, kmlError: "The uploaded KML boundary has no usable polygon coordinates.", forecastError: "", satelliteError: "", archiveError: "" };
       const key = gridKey(point);
       if (!forecastCache.has(key)) forecastCache.set(key, openMeteoForecast(point, today));
       const [forecast, satelliteResult, archiveResult] = await Promise.allSettled([
@@ -316,7 +316,7 @@ Deno.serve(async (req: Request) => {
         satellite: satelliteResult.status === "fulfilled" ? satelliteResult.value : [],
         reference: archiveResult.status === "fulfilled" ? archiveResult.value.reference : new Map<string, number>(),
         grid: archiveResult.status === "fulfilled" ? archiveResult.value.grid : null,
-        skippedNoKml: false, kmlError: "",
+        skippedNoBoundary: false, kmlError: "",
         forecastError: forecast.status === "rejected" ? String(forecast.reason?.message || forecast.reason) : "",
         satelliteError: satelliteResult.status === "rejected" ? String(satelliteResult.reason?.message || satelliteResult.reason) : "",
         archiveError: archiveResult.status === "rejected" ? String(archiveResult.reason?.message || archiveResult.reason) : ""
@@ -336,8 +336,8 @@ Deno.serve(async (req: Request) => {
     const upserts: any[] = [];
     for (const item of prepared) {
       const field = item.field;
-      if (item.skippedNoKml) {
-        fieldsSkippedNoKml++;
+      if (item.skippedNoBoundary) {
+        fieldsSkippedNoBoundary++;
         continue;
       }
       if (item.kmlError) {
@@ -392,27 +392,27 @@ Deno.serve(async (req: Request) => {
     }
     const failedFields = new Set(errors.map(x => x.fieldNo).filter(Boolean));
     failed = Math.max(failed, failedFields.size);
-    const status = failed === 0 ? (fieldsSkippedNoKml > 0 ? "partial" : "completed") : (primarySaved + sentinelSaved > 0 ? "partial" : "failed");
+    const status = failed === 0 ? (fieldsSkippedNoBoundary > 0 ? "partial" : "completed") : (primarySaved + sentinelSaved > 0 ? "partial" : "failed");
     await admin.from("field_vwc_capture_runs").update({
       completed_at: new Date().toISOString(), status, open_meteo_saved: primarySaved,
       sentinel1_saved: sentinelSaved, fields_failed: failed,
       details: {
         scheduled_timezone: "Asia/Kolkata", scheduled_local_date: today,
-        fields_skipped_no_kml: fieldsSkippedNoKml,
+        fields_skipped_no_kml: fieldsSkippedNoBoundary,
         satellite_training_pairs: trainingPairs.length, satellite_training_fields: model?.trainingFields || 0,
         satellite_model_version: model ? "S1-OPENMETEO-ALIGN-0.2" : null,
         satellite_model_unavailable_reason: model ? null : "At least 8 matched pairs across at least 2 fields are required.",
         errors: errors.slice(0, 100)
       }
     }).eq("id", run.id);
-    summaries.push({ companyId, runId: run.id, fieldsScanned: companyFields.length, fieldsWithKml: companyFields.length - fieldsSkippedNoKml, fieldsSkippedNoKml, openMeteoSaved: primarySaved, sentinel1Saved: sentinelSaved, fieldsFailed: failed, status });
+    summaries.push({ companyId, runId: run.id, fieldsScanned: companyFields.length, fieldsWithBoundary: companyFields.length - fieldsSkippedNoBoundary, fieldsSkippedNoBoundary, openMeteoSaved: primarySaved, sentinel1Saved: sentinelSaved, fieldsFailed: failed, status });
   }
 
   return json({
     ok: true, scheduledLocalDate: today, timezone: "Asia/Kolkata",
     scheduleTarget: "12:00 PM IST", mappedFields: mapped.length,
-    fieldsWithKml: mapped.filter((field: any) => !!field.kmlBoundary).length,
-    fieldsSkippedNoKml: mapped.filter((field: any) => field.skippedNoKml).length,
+    fieldsWithBoundary: mapped.filter((field: any) => !!field.kmlBoundary).length,
+    fieldsSkippedNoBoundary: mapped.filter((field: any) => field.skippedNoBoundary).length,
     companies: summaries,
     note: "VWC and Sentinel-1 requests are made only for fields with a valid uploaded KML polygon or saved GPS coordinate walk. Fields without either boundary are skipped and reported separately. Open-Meteo values are model estimates from the Soil-moisture tab's 9–27 cm forecast. Sentinel-1 VWC is a provisional model-aligned estimate and is only available when enough matched multi-field training observations exist. Sentinel-1 acquisitions are not daily."
   });
