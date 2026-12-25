@@ -37,7 +37,9 @@ function fieldBoundary(record: Record<string, unknown>) {
     if (points.length >= 3 && unique.size >= 3) {
       const ring = points.map((point: any) => [point.lon, point.lat]);
       if (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1]) ring.push([...ring[0]]);
-      geometry = { type: "Polygon", coordinates: [ring] };
+      let twiceArea = 0;
+      for (let i = 0; i < ring.length - 1; i++) twiceArea += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+      if (Math.abs(twiceArea) > 1e-12) geometry = { type: "Polygon", coordinates: [ring] };
     }
   }
   if (geometry?.type === "Feature") geometry = geometry.geometry;
