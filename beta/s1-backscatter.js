@@ -304,7 +304,7 @@ function s1BackscatterPanelMarkup() {
     s1BackscatterChartMarkup() + s1BackscatterInterpretationMarkup() + s1BackscatterTableMarkup() + errors +
     '<div class="s1-actions"><button type="button" class="outline" id="s1ExportCsv" ' + (total?"":"disabled") + '>Export CSV</button><button type="button" class="outline" id="s1ExportPng" ' + (total?"":"disabled") + '>Export chart PNG</button><button type="button" class="primary" id="s1AuditorSingleReport">Generate Word report for selected field (.docx)</button><button type="button" class="primary" id="s1AuditorSinglePdf">Generate PDF report for selected field (.pdf)</button><button type="button" class="primary" id="s1AuditorPdfs">Generate PDF reports for all fields (.pdf ZIP)</button><button type="button" class="primary" id="s1AuditorReports">Generate Word reports for all fields (.docx ZIP)</button></div><p id="s1AuditorStatus" class="muted" aria-live="polite">Reports use saved Sentinel-1 observations for every eligible paddy/rice field in the selected date range; report generation does not trigger a new satellite extraction.</p>' +
     '<div class="s1-annotation-panel"><h3>Field activity markers</h3><p class="muted">Add a planting, drainage or harvest date. These are user-entered annotations, not satellite-detected events.</p><div class="s1-annotation-form"><label>Field<select id="s1AnnotationField">' + annotationOptions + '</select></label><label>Event<select id="s1AnnotationType"><option value="planting">Planting</option><option value="drainage">Drainage</option><option value="harvest">Harvest</option></select></label><label>Date<input id="s1AnnotationDate" type="date" value="' + s1BackscatterEscape(s1BackscatterState.annotationDate) + '"></label><label>Notes<input id="s1AnnotationNotes" type="text" maxlength="300" placeholder="Optional context"></label><button type="button" class="outline" id="s1SaveAnnotation" ' + (selected.length?"":"disabled") + '>Save marker</button></div><div class="s1-annotation-list">' + (annotationList || '<small>No user-entered markers in this date range.</small>') + '</div></div>' +
-    '<p class="root-vwc-muted">Default date window: last 180 days (approximately one crop season, editable). Sentinel-1 extraction uses the complete imported, validated KML polygon (including all polygon parts and rings); the point-on-surface coordinate is retained only as a map reference. No circular buffer or centroid-based extraction is used. Orbit and pass are selected per field by the most frequent available combination unless specified. A gap longer than 18 days is shown as a line break; no values are interpolated.</p>' +
+    '<p class="root-vwc-muted">Default date window: last 180 days (approximately one crop season, editable). Sentinel-1 extraction uses the complete validated field polygon from KML or GPS walk (including all polygon parts and rings); the point-on-surface coordinate is retained only as a map reference. No circular buffer or centroid-based extraction is used. Orbit and pass are selected per field by the most frequent available combination unless specified. A gap longer than 18 days is shown as a line break; no values are interpolated.</p>' +
     '<p class="s1-screening-note">Screening view only. Red shading marks the interval between the last acquisition matching a water-related reference band and the next acquisition that no longer matches either water-related band. It is a candidate radar transition window, not a confirmed drainage date. Validate actual field activity using field inspection, water-management records, geotagged photographs and rainfall context.</p></section>';
 }
 async function s1BackscatterLoadAnnotations() {
@@ -328,7 +328,7 @@ function s1BackscatterExportCsv() {
     field_no: f.fieldNo, acquired_at: o.acquiredAt, relative_orbit: o.relativeOrbit,
     orbit_direction: o.orbitDirection, vv_db: o.vvDb, vh_db: o.vhDb,
     vv_minus_vh_db: o.vvMinusVhDb, pixel_count: o.pixelCount,
-    buffer_m: 0, footprint_method: "full_kml_polygon", geometry_pixel_count:o.geometryPixelCount, valid_coverage_pct:o.validCoveragePct,
+    buffer_m: 0, footprint_method: "full_field_boundary_polygon", geometry_pixel_count:o.geometryPixelCount, valid_coverage_pct:o.validCoveragePct,
     center_lat: f.center?.latitude, center_lon: f.center?.longitude,
     center_method: f.center?.method
   })));
@@ -762,7 +762,7 @@ function s1AuditorEvidenceQuality(field,geoMap) {
     ["Median observed acquisition interval",medianGap===null?"Not calculable":medianGap.toFixed(1)+" days","Descriptive baseline from this selected series; not a guaranteed satellite revisit schedule"],
     ["UTC acquisition-time spread",timeSpread===null?"Not available":Math.floor(timeSpread/3600)+" h "+Math.floor((timeSpread%3600)/60)+" min "+(timeSpread%60)+" sec",acquisitionSeconds.length>1?"Observed time-of-day variation; no tolerance-based anomaly threshold applied":"Insufficient timestamps to compare"],
     ["Valid-pixel count per saved row",pixels.length?"Min "+Math.min(...pixels)+" · median "+median+" · max "+Math.max(...pixels):"Not available",pixels.length?"Pixel-count metadata available":"No valid pixel-count metadata"],
-    ["Imported KML boundary",field.boundaryGeoJSON?"Polygon/MultiPolygon geometry retained with observation provenance":"Not retained in this fresh extraction",field.boundaryGeoJSON?"KML boundary version "+(field.boundary?.boundaryVersionId||"available"):"No authoritative field-boundary geometry available"],
+    ["Field boundary geometry",field.boundaryGeoJSON?"Polygon/MultiPolygon geometry retained with observation provenance":"Not retained in this fresh extraction",field.boundaryGeoJSON?"KML boundary version "+(field.boundary?.boundaryVersionId||"available"):"No authoritative field-boundary geometry available"],
     ["Polygon reference point",field.center?.latitude!=null&&field.center?.longitude!=null?String(field.center.latitude)+", "+String(field.center.longitude):"Not available",field.boundaryGeoJSON?"Field boundary reference point · not used for extraction":"No field-boundary reference point"]
   ];
   return rowsOut;
@@ -822,13 +822,13 @@ async function s1AuditorBuildDocx(field,record,context) {
   if((field.observations||[]).some((r,i,a)=>i>0&&(Date.parse(r.date+"T00:00:00Z")-Date.parse(a[i-1].date+"T00:00:00Z"))/86400000>18))summaryFlags.push("Acquisition gap exceeds 18 days");
   push("Finding: "+(summaryEvents.length?summaryEvents.length+" candidate single drainage transition(s) identified":"No candidate single drainage transition identified"),{bold:true,size:21,color:"B45309"});
   push("Screening confidence: "+summaryConfidence);
-  push("Boundary linkage: the Beta field record is matched to one imported KML boundary in the same company workspace using strict spatial tolerances (maximum boundary deviation 0.01 m; symmetric-difference area 0.01 m²). Administrative location labels are not independently verified.");
+  push("Boundary linkage: extraction uses the registered KML polygon when available; otherwise it uses the GPS perimeter walk saved against the same Beta field record. The boundary source is recorded with the observation provenance. Administrative location labels are not independently verified.");
   push("Data-quality flags: "+(summaryFlags.length?summaryFlags.join("; "):"No Release 1 screening flags identified; this is not a certification of evidence quality."));
   push("Each candidate drainage-transition signature is reported as an acquisition-bounded detection interval: from the last observed water-related radar condition to the next acquisition outside both water-related reference bands. The actual drainage date and field activity require independent validation.");
   const coords=field.center||{};
   const metadata=[
-    ["Beta field record reference",field.fieldNo],["Registered KML field code",field.boundary?.fieldCode||"Not available"],
-    ["KML source file",field.boundary?.sourceReference||"Not available"],["Crop (Beta record)",record?.crop||"Not available"],
+    ["Beta field record reference",field.fieldNo],["Registered field code",field.boundary?.fieldCode||"Not available"],
+    ["Boundary source reference",field.boundary?.sourceReference||"Not available"],["Crop (Beta record)",record?.crop||"Not available"],
     ["field polygon reference point latitude",coords.latitude??"Not available"],["field polygon reference point longitude",coords.longitude??"Not available"],
     ["Reference-point method",coords.method||"Not available"],["Extraction footprint","Complete field boundary polygon"],
     ["Selected extraction period",context.from+" to "+context.to],
@@ -842,7 +842,7 @@ async function s1AuditorBuildDocx(field,record,context) {
     push("Map overlay: the complete field-boundary polygon is shaded in gold, including all polygon parts and interior rings. The red point marks the polygon point-on-surface for map reference only; no circular extraction buffer is used.");
   } else push("No geospatial map could be rendered because neither a usable field boundary nor a valid stored GPS / observation coordinate was available.");
   children.push(s1AuditorTable(["Geospatial evidence","Recorded value"],geoMap.summary));
-  push("Geometry and area notes: the extraction geometry is the KML or GPS-walk Polygon/MultiPolygon stored with the observation provenance. Its recorded area and vertex count refer to that imported boundary, not a cadastral survey. The reference point is not used to define the extraction footprint.");
+  push("Geometry and area notes: the extraction geometry is the KML or GPS-walk Polygon/MultiPolygon stored with the observation provenance. Its recorded area and vertex count refer to that field boundary, not a cadastral survey. The reference point is not used to define the extraction footprint.");
   children.push(s1AuditorHeading("3. Satellite observation graphs"));
   const svg=s1AuditorBuildChartSvg(field);
   if(svg){
