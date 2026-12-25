@@ -354,7 +354,7 @@ Deno.serve(async (req: Request) => {
           provider: "Open-Meteo", product_or_sensor: "Forecast · soil_moisture_9_to_27cm",
           depth_cm: "9–27", source_observed_at: item.forecast.sourceTime,
           model_version: null, quality_flag: "model_estimate",
-          metadata: { valid_hours: item.forecast.validHours, grid: item.forecast.grid, selection: "mean of up to six hourly values from 12:00 IST", timezone: "Asia/Kolkata" }
+          metadata: { valid_hours: item.forecast.validHours, grid: item.forecast.grid, selection: "mean of up to six hourly values from 12:00 IST", timezone: "Asia/Kolkata", boundary_source: field.boundarySource }
         });
       } else {
         errors.push({ fieldNo: field.fieldNo, source: "Open-Meteo forecast", error: item.forecastError || "No value returned." });
@@ -370,7 +370,7 @@ Deno.serve(async (req: Request) => {
             depth_cm: "Model-aligned reference 7–28", source_observed_at: row.acquisitionAt || null,
             model_version: "S1-OPENMETEO-ALIGN-0.2",
             quality_flag: "provisional_model_aligned",
-            metadata: { vv: row.vv, vh: row.vh, training_pairs: model.trainingCount, training_fields: model.trainingFields, alignment_rmse_m3_m3: model.alignmentRmse, alpha: model.alpha, reference: "Open-Meteo ERA5-Land soil_moisture_7_to_28cm_mean", reference_grid: item.grid || null }
+            metadata: { vv: row.vv, vh: row.vh, training_pairs: model.trainingCount, training_fields: model.trainingFields, alignment_rmse_m3_m3: model.alignmentRmse, alpha: model.alpha, reference: "Open-Meteo ERA5-Land soil_moisture_7_to_28cm_mean", reference_grid: item.grid || null, boundary_source: field.boundarySource }
           });
         }
       } else if (item.satelliteError) {
