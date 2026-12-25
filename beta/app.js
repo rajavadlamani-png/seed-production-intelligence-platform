@@ -100,6 +100,9 @@ function fieldBoundaryGeometryForRecord(record){
   if(unique.size<3)return null;
   const ring=points.map(point=>[point.lon,point.lat]);
   if(ring[0][0]!==ring[ring.length-1][0]||ring[0][1]!==ring[ring.length-1][1])ring.push([...ring[0]]);
+  let twiceArea=0;
+  for(let i=0;i<ring.length-1;i++)twiceArea+=ring[i][0]*ring[i+1][1]-ring[i+1][0]*ring[i][1];
+  if(Math.abs(twiceArea)<1e-12)return null;
   return {geometry:{type:'Polygon',coordinates:[ring]},source:'GPS coordinate walk',versionNo:null,sourceReference:'Captured GPS perimeter'};
 }
 function moistureCoordinateForRecord(record){
