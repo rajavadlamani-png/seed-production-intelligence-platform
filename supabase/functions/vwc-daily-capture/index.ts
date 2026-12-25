@@ -28,6 +28,18 @@ function daysAgo(date: string, count: number) {
 }
 function fieldBoundary(record: Record<string, unknown>) {
   let geometry: any = record.kmlBoundary ?? record.boundaryGeoJSON ?? null;
+  if (!geometry && Array.isArray(record.boundaryPoints)) {
+    const points = record.boundaryPoints.map((point: any) => ({
+      lat: Number(point?.lat), lon: Number(point?.lon)
+    })).filter((point: any) => Number.isFinite(point.lat) && Math.abs(point.lat) <= 90 &&
+      Number.isFinite(point.lon) && Math.abs(point.lon) <= 180);
+    const unique = new Set(points.map((point: any) => point.lon.toFixed(8) + "," + point.lat.toFixed(8)));
+    if (points.length >= 3 && unique.size >= 3) {
+      const ring = points.map((point: any) => [point.lon, point.lat]);
+      if (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1]) ring.push([...ring[0]]);
+      geometry = { type: "Polygon", coordinates: [ring] };
+    }
+  }
   if (geometry?.type === "Feature") geometry = geometry.geometry;
   if (geometry?.type === "FeatureCollection") {
     if (!Array.isArray(geometry.features) || geometry.features.length !== 1) return null;
@@ -123,7 +135,7 @@ async function openMeteoArchive(point: { lat: number; lon: number }, from: strin
 }
 async function sentinel1Rows(record: Record<string, unknown>, from: string, to: string) {
   const boundary = fieldBoundary(record);
-  if (!boundary) throw new Error("No KML uploaded or the registered KML polygon is invalid.");
+  if (!boundary) throw new Error("No valid KML polygon or GPS coordinate walk is available.");
   const resx = 10 / (111320 * Math.cos(boundary.lat * Math.PI / 180));
   const resy = 10 / 110574;
   const evalscript = [
@@ -256,21 +268,21 @@ Deno.serve(async (req: Request) => {
     const { data, error } = await admin.rpc("resolve_s1_kml_boundary_for_beta_field", {
       p_field_record_id: field.id
     });
-    if (error) {
-      return { ...field, kmlBoundary: null, kmlError: "Could not resolve the registered KML boundary: " + error.message };
+    if (data?.geometry_geojson) {
+      const record = { ...field.record, kmlBoundary: data.geometry_geojson };
+      if (fieldBoundary(record)) return {
+        ...field, record, kmlBoundary: data.geometry_geojson, boundarySource: "Uploaded KML",
+        boundaryVersionId: data.boundary_version_id || null,
+        kmlSourceReference: data.source_reference || null
+      };
     }
-    if (!data?.geometry_geojson) {
-      return { ...field, kmlBoundary: null, skippedNoKml: true };
-    }
-    const record = { ...field.record, kmlBoundary: data.geometry_geojson };
-    if (!fieldBoundary(record)) {
-      return { ...field, record, kmlBoundary: null, kmlError: "The uploaded KML boundary is invalid; extraction was skipped." };
-    }
-    return {
-      ...field, record, kmlBoundary: data.geometry_geojson,
-      boundaryVersionId: data.boundary_version_id || null,
-      kmlSourceReference: data.source_reference || null
+    const gpsBoundary = fieldBoundary(field.record);
+    if (gpsBoundary) return {
+      ...field, record: field.record, kmlBoundary: null, boundarySource: "GPS coordinate walk",
+      boundaryVersionId: null, kmlSourceReference: "Captured GPS perimeter"
     };
+    if (error) return { ...field, kmlBoundary: null, kmlError: "Could not resolve KML and no valid GPS coordinate walk is saved: " + error.message };
+    return { ...field, kmlBoundary: null, skippedNoKml: true };
   });
 
   const companies = [...new Set(mapped.map((x: any) => x.companyId))];
@@ -402,6 +414,6 @@ Deno.serve(async (req: Request) => {
     fieldsWithKml: mapped.filter((field: any) => !!field.kmlBoundary).length,
     fieldsSkippedNoKml: mapped.filter((field: any) => field.skippedNoKml).length,
     companies: summaries,
-    note: "VWC and Sentinel-1 requests are made only for fields with a registered imported KML polygon. Fields without KML are skipped and reported separately. Open-Meteo values are model estimates from the Soil-moisture tab's 9–27 cm forecast. Sentinel-1 VWC is a provisional model-aligned estimate and is only available when enough matched multi-field training observations exist. Sentinel-1 acquisitions are not daily."
+    note: "VWC and Sentinel-1 requests are made only for fields with a valid uploaded KML polygon or saved GPS coordinate walk. Fields without either boundary are skipped and reported separately. Open-Meteo values are model estimates from the Soil-moisture tab's 9–27 cm forecast. Sentinel-1 VWC is a provisional model-aligned estimate and is only available when enough matched multi-field training observations exist. Sentinel-1 acquisitions are not daily."
   });
 });
