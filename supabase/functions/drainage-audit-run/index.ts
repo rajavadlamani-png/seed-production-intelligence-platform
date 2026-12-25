@@ -25,7 +25,7 @@ function geometryBbox(geometry: any) {
     geometry = geometry.features[0]?.geometry;
   }
   if (!["Polygon", "MultiPolygon"].includes(String(geometry?.type)) || !Array.isArray(geometry.coordinates)) {
-    throw new Error("The authoritative KML boundary must be a GeoJSON Polygon or MultiPolygon.");
+    throw new Error("The field boundary must be a GeoJSON Polygon or MultiPolygon.");
   }
   const pairs: number[][] = [];
   const visit = (v: any) => {
@@ -34,10 +34,10 @@ function geometryBbox(geometry: any) {
     else v.forEach(visit);
   };
   visit(geometry.coordinates);
-  if (!pairs.length) throw new Error("The authoritative KML polygon has no coordinates.");
+  if (!pairs.length) throw new Error("The field polygon has no coordinates.");
   const xs = pairs.map(p=>p[0]), ys = pairs.map(p=>p[1]);
   const bbox = [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
-  if (!bbox.every(Number.isFinite) || bbox[0]>=bbox[2] || bbox[1]>=bbox[3]) throw new Error("The KML polygon bounding envelope is invalid.");
+  if (!bbox.every(Number.isFinite) || bbox[0]>=bbox[2] || bbox[1]>=bbox[3]) throw new Error("The field polygon bounding envelope is invalid.");
   return { geometry, bbox };
 }
 async function sha256(value: unknown) {
@@ -77,10 +77,10 @@ function normalizeSentinel2(body:any, from:string, to:string) {
     normalizationVersion:S2_NORMALIZATION_VERSION,
     worker:"seed-intelligence-eo",provider:body?.provider||null,status:body?.status||null,
     measuredAt:body?.measuredAt||null,providerResponseTimestamp:body?.timestamp||null,
-    from,to,spatialScope:"full_kml_polygon",
+    from,to,spatialScope:"full_field_boundary_polygon",
     geometryPixelCount:body?.data?.geometryPixelCount??body?.geometryPixelCount??null,
     intervalCount:observations.length,indicesAvailable,observations,
-    requestContract:"FIELD-APPLICATION-SENTINEL2-P5D-KML-POLYGON-1.0"
+    requestContract:"FIELD-APPLICATION-SENTINEL2-P5D-FIELD-POLYGON-1.1"
   };
 }
 
@@ -101,7 +101,7 @@ async function requestSentinel2(field: any, from: string, to: string) {
     calculations: { default: { statistics: { default: { percentiles: { k: [10,50,90] } } } } },
     acquisition: { plotId: String(field.fieldNo || field.fieldId), acquisitionId: null, acquisitionDateTime: null, requestedBbox: bbox },
     requestedAt: new Date().toISOString(),
-    clientVersion: "SEED-PRODUCTION-MONITOR-EO-0.2"
+    clientVersion: "SEED-PRODUCTION-MONITOR-EO-0.3"
   };
   const response = await fetch(S2_WORKER, {
     method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
@@ -184,7 +184,7 @@ Deno.serve(async (req: Request) => {
       provider:"Copernicus Sentinel Hub via Seed Intelligence EO Worker",
       requestedAt:s2RequestedAt,measuredAt:null,providerResponseTimestamp:null,request:null,response:{error:s2Error},error:s2Error
     };
-    const evidencePayload={auditRunId,companyId:dbField.company_id,fieldId:field.fieldId,fieldNo:field.fieldNo,createdBy:authData.user.id,requestedAt,from,to,boundaryVersionId:field.boundary?.boundaryVersionId||null,boundaryGeoJSON:field.boundaryGeoJSON,sentinel1:s1Evidence,sentinel2:s2Evidence,sentinel2Normalized:s2Normalized};
+    const evidencePayload={auditRunId,companyId:dbField.company_id,fieldId:field.fieldId,fieldNo:field.fieldNo,createdBy:authData.user.id,requestedAt,from,to,boundaryVersionId:field.boundary?.boundaryVersionId||null,boundarySource:field.boundary?.boundarySource||null,boundaryGeoJSON:field.boundaryGeoJSON,sentinel1:s1Evidence,sentinel2:s2Evidence,sentinel2Normalized:s2Normalized};
     const hash=await sha256(evidencePayload);
     const status=s2&&!s2Error?"completed":"partial";
     const {data:inserted,error:insertError}=await admin.from("drainage_audit_runs").insert({
@@ -197,13 +197,13 @@ Deno.serve(async (req: Request) => {
       sentinel2_requested_at:s2Evidence.requestedAt,sentinel2_measured_at:s2Evidence.measuredAt,
       sentinel2_response:s2Evidence,sentinel2_observations:s2Normalized,
       evidence_sha256:hash,
-      processing_metadata:{sentinel1ProcessingVersion:s1.processingVersion||null,sentinel2RequestContract:"FIELD-APPLICATION-SENTINEL2-P5D-KML-POLYGON-1.0",sentinel2NormalizationVersion:s2Normalized?.normalizationVersion||null,dateFrom:from,dateTo:to}
+      processing_metadata:{sentinel1ProcessingVersion:s1.processingVersion||null,boundarySource:field.boundary?.boundarySource||null,sentinel2RequestContract:"FIELD-APPLICATION-SENTINEL2-P5D-FIELD-POLYGON-1.1",sentinel2NormalizationVersion:s2Normalized?.normalizationVersion||null,dateFrom:from,dateTo:to}
     }).select("id").single();
     if(insertError)return json({error:"Satellite extraction succeeded, but immutable audit evidence could not be retained: "+insertError.message,auditRunId},500);
     outputFields.push({...field,auditRunId,auditEvidenceId:inserted.id,evidenceSha256:hash,
       sentinel2Request:s2?.request||null,sentinel2ProviderResponse:s2?.response||null,sentinel2Observations:s2Normalized,
       sentinel2RequestedAt:s2Evidence.requestedAt,sentinel2MeasuredAt:s2Evidence.measuredAt,
-      sentinel2Error:s2Error,sentinel2SpatialScope:"full_kml_polygon"});
+      sentinel2Error:s2Error,sentinel2SpatialScope:"full_field_boundary_polygon"});
   }
   const resultStatus=outputFields.length===fieldIds.length&&outputFields.every(f=>!f.sentinel2Error)?"completed":"partial";
   return json({...s1,auditRunId,auditRequestedAt:requestedAt,auditStatus:resultStatus,fields:outputFields,
