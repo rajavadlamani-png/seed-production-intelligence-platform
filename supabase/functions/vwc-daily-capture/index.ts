@@ -398,7 +398,7 @@ Deno.serve(async (req: Request) => {
       sentinel1_saved: sentinelSaved, fields_failed: failed,
       details: {
         scheduled_timezone: "Asia/Kolkata", scheduled_local_date: today,
-        fields_skipped_no_kml: fieldsSkippedNoBoundary,
+        fields_skipped_no_boundary: fieldsSkippedNoBoundary,
         satellite_training_pairs: trainingPairs.length, satellite_training_fields: model?.trainingFields || 0,
         satellite_model_version: model ? "S1-OPENMETEO-ALIGN-0.2" : null,
         satellite_model_unavailable_reason: model ? null : "At least 8 matched pairs across at least 2 fields are required.",
@@ -411,7 +411,7 @@ Deno.serve(async (req: Request) => {
   return json({
     ok: true, scheduledLocalDate: today, timezone: "Asia/Kolkata",
     scheduleTarget: "12:00 PM IST", mappedFields: mapped.length,
-    fieldsWithBoundary: mapped.filter((field: any) => !!field.kmlBoundary).length,
+    fieldsWithBoundary: mapped.filter((field: any) => !!field.boundarySource).length,
     fieldsSkippedNoBoundary: mapped.filter((field: any) => field.skippedNoBoundary).length,
     companies: summaries,
     note: "VWC and Sentinel-1 requests are made only for fields with a valid uploaded KML polygon or saved GPS coordinate walk. Fields without either boundary are skipped and reported separately. Open-Meteo values are model estimates from the Soil-moisture tab's 9–27 cm forecast. Sentinel-1 VWC is a provisional model-aligned estimate and is only available when enough matched multi-field training observations exist. Sentinel-1 acquisitions are not daily."
