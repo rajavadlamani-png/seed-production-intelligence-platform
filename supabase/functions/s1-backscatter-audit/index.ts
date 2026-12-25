@@ -5,7 +5,7 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUB
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY") ?? "";
 const CONNECTOR_URL = "https://anvora-eo-connector.raja-vadlamani.workers.dev/api/sentinel1";
 const ODATA_PRODUCTS_URL = "https://catalogue.dataspace.copernicus.eu/odata/v1/Products";
-const PROCESSING_VERSION = "S1-FIELD-APP-WORKER-KML-POLYGON-1.0";
+const PROCESSING_VERSION = "S1-FIELD-APP-WORKER-KML-OR-GPS-POLYGON-1.1";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -332,7 +332,7 @@ async function processField(admin: any, field: any, from: string, to: string,
   const center = {
     lat: Number(boundary.reference_lat),
     lon: Number(boundary.reference_lon),
-    method: "field polygon point-on-surface (reference only; not used for extraction)"
+    method: boundary.source_type + " polygon bounding-box centre (reference only; not used for extraction)"
   };
   if (!Number.isFinite(center.lat) || !Number.isFinite(center.lon)) {
     throw new Error("The field boundary polygon has no valid point-on-surface reference coordinate.");
@@ -420,7 +420,7 @@ async function processField(admin: any, field: any, from: string, to: string,
       center_lat: center.lat,
       center_lon: center.lon,
       center_method: center.method,
-      processing_version: "S1-FIELD-APP-WORKER-KML-POLYGON-1.0",
+      processing_version: "S1-FIELD-APP-WORKER-KML-OR-GPS-POLYGON-1.1",
       source_metadata: {
         collection: "sentinel-1-grd",
         instrument_mode: "IW",
@@ -439,7 +439,7 @@ async function processField(admin: any, field: any, from: string, to: string,
         source_reference: boundary.source_reference,
         geometry_type: boundary.geometry_type,
         geometry_srid: boundary.geometry_srid,
-        geometry_area_m2: Number(boundary.geometry_area_m2),
+        geometry_area_m2: boundary.geometry_area_m2 === null || boundary.geometry_area_m2 === undefined ? null : Number(boundary.geometry_area_m2),
         geometry_vertex_count: Number(boundary.geometry_vertex_count),
         boundary_geojson: boundary.geometry_geojson,
         statistics_time_range: { from: intervalStart, to: String(interval?.interval?.to || "") },
@@ -473,6 +473,7 @@ async function processField(admin: any, field: any, from: string, to: string,
     footprintMethod: "full_field_boundary_polygon",
     boundary: {
       boundaryVersionId: boundary.boundary_version_id,
+      boundarySource: boundary.source_type,
       fieldCode: boundary.field_code,
       sourceReference: boundary.source_reference,
       geometryType: boundary.geometry_type,
