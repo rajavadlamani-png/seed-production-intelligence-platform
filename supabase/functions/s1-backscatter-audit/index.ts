@@ -40,7 +40,7 @@ function geometryCoordinatePairs(geometry: any) {
 }
 function geometryBbox(geometry: any) {
   const pairs = geometryCoordinatePairs(geometry);
-  if (!pairs.length) throw new Error("The imported KML boundary contains no usable coordinates.");
+  if (!pairs.length) throw new Error("The field boundary contains no usable coordinates.");
   const lons = pairs.map(p => p[0]), lats = pairs.map(p => p[1]);
   return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
 }
@@ -48,19 +48,44 @@ async function resolveKmlBoundary(admin: any, field: any) {
   const { data, error } = await admin.rpc("resolve_s1_kml_boundary_for_beta_field", {
     p_field_record_id: field.id
   });
-  if (error) throw new Error("Could not resolve the imported KML boundary: " + error.message);
-  if (!data || !data.geometry_geojson || !data.boundary_version_id || !data.source_reference) {
-    throw new Error("No authoritative imported KML boundary was returned. Extraction stopped; no centre-point or circular fallback is allowed.");
+  if (data?.geometry_geojson && data?.boundary_version_id && data?.source_reference) {
+    const geometry = data.geometry_geojson;
+    if (!["Polygon", "MultiPolygon"].includes(String(geometry.type))) {
+      throw new Error("The imported KML boundary is not a Polygon or MultiPolygon.");
+    }
+    const bbox = geometryBbox(geometry);
+    return { ...data, source_type: "Uploaded KML", geometry: { ...geometry, bbox } };
   }
-  const geometry = data.geometry_geojson;
-  if (!["Polygon", "MultiPolygon"].includes(String(geometry.type))) {
-    throw new Error("The imported KML boundary is not a Polygon or MultiPolygon.");
+
+  // KML is optional when the field already has a GPS perimeter captured by the field app.
+  const raw = Array.isArray(field?.record_data?.boundaryPoints) ? field.record_data.boundaryPoints : [];
+  const points = raw.map((point: any) => ({
+    lat: finiteCoordinate(point?.lat, -90, 90),
+    lon: finiteCoordinate(point?.lon, -180, 180)
+  })).filter((point: any) => point.lat !== null && point.lon !== null);
+  const unique = new Set(points.map((point: any) => point.lon.toFixed(8) + "," + point.lat.toFixed(8)));
+  if (points.length >= 3 && unique.size >= 3) {
+    const ring = points.map((point: any) => [point.lon, point.lat]);
+    if (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1]) ring.push([...ring[0]]);
+    const geometry: any = { type: "Polygon", coordinates: [ring] };
+    const bbox = geometryBbox(geometry);
+    return {
+      geometry_geojson: geometry,
+      geometry: { ...geometry, bbox },
+      boundary_version_id: null,
+      field_code: field.field_no,
+      source_reference: "Captured GPS perimeter",
+      geometry_type: "ST_Polygon",
+      geometry_srid: 4326,
+      geometry_area_m2: null,
+      geometry_vertex_count: points.length,
+      reference_lat: (bbox[1] + bbox[3]) / 2,
+      reference_lon: (bbox[0] + bbox[2]) / 2,
+      source_type: "GPS coordinate walk"
+    };
   }
-  const bbox = geometryBbox(geometry);
-  return {
-    ...data,
-    geometry: { ...geometry, bbox }
-  };
+  if (error) throw new Error("Could not resolve KML and no valid GPS coordinate walk is saved: " + error.message);
+  throw new Error("No valid uploaded KML polygon or GPS coordinate walk was found for this field.");
 }
 async function fetchJson(url: string, init: RequestInit = {}, timeoutMs = 45000) {
   const controller = new AbortController();
@@ -105,7 +130,7 @@ async function catalogItems(geometry: any, from: string, to: string) {
   // Catalogue discovery uses the KML polygon's bounding envelope because the
   // Copernicus OData Intersects filter is more interoperable with a simple
   // Polygon than a detailed MultiPolygon. This envelope is ONLY used to find
-  // candidate scenes; the complete authoritative KML geometry is still sent
+  // candidate scenes; the complete authoritative field geometry is still sent
   // unchanged to the Statistics API for every pixel statistic.
   const [minLon, minLat, maxLon, maxLat] = geometry.bbox;
   const catalogueWkt = "POLYGON((" +
@@ -307,10 +332,10 @@ async function processField(admin: any, field: any, from: string, to: string,
   const center = {
     lat: Number(boundary.reference_lat),
     lon: Number(boundary.reference_lon),
-    method: "KML polygon point-on-surface (reference only; not used for extraction)"
+    method: "field polygon point-on-surface (reference only; not used for extraction)"
   };
   if (!Number.isFinite(center.lat) || !Number.isFinite(center.lon)) {
-    throw new Error("The imported KML polygon has no valid point-on-surface reference coordinate.");
+    throw new Error("The field boundary polygon has no valid point-on-surface reference coordinate.");
   }
 
   // Retain catalogue metadata for the existing orbit controls, but make only ONE
@@ -407,8 +432,8 @@ async function processField(admin: any, field: any, from: string, to: string,
         product_names: acquisition.productNames,
         platform: acquisition.platform,
         acquisition_date: date,
-        statistics: "50th percentile of valid pixels within the complete imported KML polygon; provider daily interval from Field Application request contract",
-        geometry_method: "full_kml_polygon",
+        statistics: "50th percentile of valid pixels within the complete field boundary polygon; provider daily interval from Field Application request contract",
+        geometry_method: "full_field_boundary_polygon",
         boundary_version_id: boundary.boundary_version_id,
         field_code: boundary.field_code,
         source_reference: boundary.source_reference,
@@ -445,7 +470,7 @@ async function processField(admin: any, field: any, from: string, to: string,
     fieldNo: field.field_no,
     center: { latitude: center.lat, longitude: center.lon, method: center.method },
     bufferM: 0,
-    footprintMethod: "full_kml_polygon",
+    footprintMethod: "full_field_boundary_polygon",
     boundary: {
       boundaryVersionId: boundary.boundary_version_id,
       fieldCode: boundary.field_code,
@@ -514,7 +539,7 @@ Deno.serve(async (req: Request) => {
   if (!fieldIds.length || fieldIds.length > 5) return json({ error: "Select between one and five fields." }, 400);
   if (!validDate(from) || !validDate(to) || from > to) return json({ error: "Choose a valid date range." }, 400);
   if ((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000 > 365) return json({ error: "The date range cannot exceed 365 days." }, 400);
-  if (bufferM !== 0) return json({ error: "This processing version extracts only from the complete imported KML polygon; circular buffers are not supported." }, 400);
+  if (bufferM !== 0) return json({ error: "This processing version extracts only from the complete field boundary polygon; circular buffers are not supported." }, 400);
   if (requestedOrbit !== null && (!Number.isInteger(requestedOrbit) || requestedOrbit < 1 || requestedOrbit > 175)) return json({ error: "Relative orbit must be an integer from 1 to 175." }, 400);
 
   const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -552,7 +577,7 @@ Deno.serve(async (req: Request) => {
     from,
     to,
     bufferM: 0,
-    footprintMethod: "full_kml_polygon",
+    footprintMethod: "full_field_boundary_polygon",
     processingVersion: PROCESSING_VERSION,
     fields: results,
     errors,
