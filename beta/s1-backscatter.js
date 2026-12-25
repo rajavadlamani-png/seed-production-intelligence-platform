@@ -12,28 +12,35 @@ function s1BackscatterEscape(value) {
   return typeof rootVwcEscape === "function" ? rootVwcEscape(value) :
     String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 }
+function s1BackscatterHasKml(record) {
+  const registry = typeof liveFieldRecords !== "undefined" ? liveFieldRecords : [];
+  const companyId = typeof activeCompanyId !== "undefined" ? activeCompanyId : null;
+  const fieldNo = String(record?.fieldNo || "").trim();
+  const liveField = (registry || []).find(field =>
+    field.company_id === companyId && String(field.field_code || "").trim() === fieldNo
+  );
+  const boundary = liveField?.latestKmlBoundary;
+  return !!(boundary?.id && boundary?.boundary && boundary.measurement_method === "imported" &&
+    boundary.source_file_path && boundary.source_file_sha256);
+}
 function s1BackscatterFields() {
   const source = typeof scoped === "function" ? scoped() : (records || []);
-  return (source || []).filter(record => {
-    if (!record?.id || !record?.fieldNo || !/paddy|rice/i.test(String(record.crop || ""))) return false;
-    const lat = Number(record.latitude ?? record.gpsLat ?? record.lat);
-    const lon = Number(record.longitude ?? record.gpsLon ?? record.lon);
-    if (Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lon) && lon >= -180 && lon <= 180) return true;
-    const points = (Array.isArray(record.boundaryPoints) ? record.boundaryPoints : []).filter(point => {
-      const pointLat = Number(point?.lat), pointLon = Number(point?.lon ?? point?.lng ?? point?.longitude);
-      const accuracy = point?.accuracy === null || point?.accuracy === undefined || point?.accuracy === "" ? null : Number(point.accuracy);
-      return Number.isFinite(pointLat) && pointLat >= -90 && pointLat <= 90 &&
-        Number.isFinite(pointLon) && pointLon >= -180 && pointLon <= 180 &&
-        (!Number.isFinite(accuracy) || accuracy <= 30);
-    });
-    return points.length >= 3;
-  });
+  return (source || [])
+    .filter(record => !!record?.id && !!record?.fieldNo && /paddy|rice/i.test(String(record.crop || "")))
+    .map(record => ({ ...record, hasKml: s1BackscatterHasKml(record) }));
 }
 function s1BackscatterEnsureDefaults(fields) {
-  const ids = fields.map(f => String(f.id));
+  const eligible = fields.filter(field => field.hasKml);
+  const ids = eligible.map(f => String(f.id));
+  const previousSelection = s1BackscatterState.selectedIds.join("|");
   s1BackscatterState.selectedIds = s1BackscatterState.selectedIds.filter(id => ids.includes(id)).slice(0, 1);
-  if (!s1BackscatterState.selectedIds.length && fields.length && !s1BackscatterState.selectionTouched) s1BackscatterState.selectedIds = [String(fields[0].id)];
-  const first = fields.find(f => String(f.id) === s1BackscatterState.selectedIds[0]);
+  if (!s1BackscatterState.selectedIds.length && eligible.length && !s1BackscatterState.selectionTouched) s1BackscatterState.selectedIds = [String(eligible[0].id)];
+  if (previousSelection !== s1BackscatterState.selectedIds.join("|")) {
+    s1BackscatterState.savedKey = "";
+    s1BackscatterState.result = null;
+    s1BackscatterState.annotations = [];
+  }
+  const first = eligible.find(f => String(f.id) === s1BackscatterState.selectedIds[0]);
   if (first && (!s1BackscatterState.from || !s1BackscatterState.to)) {
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
     const start = new Date(today + "T00:00:00Z");
@@ -48,7 +55,9 @@ function s1BackscatterEnsureDefaults(fields) {
 function s1BackscatterFieldMarkup(fields) {
   return fields.map(field => {
     const id = String(field.id), checked = s1BackscatterState.selectedIds.includes(id);
-    return '<label class="s1-field-choice"><input type="checkbox" data-s1-field="' + s1BackscatterEscape(id) + '" ' + (checked ? "checked" : "") + '><span><b>' + s1BackscatterEscape(field.fieldNo) + '</b><small>' + "KML boundary is validated during extraction" + '</small></span></label>';
+    const disabled = field.hasKml ? "" : "disabled";
+    const status = field.hasKml ? "KML uploaded · extraction available" : "No KML uploaded · extraction unavailable";
+    return '<label class="s1-field-choice"><input type="checkbox" data-s1-field="' + s1BackscatterEscape(id) + '" ' + (checked ? "checked" : "") + ' ' + disabled + '><span><b>' + s1BackscatterEscape(field.fieldNo) + '</b><small>' + status + '</small></span></label>';
   }).join("");
 }
 function s1BackscatterReferenceBands() {
@@ -285,9 +294,9 @@ function s1BackscatterPanelMarkup() {
   const errors = (result?.errors || []).map(e=>'<p class="s1-error">' + s1BackscatterEscape(e.fieldNo + ": " + e.error) + '</p>').join("");
   const annotationList = (s1BackscatterState.annotations || []).map(a=>'<div class="s1-annotation-row"><b>' + s1BackscatterEscape(a.event_type) + '</b><span>' + s1BackscatterEscape(a.field_no) + ' · ' + s1BackscatterEscape(a.event_date) + '</span><small>' + s1BackscatterEscape(a.notes || "") + '</small></div>').join("");
   return '<section class="panel s1-backscatter-panel" id="s1BackscatterPanel"><div class="panel-head"><div><p class="eyebrow">RADAR EVIDENCE · INDEPENDENT OF VWC</p><h2>Sentinel-1 Backscatter Trend Analysis</h2><p class="muted">Choose your own acquisition date range and extract Sentinel-1 VV, VH and VV−VH at actual satellite acquisition dates. Raw satellite observations are displayed independently of signature detection. A dryness or drainage interpretation is an additional screening layer—not a condition for displaying the data.</p><p><a class="outline" href="multisensor-drainage-pilot.html" target="_blank" rel="noopener">Open multi-sensor drainage pilot →</a></p></div></div>' +
-    (fields.length ? '<div class="s1-controls-grid"><div class="s1-field-picker"><b>Select one field at a time</b><div class="s1-field-list">' + s1BackscatterFieldMarkup(fields) + '</div><small id="s1SelectedCount">' + s1BackscatterState.selectedIds.length + ' of 1 selected</small></div><div class="s1-control-column"><div class="s1-date-range-control"><label>Acquisition start date<input id="s1From" type="date" value="' + s1BackscatterEscape(s1BackscatterState.from) + '"></label><label>Acquisition end date<input id="s1To" type="date" value="' + s1BackscatterEscape(s1BackscatterState.to) + '"></label><small>Custom date range · maximum 365 days · results contain actual satellite acquisition dates only; no daily values are interpolated.</small></div><label>Full imported KML polygon footprint · no centre-point buffer<input id="s1Buffer" type="hidden" value="0"></label><label>Relative orbit number · blank = most frequent<input id="s1Orbit" type="number" min="1" max="175" placeholder="Automatic" value="' + s1BackscatterEscape(s1BackscatterState.relativeOrbit) + '"></label><label>Pass direction<select id="s1Direction"><option value="AUTO" ' + (s1BackscatterState.orbitDirection==="AUTO"?"selected":"") + '>Automatic · most frequent</option><option value="ASCENDING" ' + (s1BackscatterState.orbitDirection==="ASCENDING"?"selected":"") + '>Ascending</option><option value="DESCENDING" ' + (s1BackscatterState.orbitDirection==="DESCENDING"?"selected":"") + '>Descending</option></select></label><button type="button" class="primary" id="s1Run" ' + (s1BackscatterState.loading?"disabled":"") + '>' + (s1BackscatterState.loading?"Extracting satellite data…":"Extract Sentinel-1 data →") + '</button></div></div>' : '<p class="s1-empty">No Paddy fields with a matching imported KML boundary are available in this workspace.</p>') +
+    (fields.length ? '<div class="s1-controls-grid"><div class="s1-field-picker"><b>Select one field at a time</b><div class="s1-field-list">' + s1BackscatterFieldMarkup(fields) + '</div><small id="s1SelectedCount">' + s1BackscatterState.selectedIds.length + ' of 1 selected</small></div><div class="s1-control-column"><div class="s1-date-range-control"><label>Acquisition start date<input id="s1From" type="date" value="' + s1BackscatterEscape(s1BackscatterState.from) + '"></label><label>Acquisition end date<input id="s1To" type="date" value="' + s1BackscatterEscape(s1BackscatterState.to) + '"></label><small>Custom date range · maximum 365 days · results contain actual satellite acquisition dates only; no daily values are interpolated.</small></div><label>Full imported KML polygon footprint · no centre-point buffer<input id="s1Buffer" type="hidden" value="0"></label><label>Relative orbit number · blank = most frequent<input id="s1Orbit" type="number" min="1" max="175" placeholder="Automatic" value="' + s1BackscatterEscape(s1BackscatterState.relativeOrbit) + '"></label><label>Pass direction<select id="s1Direction"><option value="AUTO" ' + (s1BackscatterState.orbitDirection==="AUTO"?"selected":"") + '>Automatic · most frequent</option><option value="ASCENDING" ' + (s1BackscatterState.orbitDirection==="ASCENDING"?"selected":"") + '>Ascending</option><option value="DESCENDING" ' + (s1BackscatterState.orbitDirection==="DESCENDING"?"selected":"") + '>Descending</option></select></label><button type="button" class="primary" id="s1Run" ' + (s1BackscatterState.loading||!selected.length?"disabled":"") + '>' + (s1BackscatterState.loading?"Extracting satellite data…":"Extract Sentinel-1 data →") + '</button></div></div>' : '<p class="s1-empty">No Paddy fields with a matching imported KML boundary are available in this workspace.</p>') +
     (s1BackscatterState.error ? '<p class="s1-error" role="alert">' + s1BackscatterEscape(s1BackscatterState.error) + '</p>' : '') +
-    (result ? '<div class="s1-result-summary"><b>' + total + ' Sentinel-1 acquisition observations available</b><span>Requested range: ' + s1BackscatterEscape(result.from) + ' to ' + s1BackscatterEscape(result.to) + ' · Full imported KML polygon</span><span>Processing: ' + s1BackscatterEscape(result.processingVersion) + '</span><span>Raw data display is independent of signature detection.</span></div>' : '<div class="s1-data-guidance"><b>Define your acquisition period</b><p>Choose a start date and end date, select one mapped paddy field, and extract its available Sentinel-1 acquisitions. Signature detection runs separately after the observations are loaded.</p></div>') +
+    (result ? '<div class="s1-result-summary"><b>' + total + ' Sentinel-1 acquisition observations available</b><span>Requested range: ' + s1BackscatterEscape(result.from) + ' to ' + s1BackscatterEscape(result.to) + ' · Full imported KML polygon</span><span>Processing: ' + s1BackscatterEscape(result.processingVersion) + '</span><span>Raw data display is independent of signature detection.</span></div>' : '<div class="s1-data-guidance"><b>No KML uploaded</b><p>Satellite extraction is unavailable for fields without a registered KML boundary. Upload the field KML in Live Grower & Field Records, then return here.</p></div>') +
     '<div class="s1-metric-toggles"><label><input type="checkbox" data-s1-metric="showVV" ' + (s1BackscatterState.showVV?"checked":"") + '> VV (dB)</label><label><input type="checkbox" data-s1-metric="showVH" ' + (s1BackscatterState.showVH?"checked":"") + '> VH (dB)</label><label><input type="checkbox" data-s1-metric="showDifference" ' + (s1BackscatterState.showDifference?"checked":"") + '> VV − VH (dB)</label></div>' +
     '<div class="s1-value-label-toggle"><label><input type="checkbox" data-s1-value-labels="true" ' + (s1BackscatterState.showValueLabels ? "checked" : "") + '> Show numerical values on graph</label><small>Values are displayed in dB at each actual acquisition point.</small></div>' +
     s1BackscatterChartMarkup() + s1BackscatterInterpretationMarkup() + s1BackscatterTableMarkup() + errors +
@@ -1146,7 +1155,9 @@ function bindS1BackscatterPanel() {
     const bufferM = 0;
     const orbitText = document.getElementById("s1Orbit")?.value || "";
     const orbitDirection = document.getElementById("s1Direction")?.value || "AUTO";
-    if (!fieldIds.length) { s1BackscatterState.error = "Select one mapped paddy field."; renderManager(); return; }
+    if (!fieldIds.length) { s1BackscatterState.error = "Select a field with an uploaded KML boundary."; renderManager(); return; }
+    const selectedField = s1BackscatterFields().find(field => String(field.id) === String(fieldIds[0]));
+    if (!selectedField?.hasKml) { s1BackscatterState.error = "No KML uploaded for this field. Upload the KML boundary before satellite extraction."; renderManager(); return; }
     if (!from || !to || !/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) { s1BackscatterState.error = "Enter a valid start date and end date."; renderManager(); return; }
     if (from > to) { s1BackscatterState.error = "The start date must be on or before the end date."; renderManager(); return; }
     if ((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000 > 365) { s1BackscatterState.error = "The selected date range cannot exceed 365 days. Choose a shorter period."; renderManager(); return; }
